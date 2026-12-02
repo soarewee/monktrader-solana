@@ -20,6 +20,7 @@ export const DEFAULT_PRIORITY_MICROLAMPORTS = 100_000;
 export function compileUnsigned(
   feePayer: string, latest: LatestBlockhash, ixs: readonly Instruction[],
   budget: { computeUnits?: number; microLamports?: number } = {},
+  lookupTables?: AddressesByLookupTableAddress,
 ): string {
   const msg = pipe(
     createTransactionMessage({ version: 0 }),
@@ -28,7 +29,27 @@ export function compileUnsigned(
     (m) => appendTransactionMessageInstructions(
       [computeUnitLimitIx(budget.computeUnits ?? DEFAULT_COMPUTE_UNITS), computeUnitPriceIx(budget.microLamports ?? DEFAULT_PRIORITY_MICROLAMPORTS), ...ixs], m),
   );
-  return getBase64EncodedWireTransaction(compileTransaction(msg));
+  return getBase64EncodedWireTransaction(compileTransaction(lookupTables ? compressTransactionMessageUsingAddressLookupTables(msg, lookupTables) : msg));
+}
+
+/**
+ * Whether a prebuilt tx closes a token account at the top level (our signing policy refuses that). A tx that can't be
+ * decoded counts as no: it keeps its normal path, and the pre-sign guard refuses it there anyway.
+ */
+export function hasTopLevelCloseAccount(txBase64: string): boolean {
+  try {
+    return closesAccount(txBase64);
+  } catch {
+    return false;
+  }
+}
+
+function closesAccount(txBase64: string): boolean {
+  const m = getCompiledTransactionMessageDecoder().decode(getTransactionDecoder().decode(getBase64Encoder().encode(txBase64)).messageBytes) as unknown as {
+    staticAccounts: readonly string[];
+    instructions: readonly { programAddressIndex: number; data?: Uint8Array }[];
+  };
+  return m.instructions.some((i) => TOKEN_PROGRAMS.has(m.staticAccounts[i.programAddressIndex] ?? "") && i.data?.[0] === 9);
 }
 
 export async function latestBlockhash(rpcUrl: string): Promise<LatestBlockhash> {

@@ -8,12 +8,17 @@ export interface JupiterHttp {
 
 const defaultHttp: JupiterHttp = { get: getJson, post: postJson };
 
+const GET_RETRIES = 2;
+const transient = (e: unknown): boolean =>
+  e instanceof HttpError && (e.status === 429 || (e.status === 400 && /Failed to get quotes/i.test(JSON.stringify(e.body ?? ""))));
+
 /** Thin Jupiter API client: base URL, x-api-key, region-block mapping. */
 export class JupiterClient {
   constructor(
     private readonly apiKey: string,
     private readonly base = "https://api.jup.ag",
     private readonly http: JupiterHttp = defaultHttp,
+    private readonly sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
   ) {}
 
   private init(): RequestInitLite {
@@ -26,8 +31,19 @@ export class JupiterClient {
     return u.toString();
   }
 
+  /**
+   * GETs are idempotent, so a rate limit (429) or Jupiter's transient 400 "Failed to get quotes" (seen live during
+   * bursts on the free 1 RPS tier, 2026-12-03) is retried twice with backoff. POSTs (execute) are never retried.
+   */
   async get<T>(path: string, query?: Record<string, string | number | boolean | undefined>): Promise<T> {
-    return this.wrap(() => this.http.get(this.url(path, query), this.init())) as Promise<T>;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return (await this.wrap(() => this.http.get(this.url(path, query), this.init()))) as T;
+      } catch (e) {
+        if (attempt >= GET_RETRIES || !transient(e)) throw e;
+        await this.sleep(1_100 * 2 ** attempt);
+      }
+    }
   }
 
   async post<T>(path: string, body: unknown): Promise<T> {

@@ -5,6 +5,9 @@ import { isSolanaTxSigner, type CloseResult } from "../RailAdapter.js";
 import type { Venue, VenueExecCtx, VenueQuote } from "../router/venue.js";
 import type { JupiterClient } from "../jupiter/client.js";
 import { assertAssetClassMatchesTags, type TokenRegistry } from "../jupiter/tokens.js";
+import { AccountRole, type Address, type Instruction } from "@solana/kit";
+import { sendAndConfirm, type SendOutcome } from "../../lib/solanaSend.js";
+import { compileUnsigned, hasTopLevelCloseAccount, latestBlockhash, type LatestBlockhash } from "../../lib/solanaTx.js";
 
 const QUOTE_TTL_MS = 20_000;
 const USDC_DECIMALS = 6;
@@ -56,6 +59,9 @@ export interface JupiterSpotOptions {
   excludeRouters?: string;
   /** Token balances (raw amounts) for an owner; defaults to Solana RPC getTokenAccountsByOwner (both token programs). */
   holdings?: (owner: string) => Promise<{ mint: string; raw: string }[]>;
+  /** Landing our own /build transactions (default: Helius sendTransaction + confirm). */
+  send?: (signedBase64: string) => Promise<SendOutcome>;
+  blockhash?: () => Promise<LatestBlockhash>;
   /** Receipt tokens other venues own (earn shares such as jlUSDC): not spot positions, never sold by spot close-all. */
   excludeMints?: () => Promise<ReadonlySet<string>>;
   now?: () => number;
@@ -64,7 +70,23 @@ export interface JupiterSpotOptions {
 export interface SwapPayload {
   transaction: string;
   requestId: string;
+  /** "build": our own tx from /build, landed through our RPC instead of /execute. */
+  kind?: "order" | "build";
 }
+
+interface BuildIx {
+  programId: string;
+  data: string;
+  accounts: { pubkey: string; isSigner: boolean; isWritable: boolean }[];
+}
+const fromBuildIx = (i: BuildIx): Instruction => ({
+  programAddress: i.programId as Address,
+  data: new Uint8Array(Buffer.from(i.data, "base64")),
+  accounts: i.accounts.map((k) => ({
+    address: k.pubkey as Address,
+    role: k.isSigner ? (k.isWritable ? AccountRole.WRITABLE_SIGNER : AccountRole.READONLY_SIGNER) : k.isWritable ? AccountRole.WRITABLE : AccountRole.READONLY,
+  })),
+});
 
 /** Jupiter Swap V2 (meta-aggregator) as a spot venue. Long-only: buying the product with USDC. */
 export class JupiterSpotVenue implements Venue {
@@ -141,7 +163,29 @@ export class JupiterSpotVenue implements Venue {
     if (!v.transaction) {
       throw new QuoteRejected(`jupiter cannot build tx (${v.router ?? "?"} code ${v.errorCode ?? "?"}): ${v.errorMessage ?? "no transaction"}`);
     }
+    if (hasTopLevelCloseAccount(v.transaction)) {
+      return { kind: "build", requestId: v.requestId, transaction: await this.buildOwn(this.opts.quoteMint, q.productId, Math.round(q.notionalUsd * 10 ** USDC_DECIMALS), this.opts.owner) };
+    }
     return { transaction: v.transaction, requestId: v.requestId };
+  }
+
+  /**
+   * Some /order routes pass through wrapped SOL and close that temporary account at the top level, which our signing
+   * policy refuses. /build with wrapAndUnwrapSol=false gives the same Metis route without that cleanup; we add our
+   * compute budget and land it ourselves.
+   */
+  private async buildOwn(inputMint: string, outputMint: string, amountRaw: number | string, taker: string): Promise<string> {
+    const r = await this.opts.client.get<{
+      setupInstructions?: BuildIx[]; swapInstruction: BuildIx; otherInstructions?: BuildIx[];
+      addressesByLookupTableAddress?: Record<string, string[]> | null;
+    }>("/swap/v2/build", { inputMint, outputMint, amount: String(amountRaw), taker, wrapAndUnwrapSol: false, slippageBps: 50 });
+    const ixs = [...(r.setupInstructions ?? []), r.swapInstruction, ...(r.otherInstructions ?? [])].map(fromBuildIx);
+    const latest = await (this.opts.blockhash ?? (() => latestBlockhash(this.opts.rpcUrl ?? "")))();
+    return compileUnsigned(taker, latest, ixs, {}, (r.addressesByLookupTableAddress ?? undefined) as never);
+  }
+
+  private land(signed: string): Promise<SendOutcome> {
+    return this.opts.send ? this.opts.send(signed) : sendAndConfirm(this.opts.rpcUrl ?? "", signed);
   }
 
   async submit(payload: unknown, q: VenueQuote, ctx: VenueExecCtx) {
@@ -149,6 +193,13 @@ export class JupiterSpotVenue implements Venue {
     if (!isSolanaTxSigner(signer)) throw new Error("jupiter submit requires a Solana signer");
     const p = payload as SwapPayload;
     const signedTransaction = await signer.signBase64(p.transaction);
+    if (p.kind === "build") {
+      const out = await this.land(signedTransaction);
+      const empty = { filledSize: 0, avgPrice: 0, feeUsd: 0 };
+      if (out.status === "confirmed") return { status: "filled" as const, filledSize: q.expectedSize, avgPrice: q.expectedPrice, feeUsd: q.feeUsd, ref: out.signature };
+      if (out.status === "unknown") return { ...empty, status: "unknown" as const, ref: out.signature, reason: "sent but not confirmed in time" };
+      return { ...empty, status: "rejected" as const, ref: out.status === "failed" ? out.signature : "", reason: out.error };
+    }
     let r: ExecuteResponse;
     try {
       r = await this.opts.client.post<ExecuteResponse>("/swap/v2/execute", { signedTransaction, requestId: p.requestId });
@@ -231,6 +282,15 @@ export class JupiterSpotVenue implements Venue {
         });
         if (!o.transaction) {
           out.push({ rail: this.rail, productId: h.mint, status: "rejected", reason: o.errorMessage ?? "no transaction" });
+          continue;
+        }
+        if (hasTopLevelCloseAccount(o.transaction)) {
+          const s = await this.land(await ctx.signer.signBase64(await this.buildOwn(h.mint, this.opts.quoteMint, h.raw, ctx.owner)));
+          out.push(s.status === "confirmed"
+            ? { rail: this.rail, productId: h.mint, status: "closed", ref: s.signature }
+            : s.status === "unknown"
+              ? { rail: this.rail, productId: h.mint, status: "unknown", ref: s.signature, reason: "sent but not confirmed in time" }
+              : { rail: this.rail, productId: h.mint, status: "rejected", ref: s.status === "failed" ? s.signature : "", reason: s.error });
           continue;
         }
         const r = await this.opts.client.post<ExecuteResponse>("/swap/v2/execute", { signedTransaction: await ctx.signer.signBase64(o.transaction), requestId: o.requestId });

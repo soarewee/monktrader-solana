@@ -254,3 +254,50 @@ describe("review fixes (close-all robustness)", () => {
     ]);
   });
 });
+
+import { readFileSync } from "node:fs";
+import { AccountRole, type Address, type Instruction } from "@solana/kit";
+import { tx as compileTx } from "./_tx.js";
+
+describe("Jupiter routes that unwrap SOL (top-level CloseAccount)", () => {
+  const OWNER = "3kpmEJwRYbtj3idywLMDptw5daic8NxDZpYoHyXUzFzf";
+  const closeIx: Instruction = { programAddress: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" as Address, accounts: [{ address: OWNER as Address, role: AccountRole.WRITABLE_SIGNER }], data: new Uint8Array([9]) };
+  const swapIx: Instruction = { programAddress: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4" as Address, accounts: [{ address: OWNER as Address, role: AccountRole.WRITABLE_SIGNER }], data: new Uint8Array([1]) };
+  const build = JSON.parse(readFileSync(new URL("./fixtures/jupiter-build-sell.json", import.meta.url), "utf8"));
+  const setup = (orderTx: string) => {
+    const urls: string[] = [];
+    const posts: string[] = [];
+    const http: JupiterHttp = {
+      get: async (url: string) => {
+        urls.push(url);
+        if (url.includes("/tokens/")) return [{ id: "TSLAxMint", symbol: "TSLAx", decimals: 6, isVerified: true, tags: ["stocks", "xstocks"] }];
+        if (url.includes("/swap/v2/order")) return { requestId: "r1", transaction: orderTx, inAmount: "1000000", outAmount: "990000", feeBps: 0 };
+        if (url.includes("/swap/v2/build")) return build;
+        return {};
+      },
+      post: async (url: string) => (posts.push(url), { status: "Success", signature: "EXEC", totalOutputAmount: "990000", totalInputAmount: "1000000" }),
+    };
+    const client = new JupiterClient("k", "https://api.jup.ag", http);
+    const send = vi.fn(async () => ({ status: "confirmed" as const, signature: "LANDED" }));
+    const venueOpts = { client, tokens: new TokenRegistry(client), owner: OWNER, quoteMint: "USDCmint", now: () => NOW, holdings: async () => [{ mint: "TSLAxMint", raw: "1000000" }],
+      send, blockhash: async () => ({ blockhash: "11111111111111111111111111111111", lastValidBlockHeight: 1n }) };
+    return { a: jupiterSpot(venueOpts), urls, posts, send };
+  };
+  const signer = { kind: "solana" as const, address: OWNER, signBase64: async (b: string) => b, sign: async () => "" };
+
+  it("a sell whose /order tx closes an account is rebuilt from /build without unwrapping, and landed by us", async () => {
+    const { a, urls, posts, send } = setup(compileTx([swapIx, closeIx], OWNER));
+    expect(await a.closeAll!({ owner: OWNER, signer })).toEqual([{ rail: "spot", productId: "TSLAxMint", status: "closed", ref: "LANDED" }]);
+    const b = new URL(urls.find((u) => u.includes("/swap/v2/build"))!);
+    expect(Object.fromEntries(b.searchParams)).toMatchObject({ inputMint: "TSLAxMint", outputMint: "USDCmint", amount: "1000000", taker: OWNER, wrapAndUnwrapSol: "false" });
+    expect(posts).toEqual([]); // not sent through /execute
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("a plain /order tx still goes through /execute", async () => {
+    const { a, urls, posts } = setup(compileTx([swapIx], OWNER));
+    await a.closeAll!({ owner: OWNER, signer });
+    expect(urls.some((u) => u.includes("/swap/v2/build"))).toBe(false);
+    expect(posts.some((p) => p.includes("/swap/v2/execute"))).toBe(true);
+  });
+});
