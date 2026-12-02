@@ -1,5 +1,6 @@
 import { useSigners } from "@privy-io/react-auth";
-import { useSignTransaction, useWallets } from "@privy-io/react-auth/solana";
+import { useSignMessage, useSignTransaction, useWallets } from "@privy-io/react-auth/solana";
+import { getBase58Decoder } from "@solana/kit";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CopyButton, ErrorNote, Modal } from "../components/ui";
 import { ApiError, backend, explain } from "../lib/api";
@@ -183,44 +184,69 @@ function TermsGate({ onAccepted }: { onAccepted: () => Promise<void> }) {
 
 const fromBase64 = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 const toBase64 = (bytes: Uint8Array) => btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""));
+const toBase58 = (bytes: Uint8Array) => getBase58Decoder().decode(bytes);
+
+type WithdrawVenue = "phoenix" | "pacifica";
+type Note = { ok: boolean; text: string };
+const VENUE_NAME: Record<WithdrawVenue, string> = { phoenix: "Phoenix", pacifica: "Pacifica" };
+/** Idle margin rows the user can take back to the wallet, in the order we ask for signatures. */
+const withdrawable = (rows: LivePosition[] | null) =>
+  (["phoenix", "pacifica"] as const).flatMap((venue) => {
+    const row = rows?.find((p) => p.venue === venue && p.productId === "collateral");
+    return row ? [{ venue, usd: row.size }] : [];
+  });
 
 /**
- * Moves idle margin from Phoenix back to the wallet. The server can't sign this (it needs a token approval the
- * signer is not allowed to make), so the user signs it here, in their own wallet.
+ * Moves idle margin from a perp venue back to the wallet. The server signer is not allowed to withdraw (Phoenix needs
+ * a token approval, Pacifica a "withdraw" message), so the user signs each one here, in their own wallet.
  */
-function useWithdrawPhoenix(onDone: () => void) {
+function useVenueWithdrawals() {
   const auth = useAuth();
   const { wallets } = useWallets();
   const { signTransaction } = useSignTransaction();
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const { signMessage } = useSignMessage();
+  const [busy, setBusy] = useState<WithdrawVenue | null>(null);
+  const [notes, setNotes] = useState<Note[]>([]);
 
-  const withdraw = async () => {
-    setBusy(true);
-    setResult(null);
+  const one = async (venue: WithdrawVenue): Promise<Note> => {
+    const wallet = wallets.find((w) => w.address === auth.solAddress) ?? wallets[0];
+    if (!wallet) return { ok: false, text: "No Solana wallet is connected." };
     try {
-      const wallet = wallets.find((w) => w.address === auth.solAddress) ?? wallets[0];
-      if (!wallet) throw new Error("No Solana wallet is connected.");
-      const token = await auth.getToken();
-      const built = await backend<{ transaction: string; amountUsd: number }>(token, "/v1/withdrawals/phoenix", {});
-      const { signedTransaction } = await signTransaction({ transaction: fromBase64(built.transaction), wallet });
-      const sent = await backend<{ status: string; signature?: string; error?: string }>(await auth.getToken(), "/v1/withdrawals/phoenix/submit", { transaction: toBase64(signedTransaction) });
-      setResult(
-        sent.status === "confirmed"
-          ? { ok: true, text: `Withdrew $${built.amountUsd.toFixed(2)} from Phoenix to your wallet.` }
-          : sent.status === "rejected"
-            ? // Nothing was sent; most often the transaction sat unsigned for over a minute and expired.
-              { ok: false, text: `The network refused the withdrawal${sent.error ? ` (${sent.error})` : ""}. Nothing moved; press Withdraw again and approve within a minute.` }
-            : { ok: false, text: `Withdrawal ${sent.status}${sent.error ? `: ${sent.error}` : ""}. Refresh before trying again.` },
-      );
+      if (venue === "phoenix") {
+        const built = await backend<{ transaction: string; amountUsd: number }>(await auth.getToken(), "/v1/withdrawals/phoenix", {});
+        const { signedTransaction } = await signTransaction({ transaction: fromBase64(built.transaction), wallet });
+        const sent = await backend<{ status: string; error?: string }>(await auth.getToken(), "/v1/withdrawals/phoenix/submit", { transaction: toBase64(signedTransaction) });
+        if (sent.status === "confirmed") return { ok: true, text: `Withdrew $${built.amountUsd.toFixed(2)} from Phoenix to your wallet.` };
+        // "rejected" means nothing was sent; most often the transaction sat unsigned for over a minute and expired.
+        return sent.status === "rejected"
+          ? { ok: false, text: `The network refused the Phoenix withdrawal${sent.error ? ` (${sent.error})` : ""}. Nothing moved; press Withdraw again and approve within a minute.` }
+          : { ok: false, text: `Phoenix withdrawal ${sent.status}${sent.error ? `: ${sent.error}` : ""}. Refresh before trying again.` };
+      }
+      const req = await backend<{ message: string; amount: string; amountUsd: number; feeUsd: number; timestamp: number; expiryWindow: number }>(await auth.getToken(), "/v1/withdrawals/pacifica", {});
+      const { signature } = await signMessage({ message: new TextEncoder().encode(req.message), wallet });
+      const sent = await backend<{ status: string; error?: string; requestedUsd?: number; feeUsd?: number }>(await auth.getToken(), "/v1/withdrawals/pacifica/submit", {
+        amount: req.amount, timestamp: req.timestamp, expiryWindow: req.expiryWindow, signature: toBase58(signature),
+      });
+      if (sent.status !== "submitted") return { ok: false, text: `Pacifica refused the withdrawal${sent.error ? ` (${sent.error})` : ""}. Nothing moved; try again.` };
+      const fee = sent.feeUsd ?? req.feeUsd;
+      return { ok: true, text: `Asked Pacifica to send $${(req.amountUsd - fee).toFixed(2)} to your wallet ($${fee.toFixed(2)} Pacifica fee). It arrives within a few minutes.` };
     } catch (e) {
-      setResult({ ok: false, text: e instanceof ApiError ? explain(e) : (e as Error).message });
-    } finally {
-      setBusy(false);
-      onDone();
+      if (e instanceof ApiError && e.code === "nothing_to_withdraw") return { ok: true, text: `Nothing left to withdraw at ${VENUE_NAME[venue]}.` };
+      return { ok: false, text: `${VENUE_NAME[venue]}: ${e instanceof ApiError ? explain(e) : (e as Error).message}` };
     }
   };
-  return { withdraw, busy, result };
+
+  /** One signature prompt per venue, one after another. */
+  const run = async (venues: WithdrawVenue[]) => {
+    setNotes([]);
+    for (const venue of venues) {
+      setBusy(venue);
+      const note = await one(venue);
+      setNotes((n) => [...n, note]);
+    }
+    setBusy(null);
+  };
+  return { run, busy, notes };
 }
 
 function LivePositionsCard() {
@@ -230,35 +256,47 @@ function LivePositionsCard() {
   const [confirm, setConfirm] = useState(false);
   const [closing, setClosing] = useState(false);
   const [results, setResults] = useState<{ rail: string; productId: string; status: string; reason?: string }[] | null>(null);
+  const withdrawals = useVenueWithdrawals();
 
+  const fetchRows = useCallback(async () => {
+    const r = await backend<{ positions: LivePosition[] }>(await auth.getToken(), "/v1/live/positions");
+    return r.positions ?? [];
+  }, [auth]);
   const load = useCallback(async () => {
     setErr(null);
     try {
-      const r = await backend<{ positions: LivePosition[] }>(await auth.getToken(), "/v1/live/positions");
-      setRows(r.positions ?? []);
+      setRows(await fetchRows());
     } catch (e) {
       setErr(explain(e));
     }
-  }, [auth]);
+  }, [fetchRows]);
   useEffect(() => {
     void load();
   }, [load]);
 
-  const phoenix = useWithdrawPhoenix(() => void load());
-  const phoenixIdle = rows?.find((p) => p.venue === "phoenix" && p.productId === "collateral");
+  const idle = withdrawable(rows);
+  const withdrawIdle = async (venues: WithdrawVenue[]) => {
+    await withdrawals.run(venues);
+    void load();
+  };
 
+  // Close everything, then bring the margin left at Phoenix and Pacifica back to the wallet: one signature each.
   const closeAll = async () => {
     setClosing(true);
+    let after: LivePosition[] | null = null;
     try {
       const r = await backend<{ results: any[] }>(await auth.getToken(), "/v1/positions/close", {});
       setResults(r.results ?? []);
+      after = await fetchRows();
+      setRows(after);
     } catch (e) {
       setErr(explain(e));
     } finally {
       setClosing(false);
       setConfirm(false);
-      void load();
     }
+    const venues = withdrawable(after).map((w) => w.venue);
+    if (venues.length) await withdrawIdle(venues);
   };
 
   return (
@@ -266,23 +304,24 @@ function LivePositionsCard() {
       <div className="row-between"><h2>Real-money positions</h2><button className="link-btn" onClick={load}>Refresh</button></div>
       <ErrorNote>{err}</ErrorNote>
       {rows && rows.length === 0 && <p className="muted small">No real-money positions yet.</p>}
-      {phoenix.result && <p className={`note ${phoenix.result.ok ? "note-ok" : "note-bad"}`}>{phoenix.result.text}</p>}
+      {withdrawals.busy && <p className="note">Approve the {VENUE_NAME[withdrawals.busy]} withdrawal in the wallet window to get your margin back.</p>}
+      {withdrawals.notes.map((n, i) => <p key={i} className={`note ${n.ok ? "note-ok" : "note-bad"}`}>{n.text}</p>)}
       {rows && rows.length > 0 && (
         <>
           <ul className="list">
             {rows.map((p) => (
-              <li key={`${p.rail}-${p.productId}`} className="list-row">
+              <li key={`${p.rail}-${p.venue}-${p.productId}`} className="list-row">
                 <span><b className="mono">{p.productId.length > 16 ? `${p.productId.slice(0, 8)}…` : p.productId}</b><span className="muted small block">{p.venue ? `${p.venue} · ` : ""}{p.rail} · {p.side} · {p.size}</span></span>
                 <span className={`mono ${p.unrealizedPnlUsd >= 0 ? "ok" : "bad"}`}>{signedUsd(p.unrealizedPnlUsd)}</span>
               </li>
             ))}
           </ul>
-          {phoenixIdle && (
+          {idle.length > 0 && !withdrawals.busy && (
             <span className="row-gap">
-              <button className="btn btn-line btn-sm" disabled={phoenix.busy} onClick={phoenix.withdraw}>
-                {phoenix.busy ? "Waiting for your signature…" : `Withdraw $${phoenixIdle.size.toFixed(2)} from Phoenix`}
+              <button className="btn btn-line btn-sm" onClick={() => withdrawIdle(idle.map((w) => w.venue))}>
+                Withdraw ${idle.reduce((sum, w) => sum + w.usd, 0).toFixed(2)} of margin to your wallet
               </button>
-              <span className="muted small">You sign this yourself; it goes back to your wallet as USDC.</span>
+              <span className="muted small">{idle.map((w) => VENUE_NAME[w.venue]).join(" and ")} · you sign {idle.length === 1 ? "it" : "each one"} yourself{idle.some((w) => w.venue === "pacifica") ? " · Pacifica keeps a $1 fee" : ""}</span>
             </span>
           )}
           <button className="btn btn-line btn-sm danger" onClick={() => setConfirm(true)}>Close everything</button>
@@ -303,7 +342,7 @@ function LivePositionsCard() {
       <Modal open={confirm} label="Close everything" onClose={closing ? undefined : () => setConfirm(false)}>
         <h2>Close everything?</h2>
         <p>This closes <b>every perp position</b> (Phoenix, Pacifica), takes <b>every savings deposit</b> back (Jupiter Lend, Kamino), sells your prediction positions, and sells <b>every token in your Solana wallet to USDC</b>, including tokens you had before Monktrader. SOL for fees is kept.</p>
-        <p className="muted small">Margin you deposited at Phoenix or Pacifica stays there for your next perp order. Phoenix margin can be withdrawn here afterwards (you sign it); Pacifica margin is withdrawn in Pacifica's app.</p>
+        <p className="muted small">Then your margin at Phoenix and Pacifica comes back to your wallet too: your wallet asks you to approve each withdrawal (Pacifica keeps a $1 fee and pays out within a few minutes).</p>
         <p className="muted small">It can take up to a minute and a half.</p>
         <div className="row-gap">
           <button className="btn btn-ink grow danger-fill" disabled={closing} onClick={closeAll}>{closing ? "Closing…" : "Close everything"}</button>

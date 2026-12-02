@@ -1,3 +1,4 @@
+import "./polyfills";
 import { PrivyProvider, getAccessToken } from "@privy-io/react-auth";
 import { createSolanaRpcFromTransport, createSolanaRpcSubscriptions } from "@solana/kit";
 import { StrictMode } from "react";
