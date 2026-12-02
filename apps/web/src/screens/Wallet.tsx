@@ -57,10 +57,10 @@ function WalletSetup() {
     } catch (e) {
       setLoadErr(explain(e));
     }
-  }, [auth.getToken, auth.authenticated]);
+  }, [auth.getToken, auth.authenticated, auth.evmAddress]);
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    if (auth.walletsReady) void refresh();
+  }, [refresh, auth.walletsReady]);
 
   const run = async (fn: () => Promise<string>) => {
     setWorking(true);
@@ -260,10 +260,10 @@ function LimitlessCard() {
     } catch (e) {
       setMsg({ ok: false, text: explain(e) });
     }
-  }, [auth.getToken, auth.authenticated]);
+  }, [auth.getToken, auth.authenticated, auth.evmAddress]);
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (auth.walletsReady) void load();
+  }, [load, auth.walletsReady]);
 
   const wallet = () => {
     const w = wallets.find((x) => x.walletClientType === "privy");
@@ -338,10 +338,10 @@ function LivePositionsCard() {
     } catch (e) {
       setErr(explain(e));
     }
-  }, [auth.getToken, auth.authenticated]);
+  }, [auth.getToken, auth.authenticated, auth.evmAddress]);
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (auth.walletsReady) void load();
+  }, [load, auth.walletsReady]);
 
   const closeAll = async () => {
     setClosing(true);

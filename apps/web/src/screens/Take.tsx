@@ -78,7 +78,7 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
 
   // Real money needs the wallet set up; show where the user stands.
   useEffect(() => {
-    if (fund !== "real" || !auth.authenticated) return;
+    if (fund !== "real" || !auth.authenticated || !auth.walletsReady) return;
     let stale = false;
     (async () => {
       try {
@@ -91,7 +91,7 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
     return () => {
       stale = true;
     };
-  }, [fund, auth.getToken, auth.authenticated]);
+  }, [fund, auth.getToken, auth.authenticated, auth.walletsReady, auth.evmAddress]);
 
   const setFund = (f: "practice" | "real") => takes.update(take.id, { fund: f });
   const commitAmount = () => amount > 0 && takes.update(take.id, { amountUsd: amount });
