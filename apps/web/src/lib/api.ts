@@ -3,7 +3,6 @@
 export const API_URL = ((import.meta.env.VITE_API_URL as string | undefined) || "https://api-production-a89525e1.up.railway.app").replace(/\/$/, "");
 export const AGENT_URL = ((import.meta.env.VITE_AGENT_URL as string | undefined) || "").replace(/\/$/, "");
 export const PRIVY_APP_ID = (import.meta.env.VITE_PRIVY_APP_ID as string | undefined) || "";
-export const LIMITLESS_ENABLED = import.meta.env.VITE_ENABLE_LIMITLESS === "true";
 
 export class ApiError extends Error {
   constructor(

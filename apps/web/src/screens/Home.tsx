@@ -531,8 +531,8 @@ function SampleChat({ onBuild }: { onBuild: (text: string) => void }) {
 /* ---- Static content ---- */
 
 const VENUES: [string, string, boolean][] = [
-  ["Hyperliquid", "Perp DEX", false], ["Phoenix", "Perp DEX", true], ["HelloTrade", "Perp DEX", true],
-  ["GRVT", "Perp DEX", false], ["Polymarket", "Prediction market", false], ["Kalshi", "Prediction market", false],
+  ["Phoenix", "Perp DEX", true], ["Pacifica", "Perp DEX", false], ["Jupiter", "Swap aggregator", false],
+  ["Raydium", "Spot DEX", false], ["Jupiter Lend", "Stablecoin savings", false], ["Kamino", "Stablecoin savings", false],
 ];
 
 const SAYINGS: [string, string][] = [

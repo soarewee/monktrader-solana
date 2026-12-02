@@ -26,9 +26,8 @@ export interface AgentClient {
   quote(proposal: Proposal, token: string, user?: string): Promise<QuoteView>;
 }
 
-export const VENUE_MIN_USD: Record<Rail, number> = { hyperliquid: 10, "jupiter-prediction": 5, prediction: 5, "jupiter-swap": 1 };
-/** HL rounds sizes down to its lot; the guide recommends $10.5 or more per leg. */
-const HL_SAFE_MIN = 10.5;
+/** Smallest order per rail: Pacifica's minimum is $10 and Phoenix rounds down to whole lots, hence $10.5 for perps. */
+export const VENUE_MIN_USD: Record<Rail, number> = { perp: 10.5, prediction: 5, spot: 1, earn: 1 };
 export const MAX_NOTIONAL_USD = 1000;
 
 // --- the real agent -------------------------------------------------------------------------------
@@ -237,33 +236,32 @@ async function catalogProducts(ticker: string, kind: ScriptLink["kind"]): Promis
 }
 
 interface Candidate {
-  venue: "polymarket" | "limitless" | "opinion";
+  venue: "jupiter";
   marketId: string;
   title: string;
   yesAsk: number;
   noAsk: number;
   url: string;
   executable?: boolean;
-  closesAt?: string;
+  closesAt?: string | null;
 }
 
 /** Markets closing sooner than this are skipped. Polymarket keeps a market open after its end date until it resolves,
- *  and /v1/prediction/candidates still lists those as executable, so the end date has to be checked here. */
+ *  and the catalog still lists those as executable, so the end date has to be checked here. */
 const MIN_TIME_LEFT_MS = 24 * 60 * 60 * 1000;
 
 async function topMarket(q: string, outcome: "yes" | "no", title?: RegExp): Promise<Candidate | undefined> {
-  // With a title filter, look further down the list (the route allows up to 20).
-  const r = await backend<{ candidates: Candidate[] }>(null, `/v1/prediction/candidates?q=${encodeURIComponent(q)}&limit=${title ? 20 : 8}`);
+  // The backend's catalog of Jupiter prediction markets (no live prices: the quote prices the leg).
+  const r = await backend<{ markets: { marketId: string; title: string; url: string; closesAt: string | null; executable: boolean }[] }>(
+    null, `/v1/catalog/predictions?q=${encodeURIComponent(q)}&limit=${title ? 40 : 10}&executableOnly=true`,
+  );
   const cutoff = Date.now() + MIN_TIME_LEFT_MS;
-  return (r.candidates ?? []).find((c) => {
-    const price = outcome === "yes" ? c.yesAsk : c.noAsk;
-    const closes = c.closesAt ? Date.parse(c.closesAt) : NaN;
-    if (title && !title.test(c.title)) return false;
-    return c.executable !== false && (c.venue === "polymarket" || c.venue === "limitless") && price > 0.03 && price < 0.97 && !(closes < cutoff);
-  });
+  void outcome;
+  const m = (r.markets ?? []).find((c) => !(title && !title.test(c.title)) && !(c.closesAt && Date.parse(c.closesAt) < cutoff));
+  return m ? { ...m, venue: "jupiter", yesAsk: NaN, noAsk: NaN, executable: true } : undefined;
 }
 
-const minFor = (leg: { rail: Rail }) => (leg.rail === "hyperliquid" ? HL_SAFE_MIN : VENUE_MIN_USD[leg.rail]);
+const minFor = (leg: { rail: Rail }) => VENUE_MIN_USD[leg.rail];
 
 /** Equal weights that add up to exactly 1. Drops the last legs until every leg clears its venue minimum. */
 function weigh<T extends { rail: Rail }>(legs: T[], amount: number): { kept: (T & { weight: number })[]; cut: T[] } {
@@ -314,15 +312,15 @@ async function buildProposal(script: Script, intent: Proposal["intent"]): Promis
         entity: market.title,
         productId: market.marketId,
         rail: "prediction",
-        venue: market.venue as "polymarket" | "limitless",
+        venue: "jupiter",
         assetClass: "prediction",
         side: "long",
         outcome,
         sources: [market.url],
-        why: `${script.prediction.why} ${outcome === "yes" ? "Yes" : "No"} costs ${Math.round((outcome === "yes" ? market.yesAsk : market.noAsk) * 100)}¢ now.`,
+        why: script.prediction.why,
         path: [script.theme, "decided by", market.title],
-        evidence: { url: market.url, title: `${market.venue === "polymarket" ? "Polymarket" : "Limitless"} market`, quote: "" },
-        productName: `${market.venue === "polymarket" ? "Polymarket" : "Limitless"} · ${outcome.toUpperCase()}`,
+        evidence: { url: market.url, title: "Polymarket market (via Jupiter)", quote: "" },
+        productName: `Polymarket via Jupiter · ${outcome.toUpperCase()}`,
         alternatives: [],
       });
     }
@@ -434,7 +432,7 @@ export function checkAmount(proposal: Proposal, amount: number): string[] {
   if (amount > MAX_NOTIONAL_USD) problems.push(`Baskets are capped at $${MAX_NOTIONAL_USD} for now.`);
   for (const leg of proposal.legs) {
     const usd = amount * leg.weight;
-    const min = leg.rail === "hyperliquid" ? HL_SAFE_MIN : VENUE_MIN_USD[leg.rail];
+    const min = VENUE_MIN_USD[leg.rail];
     if (usd < min) problems.push(`${leg.entity} gets $${usd.toFixed(2)}, under its venue minimum of $${min}.`);
   }
   return problems;
@@ -442,5 +440,5 @@ export function checkAmount(proposal: Proposal, amount: number): string[] {
 
 /** The smallest amount at which every leg clears its venue minimum. */
 export function minimumAmount(proposal: Proposal): number {
-  return Math.ceil(Math.max(...proposal.legs.map((l) => (l.rail === "hyperliquid" ? HL_SAFE_MIN : VENUE_MIN_USD[l.rail]) / l.weight)));
+  return Math.ceil(Math.max(...proposal.legs.map((l) => VENUE_MIN_USD[l.rail] / l.weight)));
 }

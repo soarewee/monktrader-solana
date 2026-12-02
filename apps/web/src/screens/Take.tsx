@@ -61,7 +61,7 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
       try {
         const token = await auth.getToken();
         if (!token) return;
-        const q = await agent.quote(sized, token, auth.evmAddress);
+        const q = await agent.quote(sized, token, auth.solAddress);
         if (!stale) setQuote(q);
       } catch (e) {
         if (!stale) setQuoteErr(explain(e));
@@ -167,8 +167,7 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
     }
   };
 
-  const hasPrediction = proposal.legs.some((l) => l.rail === "prediction" && l.venue === "polymarket");
-  const walletReady = onboarding?.stage === "ready" && (!hasPrediction || onboarding.polymarket?.stage === "ready");
+  const walletReady = onboarding?.stage === "ready";
 
   return (
     <div className="take take-grid">
@@ -209,7 +208,6 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
                   : walletReady
                     ? <span className="ok">Wallet ready for real money.</span>
                     : <Link to={`/wallet?return=/take/${take.id}`} className="link-btn">Set up your wallet →</Link>}
-                {hasPrediction && auth.authenticated && " Prediction positions are paid from your Polymarket balance."}
               </p>
             )}
           </div>

@@ -3,8 +3,11 @@
  * (apps/backend/docs/api.md). Kept by hand; if either side changes its contract, change it here too.
  */
 
-export type Rail = "hyperliquid" | "jupiter-swap" | "jupiter-prediction" | "prediction";
-export type PredictionVenue = "polymarket" | "limitless";
+/** The backend's category rails; each picks the best venue for the product. */
+export type Rail = "perp" | "spot" | "earn" | "prediction";
+/** Venues the backend routes to (a quote names the one it picked). */
+export type Venue = "jupiter" | "raydium" | "phoenix" | "pacifica" | "jupiter-lend" | "kamino";
+export type PredictionVenue = Venue;
 export type AssetClass = "equity" | "private" | "crypto" | "commodity" | "prediction";
 export type Side = "long" | "short";
 export type Outcome = "yes" | "no";
@@ -149,6 +152,8 @@ export interface PaperRow {
 
 export interface LivePosition {
   rail: Rail;
+  /** The venue holding it; productId "collateral" is idle margin at a perp venue. */
+  venue?: Venue;
   productId: string;
   side: Side;
   size: number;
@@ -157,28 +162,17 @@ export interface LivePosition {
   unrealizedPnlUsd: number;
 }
 
-export type OnboardingStage =
-  | "needs_signer"
-  | "needs_funding"
-  | "needs_deposit"
-  | "deposit_pending"
-  | "needs_signature"
-  | "ready"
-  | "unsupported_account";
-
-export interface PolymarketSignature {
-  kind: "session" | "approvals";
-  nonce: string;
-  typedData: { domain: Record<string, unknown>; types: Record<string, unknown>; primaryType: string; message: Record<string, unknown> };
-}
+/** Solana-only setup: delegate the server signer, then hold USDC and a little SOL. */
+export type OnboardingStage = "needs_signer" | "needs_funding" | "ready";
 
 export interface Onboarding {
   stage: OnboardingStage;
-  hyperliquid: { address: string; role: string; abstraction: string; unified: boolean; network?: string };
-  solana: { address: string; usdc?: number; sol?: number };
-  signers: { evm: boolean; solana: boolean };
+  /** needs_signer: { signerId, policyId }; needs_funding: { address, minUsdc, minSol }; ready: null. */
   next: any;
-  polymarket?: { stage: string; signatures?: PolymarketSignature[]; deadline?: number; depositWallet?: string };
+  address: string;
+  usdc: number;
+  sol: number;
+  signerInfo: { signerId: string; policyId: string };
 }
 
 /** A take as this device remembers it. The agent keeps no conversation, so the client holds all of it. */

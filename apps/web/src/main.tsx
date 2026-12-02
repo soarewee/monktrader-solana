@@ -8,7 +8,7 @@ import "./style.css";
 
 const root = createRoot(document.getElementById("root")!);
 
-// The backend finds the user's embedded EVM and Solana wallets, so both are created on login (frontend-guide.md §2).
+// Every order is placed from the user's embedded Solana wallet, so it is created on login.
 root.render(
   <StrictMode>
     {PRIVY_APP_ID ? (
@@ -17,7 +17,7 @@ root.render(
         config={{
           loginMethods: ["email", "google"],
           appearance: { theme: "light", accentColor: "#874A26", logo: "/logo.png" },
-          embeddedWallets: { ethereum: { createOnLogin: "all-users" }, solana: { createOnLogin: "all-users" } },
+          embeddedWallets: { solana: { createOnLogin: "all-users" } },
         }}
       >
         <PrivyAuthProvider>

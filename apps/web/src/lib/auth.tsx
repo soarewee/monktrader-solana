@@ -10,8 +10,8 @@ export interface Auth {
   ready: boolean;
   authenticated: boolean;
   label: string;
-  /** The user's embedded EVM wallet, sent to the agent's quote so sponsored legs carry a Decision Record. */
-  evmAddress?: string;
+  /** The user's embedded Solana wallet (where every order is placed from). */
+  solAddress?: string;
   login(): void;
   logout(): Promise<void>;
   getToken(): Promise<string | null>;
@@ -39,8 +39,11 @@ export function PrivyAuthProvider({ children }: { children: React.ReactNode }) {
   const { wallets } = useWallets();
   const value = useMemo<Auth>(() => {
     const embedded = wallets.find((w) => w.walletClientType === "privy");
+    const sol = user?.linkedAccounts.find(
+      (a) => a.type === "wallet" && (a as { chainType?: string }).chainType === "solana" && (a as { walletClientType?: string }).walletClientType === "privy",
+    ) as { address?: string } | undefined;
     const label = user?.email?.address ?? user?.google?.email ?? (embedded ? `${embedded.address.slice(0, 6)}…${embedded.address.slice(-4)}` : "Account");
-    return { configured: true, ready, authenticated, label, evmAddress: embedded?.address, login: () => login(), logout, getToken: getAccessToken };
+    return { configured: true, ready, authenticated, label, solAddress: sol?.address, login: () => login(), logout, getToken: getAccessToken };
   }, [ready, authenticated, user, wallets, login, logout, getAccessToken]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
