@@ -91,7 +91,7 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
     return () => {
       stale = true;
     };
-  }, [fund, auth]);
+  }, [fund, auth.getToken, auth.authenticated]);
 
   const setFund = (f: "practice" | "real") => takes.update(take.id, { fund: f });
   const commitAmount = () => amount > 0 && takes.update(take.id, { amountUsd: amount });

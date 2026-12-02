@@ -57,7 +57,7 @@ function WalletSetup() {
     } catch (e) {
       setLoadErr(explain(e));
     }
-  }, [auth]);
+  }, [auth.getToken, auth.authenticated]);
   useEffect(() => {
     void refresh();
   }, [refresh]);
@@ -260,7 +260,7 @@ function LimitlessCard() {
     } catch (e) {
       setMsg({ ok: false, text: explain(e) });
     }
-  }, [auth]);
+  }, [auth.getToken, auth.authenticated]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -338,7 +338,7 @@ function LivePositionsCard() {
     } catch (e) {
       setErr(explain(e));
     }
-  }, [auth]);
+  }, [auth.getToken, auth.authenticated]);
   useEffect(() => {
     void load();
   }, [load]);

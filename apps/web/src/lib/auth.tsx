@@ -1,5 +1,5 @@
 import { usePrivy, useWallets } from "@privy-io/react-auth";
-import { createContext, useContext, useMemo } from "react";
+import { createContext, useCallback, useContext, useMemo, useRef } from "react";
 
 /**
  * One shape for "who is logged in", whether or not Privy is configured. Without VITE_PRIVY_APP_ID the app still runs
@@ -37,10 +37,15 @@ export function NoAuthProvider({ children }: { children: React.ReactNode }) {
 export function PrivyAuthProvider({ children }: { children: React.ReactNode }) {
   const { ready, authenticated, user, login, logout, getAccessToken } = usePrivy();
   const { wallets } = useWallets();
+  // Stable across renders: Privy loads wallets in several steps, and screens that load data on `getToken` must not
+  // refetch each time (the Wallet page sent /v1/onboarding 5× and /v1/live/positions 3× on open).
+  const tokenRef = useRef(getAccessToken);
+  tokenRef.current = getAccessToken;
+  const getToken = useCallback(() => tokenRef.current(), []);
   const value = useMemo<Auth>(() => {
     const embedded = wallets.find((w) => w.walletClientType === "privy");
     const label = user?.email?.address ?? user?.google?.email ?? (embedded ? `${embedded.address.slice(0, 6)}…${embedded.address.slice(-4)}` : "Account");
-    return { configured: true, ready, authenticated, label, evmAddress: embedded?.address, login: () => login(), logout, getToken: getAccessToken };
-  }, [ready, authenticated, user, wallets, login, logout, getAccessToken]);
+    return { configured: true, ready, authenticated, label, evmAddress: embedded?.address, login: () => login(), logout, getToken };
+  }, [ready, authenticated, user, wallets, login, logout, getToken]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
