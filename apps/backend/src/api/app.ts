@@ -16,6 +16,7 @@ import { registerCatalogRoutes, type CatalogDeps } from "./catalog.js";
 import { feePayerOf, topLevelPrograms } from "../lib/solanaTx.js";
 import type { SendOutcome } from "../lib/solanaSend.js";
 import { PHOENIX_PROGRAM } from "../rails/perp/phoenix.js";
+import type { PacificaPerpVenue } from "../rails/perp/pacifica.js";
 
 export interface AppDeps {
   adapters: RailAdapter[];
@@ -57,6 +58,8 @@ export interface AppDeps {
     /** All withdrawable USDC at Phoenix back to this wallet, unsigned; null when there is none. */
     phoenix: (owner: string) => Promise<{ transaction: string; amountUsd: number } | null>;
     send: (signedBase64: string) => Promise<SendOutcome>;
+    /** Pacifica withdrawals are signed messages: the server prepares the message, the user signs, the server forwards. */
+    pacifica?: (owner: string) => Pick<PacificaPerpVenue, "withdrawRequest" | "submitWithdraw">;
   };
   /**
    * Who accepted which version of Monktrader's terms. When set, onboarding starts at needs_terms and live execution
@@ -229,6 +232,27 @@ export function createApp(deps: AppDeps) {
       throw new ApiError(400, "not_a_withdrawal", "not a Phoenix transaction signed by your wallet");
     }
     return c.json(await w.send(body.transaction));
+  });
+
+  app.post("/v1/withdrawals/pacifica", async (c) => {
+    const pac = deps.withdrawals?.pacifica;
+    if (!pac) throw new ApiError(501, "not_configured", "withdrawals not configured");
+    const req = await upstream("pacifica", pac(await walletOf(c)).withdrawRequest());
+    if (!req) throw new ApiError(404, "nothing_to_withdraw", "no withdrawable USDC at Pacifica (or less than its $1 fee)");
+    return c.json({ venue: "pacifica", ...req });
+  });
+
+  app.post("/v1/withdrawals/pacifica/submit", async (c) => {
+    const pac = deps.withdrawals?.pacifica;
+    if (!pac) throw new ApiError(501, "not_configured", "withdrawals not configured");
+    const b = (await readJson(c)) as { amount?: unknown; timestamp?: unknown; expiryWindow?: unknown; signature?: unknown };
+    if (typeof b?.amount !== "string" || !/^\d+(\.\d{1,6})?$/.test(b.amount) || typeof b.timestamp !== "number"
+      || typeof b.expiryWindow !== "number" || typeof b.signature !== "string" || !b.signature) {
+      throw new ApiError(400, "bad_request", "amount (decimal string), timestamp, expiryWindow and signature are required");
+    }
+    // Sent for the logged-in user's own account; Pacifica checks the signature against that account.
+    const w = { amount: b.amount, timestamp: b.timestamp, expiryWindow: b.expiryWindow, signature: b.signature };
+    return c.json(await upstream("pacifica", pac(await walletOf(c)).submitWithdraw(w)));
   });
 
   app.get("/v1/terms", (c) => c.json({ version: TERMS_VERSION, text: TERMS_TEXT }));

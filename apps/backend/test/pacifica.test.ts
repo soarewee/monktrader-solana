@@ -225,3 +225,79 @@ describe("Pacifica fills are confirmed, not assumed", () => {
     expect(await v.closeAll!({ owner: OWNER, signer })).toEqual([{ rail: "perp", productId: "SOL", status: "partial", ref: "42", reason: expect.stringMatching(/0\.05/) }]);
   });
 });
+
+describe("Pacifica idle margin row", () => {
+  it("shows idle margin, but not the micro-USDC a withdrawal leaves behind", async () => {
+    expect((await venue({ idle: 5 }).v.positions(OWNER)).map((p) => p.productId)).toEqual(["collateral"]);
+    expect(await venue({ idle: 0.000001 }).v.positions(OWNER)).toEqual([]);
+  });
+});
+
+describe("Pacifica history lag on close-all", () => {
+  // Seen live 2026-12-03: an order filled, but history_by_id showed nothing for over 10 s.
+  const lagging = (closes: boolean) => {
+    let positionReads = 0;
+    const get = async (path: string) => {
+      if (path.startsWith("/api/v1/info")) return { success: true, data: info };
+      if (path.startsWith("/api/v1/book")) return book;
+      if (path.startsWith("/api/v1/positions")) {
+        positionReads++;
+        const open = positionReads === 1 || !closes;
+        return { success: true, data: open ? [{ symbol: "SOL", side: "bid", amount: "0.15", entry_price: "72.41" }] : [] };
+      }
+      if (path.startsWith("/api/v1/orders/history_by_id")) return { success: true, data: [] };
+      throw new Error(path);
+    };
+    return new PacificaPerpVenue({ owner: OWNER, get, post: async () => ({ success: true, data: { order_id: 42 } }), now: () => NOW, sleep: async () => {} });
+  };
+
+  it("counts the position as closed when history is silent but the position is gone", async () => {
+    expect(await lagging(true).closeAll!({ owner: OWNER, signer })).toEqual([{ rail: "perp", productId: "SOL", status: "closed", ref: "42" }]);
+  });
+
+  it("stays unknown when history is silent and the position is still open", async () => {
+    expect(await lagging(false).closeAll!({ owner: OWNER, signer })).toEqual([{ rail: "perp", productId: "SOL", status: "unknown", ref: "42", reason: "close accepted; fill not confirmed yet" }]);
+  });
+});
+
+describe("Pacifica withdrawal (signed by the user in the browser, never by the server)", () => {
+  const withAccount = (withdrawable: string | undefined, post?: (path: string, body: unknown) => Promise<unknown>) => {
+    const get = async (path: string) =>
+      withdrawable === undefined ? { success: false, code: 404 } : { success: true, data: { available_to_withdraw: withdrawable, available_to_spend: withdrawable } };
+    const postFn = vi.fn(post ?? (async () => ({ success: true, data: { batch_nonce: 79621, requested_amount: "11.776843", fee_amount: "1" } })));
+    return { v: new PacificaPerpVenue({ owner: OWNER, get, post: postFn, now: () => NOW }), post: postFn };
+  };
+
+  it("prepares the exact message for all withdrawable USDC; Pacifica takes $1 of it", async () => {
+    const w = await withAccount("11.776843").v.withdrawRequest();
+    expect(w).toEqual({
+      amount: "11.776842", amountUsd: 11.776842, feeUsd: 1, timestamp: NOW, expiryWindow: 60_000,
+      message: `{"data":{"amount":"11.776842"},"expiry_window":60000,"timestamp":${NOW},"type":"withdraw"}`,
+    });
+  });
+
+  it("asks for one micro-USDC less than shown: Pacifica rounds the withdrawable amount up (seen live: 11.04586 shown, 11.0458598 held)", async () => {
+    expect((await withAccount("11.04586").v.withdrawRequest())?.amount).toBe("11.045859");
+  });
+
+  it("has nothing to withdraw without an account or when the fee would eat it all", async () => {
+    expect(await withAccount(undefined).v.withdrawRequest()).toBeNull();
+    expect(await withAccount("1.000000").v.withdrawRequest()).toBeNull();
+  });
+
+  it("forwards the user's signature with the fields it signed", async () => {
+    const { v, post } = withAccount("11.776843");
+    const r = await v.submitWithdraw({ amount: "11.776843", timestamp: NOW, expiryWindow: 60_000, signature: "sig58" });
+    expect(post).toHaveBeenCalledWith("/api/v1/account/withdraw", { account: OWNER, signature: "sig58", timestamp: NOW, expiry_window: 60_000, amount: "11.776843" });
+    expect(r).toEqual({ status: "submitted", requestedUsd: 11.776843, feeUsd: 1 });
+  });
+
+  it("reports Pacifica's refusal", async () => {
+    const { v } = withAccount("11", async () => ({ success: false, error: "Verification failed" }));
+    expect(await v.submitWithdraw({ amount: "11", timestamp: NOW, expiryWindow: 60_000, signature: "x" })).toEqual({ status: "rejected", error: "Verification failed" });
+  });
+
+  it("the server signer still refuses to sign a withdraw message", () => {
+    expect(() => assertPacificaMessageSafe(pacificaMessage({ type: "withdraw", timestamp: NOW, expiry_window: 60_000 }, { amount: "1" }))).toThrow();
+  });
+});

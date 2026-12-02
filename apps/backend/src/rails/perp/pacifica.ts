@@ -24,6 +24,8 @@ export const PACIFICA_MIN_DEPOSIT_USD = 10;
 const TAKER_FEE = 0.0004;
 const SLIPPAGE_PERCENT = "0.5";
 const EXPIRY_MS = 30_000;
+/** The user reads Privy's sign screen first, so a withdraw message lives longer than a server-signed order. */
+const WITHDRAW_EXPIRY_MS = 60_000;
 const MARGIN_BUFFER = 0.02;
 const MARKETS_TTL_MS = 5 * 60_000;
 const QUOTE_TTL_MS = 15_000;
@@ -123,6 +125,37 @@ export class PacificaPerpVenue implements Venue {
     const list = await this.marketList();
     const sym = venueSymbol(productId, list.map((m) => m.symbol));
     return list.find((m) => m.symbol === sym);
+  }
+
+  /**
+   * The exact message for withdrawing all withdrawable USDC back to the owner's wallet, for the owner to sign in the
+   * browser (the server signer refuses "withdraw"). Pacifica deducts its $1 fee from the amount and pays out in
+   * batches. Null when there is no account or nothing would be left after the fee. Verified live on 2026-12-03.
+   */
+  async withdrawRequest(): Promise<{ message: string; amount: string; amountUsd: number; feeUsd: number; timestamp: number; expiryWindow: number } | null> {
+    let shown: string | undefined;
+    try {
+      const r = (await this.get(`/api/v1/account?account=${this.opts.owner}`)) as { success?: boolean; data?: { available_to_withdraw?: string } };
+      shown = r.success ? r.data?.available_to_withdraw : undefined;
+    } catch {
+      return null;
+    }
+    // Pacifica shows the withdrawable amount rounded to 6 dp, sometimes up (11.04586 shown, 11.0458598 held), and
+    // refuses a request above what it holds; one micro-USDC less always fits.
+    const micro = Math.floor(Number(shown ?? 0) * 1e6 + 1e-6) - 1;
+    if (!(micro / 1e6 > PACIFICA_WITHDRAW_FEE_USD)) return null;
+    const amount = (micro / 1e6).toFixed(6);
+    const header = { type: "withdraw", timestamp: this.now(), expiry_window: WITHDRAW_EXPIRY_MS };
+    return { message: pacificaMessage(header, { amount }), amount, amountUsd: Number(amount), feeUsd: PACIFICA_WITHDRAW_FEE_USD, timestamp: header.timestamp, expiryWindow: header.expiry_window };
+  }
+
+  /** Sends the owner's signed withdraw message; the fields must be the ones `withdrawRequest` produced. */
+  async submitWithdraw(w: { amount: string; timestamp: number; expiryWindow: number; signature: string }): Promise<{ status: "submitted"; requestedUsd: number; feeUsd: number } | { status: "rejected"; error: string }> {
+    const r = (await this.post("/api/v1/account/withdraw", {
+      account: this.opts.owner, signature: w.signature, timestamp: w.timestamp, expiry_window: w.expiryWindow, amount: w.amount,
+    })) as { success?: boolean; error?: string; data?: { requested_amount?: string; fee_amount?: string } };
+    if (!r?.success) return { status: "rejected", error: r?.error ?? "pacifica refused the withdrawal" };
+    return { status: "submitted", requestedUsd: Number(r.data?.requested_amount ?? w.amount), feeUsd: Number(r.data?.fee_amount ?? PACIFICA_WITHDRAW_FEE_USD) };
   }
 
   async lists(productId: string): Promise<boolean> {
@@ -307,7 +340,8 @@ export class PacificaPerpVenue implements Venue {
       out.push({ rail: this.rail, productId, side, size, entryPrice, markPrice, unrealizedPnlUsd: (markPrice - entryPrice) * size * (side === "long" ? 1 : -1) });
     }
     const idle = await this.idle(owner);
-    if (idle > 0) out.push({ rail: this.rail, productId: "collateral", side: "long", size: idle, entryPrice: 1, markPrice: 1, unrealizedPnlUsd: 0 });
+    // Withdrawals leave a micro-USDC behind (see withdrawRequest); a cent or less isn't worth a row.
+    if (idle >= 0.01) out.push({ rail: this.rail, productId: "collateral", side: "long", size: idle, entryPrice: 1, markPrice: 1, unrealizedPnlUsd: 0 });
     return out;
   }
 
@@ -330,7 +364,12 @@ export class PacificaPerpVenue implements Venue {
           out.push({ rail: this.rail, productId, status: "rejected", reason: placed.error });
           continue;
         }
-        const f = await this.waitForFill(placed.orderId);
+        let f = await this.waitForFill(placed.orderId);
+        // Pacifica's order history can lag a fill by over 10 s (seen live); a position that is gone was closed.
+        if (f.status === "pending") {
+          const still = await this.open(ctx.owner).catch(() => null);
+          if (still && !still.some((x) => x.symbol === p.symbol)) f = { status: "filled", filled: Number(p.amount), price: 0, raw: "filled" };
+        }
         out.push(f.status === "filled"
           ? { rail: this.rail, productId, status: "closed", ref: placed.orderId }
           : f.status === "partial"

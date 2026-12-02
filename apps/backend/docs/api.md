@@ -290,7 +290,8 @@ Read-only, from the user's wallet and venue accounts:
 - `venue` is the venue holding the position.
 - `productId: "collateral"` is idle USDC margin left at Phoenix or Pacifica (`size` in USD). It is not a trade; the next
   perp order on that venue uses it first. The server never signs a withdrawal: Phoenix margin is withdrawn with
-  `POST /v1/withdrawals/phoenix` (the user signs), Pacifica margin in Pacifica's app.
+  `POST /v1/withdrawals/phoenix` and Pacifica margin with `POST /v1/withdrawals/pacifica` (the user signs both). Less than
+  $0.01 of idle margin is not shown.
 - Earn positions: `size` in shares, `markPrice` = share price. Kamino has no entry price (`null`).
 
 ### `POST /v1/positions/close`
@@ -311,8 +312,8 @@ A venue the server couldn't read or finish comes back as a row with `status: "un
 
 ## Withdrawals the user signs
 
-The server signer can't withdraw from a venue (a Phoenix withdrawal has a token `Approve`, which our guard and the Privy
-policy refuse). These routes build the transaction, the user signs it in the browser with their embedded wallet
+The server signer can't withdraw from a venue (a Phoenix withdrawal has a token `Approve`, a Pacifica withdrawal is a
+`withdraw` message; our guards and the Privy policy refuse both). These routes build the transaction, the user signs it in the browser with their embedded wallet
 (Privy `useSignTransaction`), and the server only relays it. Not gated on live mode or the terms.
 
 ### `POST /v1/withdrawals/phoenix`
@@ -325,6 +326,22 @@ Body `{ "transaction": "<base64, signed>" }`. Sent through our RPC and confirmed
 `{ status: "confirmed" | "failed" | "rejected" | "unknown", signature?, error? }`. `rejected` means nothing was sent
 (usually an expired blockhash). `400 not_a_withdrawal` unless the transaction calls the Phoenix program and the user's
 wallet is its fee payer.
+
+### `POST /v1/withdrawals/pacifica`
+Body `{}`. Pacifica withdrawals are signed messages. Returns the exact message for all withdrawable USDC:
+`{ "venue": "pacifica", "message": "{\"data\":{\"amount\":\"11.045859\"},\"expiry_window\":60000,\"timestamp\":…,\"type\":\"withdraw\"}", "amount": "11.045859", "amountUsd": 11.045859, "feeUsd": 1, "timestamp": …, "expiryWindow": 60000 }`.
+The user signs `message` (UTF-8 bytes) with the embedded wallet (Privy `useSignMessage`). The amount is one
+micro-USDC under what Pacifica shows, because Pacifica rounds the shown amount up and refuses anything above what it
+holds. Pacifica keeps a $1 fee and pays out in batches (a few minutes). `404 nothing_to_withdraw` if there is no account
+or nothing above the fee.
+
+### `POST /v1/withdrawals/pacifica/submit`
+Body `{ "amount", "timestamp", "expiryWindow", "signature" }`: the fields from the request above and the base58
+signature. Forwarded to Pacifica for the user's own account. `{ status: "submitted", requestedUsd, feeUsd }` or
+`{ status: "rejected", error }` (nothing moved). `400 bad_request` on malformed fields.
+
+The web chains these after `POST /v1/positions/close`: when the close finishes and margin is left at Phoenix or
+Pacifica, it asks the user for one signature per venue, so "Close everything" ends with the money in the wallet.
 
 ### `POST /v1/solana/rpc`
 JSON-RPC pass-through for the browser wallet's reads (Privy's signing screen simulates the transaction). Only read

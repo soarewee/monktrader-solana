@@ -25,6 +25,7 @@ import { GuardedSolanaSigner } from "./signers/guarded.js";
 import { SOLANA_BASE_PROGRAMS } from "./privy/policies.js";
 import { MemoryTermsStore, PgTermsStore } from "./onboarding/terms.js";
 import { PhoenixPerpVenue } from "./rails/perp/phoenix.js";
+import { PacificaPerpVenue } from "./rails/perp/pacifica.js";
 import { sendAndConfirm } from "./lib/solanaSend.js";
 import { postJson } from "./lib/http.js";
 
@@ -88,6 +89,7 @@ const app = createApp({
   withdrawals: {
     phoenix: (owner) => new PhoenixPerpVenue({ owner, rpcUrl: env.HELIUS_RPC_URL }).buildWithdraw(),
     send: (signed) => sendAndConfirm(env.HELIUS_RPC_URL, signed),
+    pacifica: (owner) => new PacificaPerpVenue({ owner }),
   },
   onboarding: {
     solanaSol: (sol) => walletSol(sol, env.HELIUS_RPC_URL),

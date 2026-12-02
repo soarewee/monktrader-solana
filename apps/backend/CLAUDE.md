@@ -84,7 +84,13 @@ Opinion, CCTP 자금 이동, EVM 서명은 모두 뺐다. 무엇을 뺐는지는
   Phoenix 증거금은 유저가 지갑 화면의 Withdraw 버튼으로 뺀다: 서버가 서명 안 된 출금 tx를 만들고
   (`POST /v1/withdrawals/phoenix`), 유저가 브라우저에서 Privy로 직접 서명하고, 서버는 보내기만 한다(`/submit`,
   Phoenix 프로그램을 부르고 유저 지갑이 수수료를 내는 tx만 받음). 서버 키의 권한은 넓히지 않았다.
-  2026-12-03 실측: 출금 수수료 없음($9.534486, $11.097946 그대로 도착). Pacifica 출금은 Pacifica 앱에서 한다.
+  2026-12-03 실측: 출금 수수료 없음($9.534486, $11.097946 그대로 도착).
+  Pacifica 출금도 유저가 서명한다: 서버가 `withdraw` 메시지를 만들고(`POST /v1/withdrawals/pacifica`), 유저가 Privy
+  `useSignMessage`로 서명하고, 서버가 Pacifica에 전달한다. 수수료 $1, 배치로 몇 분 뒤 도착(실측 2회). Pacifica가
+  출금 가능액을 반올림해서 보여주므로(11.04586 표시, 실제 11.0458598) 1 micro-USDC 적게 요청한다.
+  웹의 "Close everything"은 청산이 끝나면 남은 증거금 출금 서명을 베뉴마다 한 번씩 바로 요청한다.
+  Pacifica 주문 이력은 체결을 10초 넘게 늦게 보여줄 때가 있다. close-all은 이력이 비면 포지션이 사라졌는지로 판단한다.
+  Privy `signMessage`는 브라우저에 `Buffer`가 있어야 한다(`apps/web/src/polyfills.ts`).
 - **약관.** 온보딩 첫 단계 `needs_terms`. 문구와 버전은 `src/onboarding/terms.ts`(`TERMS_VERSION`), 수락 기록은
   `terms_acceptances`(마이그레이션 10). 문구를 바꾸면 버전을 올린다. 그러면 모든 유저가 다시 수락하기 전까지
   `POST /v1/baskets/execute`가 `409 terms_not_accepted`.
