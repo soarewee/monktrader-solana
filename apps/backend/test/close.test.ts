@@ -38,6 +38,28 @@ describe("JupiterSwapAdapter.closeAll", () => {
   });
 });
 
+describe("spot leaves other venues' receipt tokens alone", () => {
+  it("earn share tokens (jlUSDC) are neither spot positions nor sold by spot close-all", async () => {
+    const http: JupiterHttp = {
+      get: async (url: string) => {
+        if (url.includes("/tokens/")) {
+          const q = new URL(url).searchParams.get("query");
+          return [{ id: q, symbol: q === "jlUSDCmint" ? "jlUSDC" : "TSLAx", decimals: 6, isVerified: true, tags: q === "jlUSDCmint" ? [] : ["stocks", "xstocks"] }];
+        }
+        if (url.includes("/swap/v2/order")) return { requestId: "r1", transaction: "TX", inAmount: "1", outAmount: "1", feeBps: 0 };
+        if (url.includes("/price/v3")) return {};
+        return {};
+      },
+      post: async () => ({ status: "Success", signature: "SELLSIG", totalOutputAmount: "1" }),
+    };
+    const client = new JupiterClient("k", "https://api.jup.ag", http);
+    const holdings = vi.fn(async () => [{ mint: "TSLAxMint", raw: "100" }, { mint: "jlUSDCmint", raw: "4664672" }]);
+    const a = jupiterSpot({ client, tokens: new TokenRegistry(client), owner: "SolOwner", quoteMint: "USDCmint", now: () => NOW, holdings, excludeMints: async () => new Set(["jlUSDCmint"]) });
+    const r = await a.closeAll({ owner: "SolOwner", signer: sol });
+    expect(r.map((x) => x.productId)).toEqual(["TSLAxMint"]);
+  });
+});
+
 describe("JupiterSwapAdapter.closeAll onlyMints (stablecoin sweep)", () => {
   it("converts only the listed mints (JupUSD) and leaves other holdings alone", async () => {
     const orders: string[] = [];

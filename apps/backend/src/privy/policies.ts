@@ -21,6 +21,7 @@ export const SOLANA_BASE_PROGRAMS = [
   "routeUGWgWzqBWFcrCfv8tritsqukccJPu3q5GPP3xS", // Raydium AMM routing (Trade API swaps; pools are reached by CPI)
   "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih", // Phoenix (Eternal) perps: register, deposit, orders
   "EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy", // Ember: wallet USDC → Phoenix USDC on deposit
+  "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9", // Jupiter Lend Earn: deposit / redeem (one instruction; liquidity layer by CPI)
   "3ZZuTbwC6aJbvteyVxXUS7gtFYdf7AuXeitx6VyvjvUp", // Jupiter prediction markets (CreateOrder2; observed in a real POST /orders tx 2026-11-22)
 ];
 

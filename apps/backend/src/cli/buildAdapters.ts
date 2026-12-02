@@ -2,6 +2,7 @@ import type { Env } from "../config/env.js";
 import type { Rail } from "../domain/types.js";
 import { JupiterClient } from "../rails/jupiter/client.js";
 import { TokenRegistry } from "../rails/jupiter/tokens.js";
+import { JupiterLendVenue } from "../rails/earn/jupiterLend.js";
 import { PhoenixPerpVenue } from "../rails/perp/phoenix.js";
 import { JupiterPredictionVenue } from "../rails/prediction/jupiter.js";
 import { CategoryRouter } from "../rails/router/router.js";
@@ -13,7 +14,9 @@ import { RaydiumSpotVenue } from "../rails/spot/raydium.js";
 export function buildVenues(env: Env, owner: string): Record<Rail, Venue[]> {
   const client = new JupiterClient(env.JUPITER_API_KEY);
   const tokens = new TokenRegistry(client);
+  const jupiterLend = new JupiterLendVenue({ owner, client, rpcUrl: env.HELIUS_RPC_URL });
   const jupiter = new JupiterSpotVenue({
+    excludeMints: () => jupiterLend.shareMints(),
     client,
     tokens,
     owner,
@@ -30,7 +33,7 @@ export function buildVenues(env: Env, owner: string): Record<Rail, Venue[]> {
     spot: [jupiter, raydium],
     prediction: [new JupiterPredictionVenue({ client, owner })],
     perp: [new PhoenixPerpVenue({ owner, rpcUrl: env.HELIUS_RPC_URL })],
-    earn: [],
+    earn: [jupiterLend],
   };
 }
 

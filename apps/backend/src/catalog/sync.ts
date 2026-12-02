@@ -3,6 +3,7 @@ import { getJson, HttpError } from "../lib/http.js";
 import { backpackStockMints, jupiterPredictionMarkets, jupiterProducts, type CatalogMarket, type CatalogProduct, type JupPredEvent, type JupToken } from "./normalize.js";
 import type { CatalogStore, ProductSource } from "./store.js";
 import { PHOENIX_API, phoenixProducts, type PhoenixMarket } from "../rails/perp/phoenix.js";
+import { jupiterLendProducts, type LendToken } from "../rails/earn/jupiterLend.js";
 
 /** A venue listing, read page by page so a 40k-market venue never sits in memory at once. */
 export type CatalogSource =
@@ -95,6 +96,12 @@ export function defaultSources(c: SourceConfig): CatalogSource[] {
       kind: "products", name: "phoenix",
       pages: async function* () {
         yield phoenixProducts((await get(`${PHOENIX_API}/v1/view/exchange/markets`)) as PhoenixMarket[]);
+      },
+    },
+    {
+      kind: "products", name: "jupiter-lend",
+      pages: async function* () {
+        yield jupiterLendProducts((await jupGet(`${jup}/lend/v1/earn/tokens`)) as LendToken[]);
       },
     },
     {

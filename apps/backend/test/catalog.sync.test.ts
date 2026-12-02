@@ -88,6 +88,7 @@ describe("defaultSources", () => {
     if (url.includes("/tokens/v2/tag?query=verified")) return [{ id: "So111", name: "Wrapped SOL", symbol: "SOL", isVerified: true, liquidity: 5e8, tags: ["verified"] }];
     if (url.includes("/tokens/v2/stocks/24h")) return [{ id: TSLA, name: "Tesla", symbol: "TSLA", isVerified: true, liquidity: 2e6, tags: ["verified", "stocks", "rwa", "backpack"] }];
     if (url.includes("perp-api.phoenix.trade/v1/view/exchange/markets")) return [{ symbol: "SOL", marketStatus: "active", metadata: { assetClass: "crypto" }, tickSize: 1, baseLotsDecimals: 2, takerFee: 0.00035, makerFee: 0 }];
+    if (url.includes("/lend/v1/earn/tokens")) return [{ address: "jlUSDC", symbol: "jlUSDC", decimals: 6, assetAddress: "USDCmint", asset: { address: "USDCmint", symbol: "USDC", decimals: 6, price: "1" }, convertToAssets: "1070000", supplyRate: "365", rewardsRate: "24", totalRate: "389", totalAssets: "1000000" }];
     if (url.includes("/prediction/v1/events")) {
       const start = Number(new URL(url).searchParams.get("start"));
       return start === 0
@@ -99,7 +100,7 @@ describe("defaultSources", () => {
   it("lists Jupiter tokens plus Backpack stocks verified against Backpack's mints, and Jupiter prediction markets", async () => {
     const store = new MemoryCatalogStore();
     const report = await syncCatalog(store, defaultSources({ get, jupiterApiKey: "k" }));
-    expect(report.sources.map((s) => [s.name, s.ok, s.count])).toEqual([["jupiter", true, 2], ["phoenix", true, 1], ["jupiter-prediction", true, 1]]);
+    expect(report.sources.map((s) => [s.name, s.ok, s.count])).toEqual([["jupiter", true, 2], ["phoenix", true, 1], ["jupiter-lend", true, 1], ["jupiter-prediction", true, 1]]);
     expect((await store.products(["TSLA"], "company")).map((p) => [p.productId, p.issuer])).toEqual([[TSLA, "backpack"]]);
     expect((await store.predictions("cut", { now: Date.parse("2026-12-01") })).map((m) => m.marketId)).toEqual(["POLY-1"]);
   });

@@ -56,6 +56,8 @@ export interface JupiterSpotOptions {
   excludeRouters?: string;
   /** Token balances (raw amounts) for an owner; defaults to Solana RPC getTokenAccountsByOwner (both token programs). */
   holdings?: (owner: string) => Promise<{ mint: string; raw: string }[]>;
+  /** Receipt tokens other venues own (earn shares such as jlUSDC): not spot positions, never sold by spot close-all. */
+  excludeMints?: () => Promise<ReadonlySet<string>>;
   now?: () => number;
 }
 
@@ -172,6 +174,7 @@ export class JupiterSpotVenue implements Venue {
 
   async positions(owner: string): Promise<Position[]> {
     if (!this.opts.rpcUrl) throw new Error("rpcUrl required for jupiter spot positions");
+    const excluded = await this.excluded();
     const out: Position[] = [];
     for (const programId of ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"]) {
       const res = await postJson<{ result: { value: { account: { data: { parsed: { info: { mint: string; tokenAmount: { uiAmount: number } } } } } }[] } }>(
@@ -180,7 +183,7 @@ export class JupiterSpotVenue implements Venue {
       );
       for (const acc of res.result?.value ?? []) {
         const { mint, tokenAmount } = acc.account.data.parsed.info;
-        if (!tokenAmount.uiAmount || mint === this.opts.quoteMint) continue;
+        if (!tokenAmount.uiAmount || mint === this.opts.quoteMint || excluded.has(mint)) continue;
         try {
           await this.opts.tokens.get(mint);
         } catch {
@@ -210,9 +213,10 @@ export class JupiterSpotVenue implements Venue {
   async closeAll(ctx: VenueExecCtx, opts: { onlyMints?: string[] } = {}): Promise<CloseResult[]> {
     if (!isSolanaTxSigner(ctx.signer)) throw new Error("jupiter close requires a Solana signer");
     const held = await (this.opts.holdings ?? ((o) => this.rpcHoldings(o)))(ctx.owner);
+    const excluded = await this.excluded();
     const out: CloseResult[] = [];
     for (const h of held) {
-      if (h.mint === this.opts.quoteMint || !(BigInt(h.raw) > 0n)) continue;
+      if (h.mint === this.opts.quoteMint || !(BigInt(h.raw) > 0n) || excluded.has(h.mint)) continue;
       if (opts.onlyMints && !opts.onlyMints.includes(h.mint)) continue;
       try {
         await this.opts.tokens.get(h.mint); // unverified / spam tokens are left alone
@@ -241,6 +245,10 @@ export class JupiterSpotVenue implements Venue {
       }
     }
     return out;
+  }
+
+  private async excluded(): Promise<ReadonlySet<string>> {
+    return this.opts.excludeMints ? this.opts.excludeMints().catch(() => new Set<string>()) : new Set<string>();
   }
 
   async markPrice(leg: Pick<ExecutableLeg, "productId">): Promise<number> {
