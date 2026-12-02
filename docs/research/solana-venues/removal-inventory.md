@@ -1,5 +1,25 @@
 # Removal inventory: venues that are not on Solana
 
+> **Status: done (2026-12-03).** Removed from `apps/backend`: the `hyperliquid` rail (adapter, markets, dex margin,
+> account), Polymarket direct, Limitless and Opinion (prediction venues, book, router), CCTP funding (Solana →
+> HyperCore, Solana → Polygon), `rebalance`/`rebalanceState`/`transfers`/`hyperCoreWithdraw`/`toPolymarket`,
+> `funding/accounts.ts`, the onboarding deposit store, the EVM signer (`localEvm.ts`, `PrivyEvmSigner`) and EVM Privy
+> policy, the `hl-*`, `mainnet-*`, `surfpool-cctp-burn` and `privy-e2e` scripts, and their tests. Routes removed:
+> `/v1/onboarding/deposit`, `/v1/onboarding/polymarket`, `/v1/polymarket/*`, `/v1/limitless/*`,
+> `/v1/funding/polymarket`, `/v1/funding/rebalance`, `/v1/prediction/candidates`. Onboarding is now
+> `needs_signer → needs_funding → ready`; `/v1/funding/plan` compares the basket with the wallet's USDC.
+> Postgres tables of removed venues stay (migrations untouched); nothing writes them. Catalog migration 9 drops their
+> rows.
+>
+> Where the work deviated from the plan below:
+> - The backend `demo/` app was deleted, not updated.
+> - The prediction router (`router.ts`, `select.ts`, `types.ts`) was not kept: it became the generic
+>   `CategoryRouter` (`src/rails/router/`), one per rail: `perp`, `spot`, `earn`, `prediction`. The old rail names
+>   (`hyperliquid`, `jupiter-swap`, `jupiter-prediction`, `prediction` as a router over EVM venues) are gone.
+> - `rails/hyperliquid/adapter.ts` was deleted with the rest instead of being kept as a perp reference; Phoenix and
+>   Pacifica were written against the `Venue` interface.
+> - Agent: Decision Records stay off for Solana perps (no AdFi binding yet); `ads/hyperliquid.ts` is deleted.
+
 Baseline before any change (2026-12-02, commit d89b209): `pnpm -r typecheck` passes, agent 92 and backend 393 unit
 tests pass. Live (`test/live`) and Postgres (`test/pg`) suites were not run.
 

@@ -19,15 +19,23 @@ Planning docs and meeting minutes live in the [Agentic-AdFi repo](https://github
 | Path | What | Owner |
 | --- | --- | --- |
 | [`apps/agent/`](apps/agent/) | The agent: one line in, a sourced basket out, and a quote with the sponsored venue attached | 석희 |
-| [`apps/backend/`](apps/backend/) | Finance backend: quotes, paper fills, approval and live orders, positions and close-all, moving funds (Hyperliquid, Jupiter, Polymarket, Limitless, Privy wallets), the prediction router and the product catalog. Its demo screen for checking the backend is here too | moyed |
-| [`apps/web/`](apps/web/) | Web app: input, question, basket, quote and approval screens. Empty for now | 혜성, 성우 |
+| [`apps/backend/`](apps/backend/) | Finance backend: quotes, paper fills, approval and live orders, positions and close-all, Privy Solana wallets, the category routers (perp, spot, earn, prediction) and the product catalog | moyed |
+| [`apps/web/`](apps/web/) | Web app: home, chat, basket, quote and approval screens, wallet setup | 혜성, 성우 |
 
 ```
 user ─▶ web app ─▶ agent (one line → basket → quote with sponsor)
             │          │
             │          └─▶ finance backend (quotes at real prices)
-            └─▶ finance backend (paper fill, or live after approval) ─▶ Hyperliquid · Jupiter · Polymarket · Limitless
+            └─▶ finance backend (paper fill, or live after approval)
+                    │
+                    ├─ perp        ─▶ Phoenix · Pacifica
+                    ├─ spot        ─▶ Jupiter · Raydium
+                    ├─ earn        ─▶ Jupiter Lend · Kamino
+                    └─ prediction  ─▶ Jupiter Prediction
 ```
+
+Each category router quotes every venue that serves the product and picks the best one for the user; a sponsored
+venue wins only when it is as good (within a configured premium).
 
 ## Development
 
@@ -40,6 +48,10 @@ pnpm test
 
 `pnpm dev` needs a model in `apps/agent/.env` (`MONK_LLM_BASE_URL`, `MONK_LLM_API_KEY`, `MONK_LLM_MODEL`). Login, quotes
 and orders in the web app also need `VITE_PRIVY_APP_ID` in `apps/web/.env.local`.
+
+`pnpm dev` does not start the finance backend. Without `VITE_API_URL` the web app calls the deployed API. To use a
+local backend, run `pnpm --filter @monktrader/backend dev` (`:8787`, see [`apps/backend`](apps/backend/README.md)) and
+set `VITE_API_URL=http://localhost:8787` in `apps/web/.env.local`.
 
 This repository is the Solana build for the Busan Blockchain Hackathon. The agent only proposes legs on Solana rails
 (`MONK_RAILS`, see [`apps/agent`](apps/agent/README.md#solana-only)).
