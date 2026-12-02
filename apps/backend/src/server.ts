@@ -20,6 +20,8 @@ import { PgQuoteStore } from "./engine/pgQuoteStore.js";
 import { assertProductionConfig, corsOriginsFromEnv } from "./serverConfig.js";
 import { runSelfTest } from "./selftest.js";
 import { PrivySolanaSigner, userWallets } from "./signers/privy.js";
+import { LocalSolanaSigner } from "./signers/localSolana.js";
+import { GuardedSolanaSigner } from "./signers/guarded.js";
 import { SOLANA_BASE_PROGRAMS } from "./privy/policies.js";
 
 /** Jupiter prediction markets settle sells in JupUSD (observed 2026-11-22). */
@@ -49,9 +51,16 @@ const catalogSyncer = new CatalogSyncer({
 });
 if (db) catalogSyncer.startDaily(env.CATALOG_SYNC_HOURS);
 
+// Local dev only (AUTH_MODE=dev, which production refuses): the dev key signs live orders behind the same guard as Privy.
+const devSigner =
+  env.AUTH_MODE === "dev" && env.DEV_SOL_KEYPAIR_PATH
+    ? new GuardedSolanaSigner(await LocalSolanaSigner.fromKeypairFile(env.DEV_SOL_KEYPAIR_PATH), allowedPrograms)
+    : undefined;
+if (devSigner && env.DEV_SOL_ADDRESS && devSigner.address !== env.DEV_SOL_ADDRESS) throw new Error("DEV_SOL_KEYPAIR_PATH does not match DEV_SOL_ADDRESS");
+
 /** The user's Solana wallet address: Privy embedded wallet, or the dev wallet in AUTH_MODE=dev. */
 const solanaOf = async (userId: string): Promise<string | null> =>
-  env.AUTH_MODE === "dev" ? (env.DEV_SOL_ADDRESS ?? null) : ((await userWallets(privy, userId)).solana?.address ?? null);
+  env.AUTH_MODE === "dev" ? (devSigner?.address ?? env.DEV_SOL_ADDRESS ?? null) : ((await userWallets(privy, userId)).solana?.address ?? null);
 
 const app = createApp({
   adapters,
@@ -84,8 +93,9 @@ const app = createApp({
     },
     // Server signs only with the Solana wallet the user delegated to our key quorum (policy-restricted).
     signersFor: async (userId) => {
+      if (env.AUTH_MODE === "dev") return devSigner ? { solana: devSigner } : null;
       const key = env.PRIVY_AUTH_PRIVATE_KEY;
-      if (!key || env.AUTH_MODE === "dev") return null;
+      if (!key) return null;
       const w = await userWallets(privy, userId);
       if (!w.solana?.delegated) return null;
       return { solana: new PrivySolanaSigner(privy, { walletId: w.solana.id, address: w.solana.address, authKey: key, guard: { allowedPrograms } }) };

@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import {
   createKeyPairFromBytes,
   getAddressFromPublicKey,
@@ -19,6 +20,13 @@ export class LocalSolanaSigner implements SolanaTxSigner {
   /** `secret` is the base58-encoded 64-byte secret key (DEV_SOL_PRIVATE_KEY). */
   static async fromBase58(secret: string): Promise<LocalSolanaSigner> {
     const bytes = new Uint8Array(getBase58Encoder().encode(secret));
+    const kp = await createKeyPairFromBytes(bytes);
+    return new LocalSolanaSigner(kp, await getAddressFromPublicKey(kp.publicKey));
+  }
+
+  /** `path` is a solana-keygen JSON file (64-byte array). */
+  static async fromKeypairFile(path: string): Promise<LocalSolanaSigner> {
+    const bytes = new Uint8Array(JSON.parse(await readFile(path, "utf8")) as number[]);
     const kp = await createKeyPairFromBytes(bytes);
     return new LocalSolanaSigner(kp, await getAddressFromPublicKey(kp.publicKey));
   }

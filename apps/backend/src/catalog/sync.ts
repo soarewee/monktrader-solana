@@ -1,5 +1,5 @@
 import type { Db } from "../db/db.js";
-import { getJson } from "../lib/http.js";
+import { getJson, HttpError } from "../lib/http.js";
 import { backpackStockMints, jupiterPredictionMarkets, jupiterProducts, type CatalogMarket, type CatalogProduct, type JupPredEvent, type JupToken } from "./normalize.js";
 import type { CatalogStore, ProductSource } from "./store.js";
 
@@ -63,12 +63,18 @@ export interface SourceConfig {
   jupiterUrl?: string;
   jupiterApiKey?: string;
   get?: Get;
+  sleep?: (ms: number) => Promise<void>;
 }
+
+/** Jupiter's free API tier allows 1 request per second; page slower than that and back off on 429. */
+const JUP_PAGE_GAP_MS = 1_100;
+const JUP_RETRIES = 4;
 
 /** Every venue listing the catalog keeps. */
 export function defaultSources(c: SourceConfig): CatalogSource[] {
   const jup = (c.jupiterUrl ?? "https://api.jup.ag").replace(/\/$/, "");
   const get: Get = c.get ?? ((u) => getJson(u, LONG));
+  const sleep = c.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const jupGet: Get = c.get ?? ((u) => getJson(u, { ...LONG, ...(c.jupiterApiKey ? { headers: { "x-api-key": c.jupiterApiKey } } : {}) }));
   return [
     {
@@ -88,11 +94,20 @@ export function defaultSources(c: SourceConfig): CatalogSource[] {
       kind: "markets", name: "jupiter-prediction",
       pages: async function* () {
         const PAGE = 50;
+        const page = async (start: number) => {
+          const url = `${jup}/prediction/v1/events?includeMarkets=true&category=all&sortBy=volume&sortDirection=desc&start=${start}&end=${start + PAGE}`;
+          for (let attempt = 0; ; attempt++) {
+            try {
+              return (await jupGet(url)) as { data?: JupPredEvent[]; pagination?: { hasNext?: boolean } };
+            } catch (e) {
+              if (!(e instanceof HttpError && e.status === 429) || attempt >= JUP_RETRIES) throw e;
+              await sleep(JUP_PAGE_GAP_MS * 2 ** (attempt + 1));
+            }
+          }
+        };
         for (let start = 0; start < PAGE * 200; start += PAGE) {
-          const r = (await jupGet(`${jup}/prediction/v1/events?includeMarkets=true&category=all&sortBy=volume&sortDirection=desc&start=${start}&end=${start + PAGE}`)) as {
-            data?: JupPredEvent[];
-            pagination?: { hasNext?: boolean };
-          };
+          if (start > 0) await sleep(JUP_PAGE_GAP_MS);
+          const r = await page(start);
           const events = r.data ?? [];
           if (events.length) yield jupiterPredictionMarkets(events);
           if (!events.length || !r.pagination?.hasNext) return;

@@ -81,3 +81,10 @@ describe("jupiterPredictionMarkets", () => {
     expect(rows[0]!.matchKeys).toContain(titleKey("Democratic Nominee 2028: Jon Ossoff"));
   });
 });
+
+describe("jupiterPredictionMarkets close times", () => {
+  it("an empty or missing close time is null, never an empty string", () => {
+    const rows = jupiterPredictionMarkets([{ eventId: "E", metadata: { title: "T", closeTime: "" }, markets: [{ provider: "polymarket", marketId: "M", status: "open", closeTime: null }] }]);
+    expect(rows[0]!.closesAt).toBeNull();
+  });
+});

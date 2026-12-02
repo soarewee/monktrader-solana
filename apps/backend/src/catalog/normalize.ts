@@ -130,6 +130,11 @@ export interface JupPredEvent {
  * Jupiter Prediction events → one row per open market the prediction venue can buy. Kalshi markets are skipped:
  * Jupiter stopped Kalshi buys (sell/claim only).
  */
+const isoOrNull = (v: string | undefined): string | null => {
+  const t = v ? Date.parse(v) : NaN;
+  return Number.isFinite(t) ? new Date(t).toISOString() : null;
+};
+
 export function jupiterPredictionMarkets(events: JupPredEvent[]): CatalogMarket[] {
   const out: CatalogMarket[] = [];
   for (const e of events) {
@@ -142,7 +147,7 @@ export function jupiterPredictionMarkets(events: JupPredEvent[]): CatalogMarket[
       out.push({
         venue: "jupiter", marketId: m.marketId, eventTitle, title, rules: plainRules(m.rulesPrimary),
         url: e.metadata?.slug ? `https://jup.ag/prediction/${e.metadata.slug}` : "https://jup.ag/prediction",
-        closesAt: Number.isFinite(close) && close > 0 ? new Date(close * 1000).toISOString() : (e.metadata?.closeTime ?? null),
+        closesAt: Number.isFinite(close) && close > 0 ? new Date(close * 1000).toISOString() : isoOrNull(e.metadata?.closeTime),
         tags, matchKeys: [titleKey(title)], volumeUsd: num(m.pricing?.volume), liquidityUsd: 0, executable: true,
       });
     }

@@ -103,3 +103,25 @@ describe("defaultSources", () => {
     expect((await store.predictions("cut", { now: Date.parse("2026-12-01") })).map((m) => m.marketId)).toEqual(["POLY-1"]);
   });
 });
+
+import { HttpError } from "../src/lib/http.js";
+
+describe("jupiter-prediction source pacing", () => {
+  it("waits between pages and retries a 429 instead of failing the sync", async () => {
+    const waits: number[] = [];
+    let calls = 0;
+    const get = async (url: string): Promise<unknown> => {
+      if (!url.includes("/prediction/v1/events")) return [];
+      calls++;
+      if (calls === 2) throw new HttpError(429, { code: 429 }, url);
+      const start = Number(new URL(url).searchParams.get("start"));
+      const ev = { eventId: `E${start}`, metadata: { title: `Event ${start}` }, markets: [{ provider: "polymarket", marketId: `M${start}`, status: "open" }] };
+      return { data: [ev], pagination: { hasNext: start === 0 } };
+    };
+    const src = defaultSources({ get, jupiterApiKey: "k", sleep: async (ms) => void waits.push(ms) }).find((s) => s.name === "jupiter-prediction")!;
+    const rows: string[] = [];
+    for await (const page of src.pages() as AsyncIterable<{ marketId: string }[]>) rows.push(...page.map((m) => m.marketId));
+    expect(rows).toEqual(["M0", "M50"]);
+    expect(waits.length).toBeGreaterThanOrEqual(2); // one pause between pages, one backoff after the 429
+  });
+});
