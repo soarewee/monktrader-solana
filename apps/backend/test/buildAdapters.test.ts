@@ -12,6 +12,7 @@ describe("buildAdapters", () => {
     const routers = buildAdapters(loadEnv(base));
     expect(routers.find((r) => r.rail === "spot")!.venue("jupiter")).toBeDefined();
     expect(routers.find((r) => r.rail === "spot")!.venue("raydium")).toBeDefined();
+    expect(routers.find((r) => r.rail === "perp")!.venue("phoenix")).toBeDefined();
     expect(routers.find((r) => r.rail === "prediction")!.venue("jupiter")).toBeDefined();
   });
   it("takes the sponsor policy from env", () => {

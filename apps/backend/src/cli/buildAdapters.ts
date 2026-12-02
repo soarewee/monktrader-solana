@@ -2,6 +2,7 @@ import type { Env } from "../config/env.js";
 import type { Rail } from "../domain/types.js";
 import { JupiterClient } from "../rails/jupiter/client.js";
 import { TokenRegistry } from "../rails/jupiter/tokens.js";
+import { PhoenixPerpVenue } from "../rails/perp/phoenix.js";
 import { JupiterPredictionVenue } from "../rails/prediction/jupiter.js";
 import { CategoryRouter } from "../rails/router/router.js";
 import type { Venue } from "../rails/router/venue.js";
@@ -28,7 +29,7 @@ export function buildVenues(env: Env, owner: string): Record<Rail, Venue[]> {
   return {
     spot: [jupiter, raydium],
     prediction: [new JupiterPredictionVenue({ client, owner })],
-    perp: [],
+    perp: [new PhoenixPerpVenue({ owner })],
     earn: [],
   };
 }
