@@ -3,7 +3,7 @@ import type { CatalogMarket, CatalogProduct } from "../src/catalog/normalize.js"
 import type { CatalogStore } from "../src/catalog/store.js";
 
 const p = (o: Partial<CatalogProduct> & Pick<CatalogProduct, "productId" | "entityKey" | "assetClass">): CatalogProduct => ({
-  rail: "perp", venue: "xyz", symbol: o.entityKey, name: o.productId, kind: "perp", shortable: true, liquidityUsd: 1e7, volume24hUsd: 1e6, ...o,
+  rail: "perp", venue: "phoenix", symbol: o.entityKey, name: o.productId, kind: "perp", shortable: true, liquidityUsd: 1e7, volume24hUsd: 1e6, ...o,
 });
 const m = (o: Partial<CatalogMarket> & Pick<CatalogMarket, "marketId" | "title">): CatalogMarket => ({
   venue: "jupiter", eventTitle: o.title, rules: "r", url: "u", closesAt: "2027-06-01T00:00:00.000Z", tags: [], matchKeys: [], volumeUsd: 50_000, liquidityUsd: 1000, executable: true, ...o,
@@ -14,13 +14,13 @@ const T2 = new Date("2026-11-29T00:00:00Z");
 const NOW = Date.parse("2026-11-29T01:00:00Z");
 
 const PRODUCTS: CatalogProduct[] = [
-  p({ productId: "xyz:NVDA", entityKey: "NVDA", assetClass: "equity" }),
-  p({ productId: "io:NVDA", venue: "io", entityKey: "NVDA", assetClass: "equity", liquidityUsd: 9e6 }),
-  p({ productId: "BTC", venue: "hyperliquid", entityKey: "BTC", assetClass: "crypto" }),
-  p({ productId: "xyz:GOLD", entityKey: "GOLD", assetClass: "commodity" }),
-  p({ productId: "xyz:CL", entityKey: "CL", assetClass: "commodity" }),
+  p({ productId: "NVDA", entityKey: "NVDA", assetClass: "equity" }),
+  p({ productId: "NVDA", venue: "pacifica", entityKey: "NVDA", assetClass: "equity", liquidityUsd: 9e6 }),
+  p({ productId: "BTC", entityKey: "BTC", assetClass: "crypto" }),
+  p({ productId: "GOLD", entityKey: "GOLD", assetClass: "commodity" }),
+  p({ productId: "CL", entityKey: "CL", assetClass: "commodity" }),
   p({ productId: "mint-GLDx", rail: "spot", venue: "jupiter", symbol: "GLDx", entityKey: "GLD", assetClass: "equity", kind: "spot", shortable: false, issuer: "xstocks", liquidityUsd: 400_000 }),
-  p({ productId: "para:10Y", venue: "para", entityKey: "10Y", assetClass: "rates" }),
+  p({ productId: "10Y", entityKey: "10Y", assetClass: "rates" }),
   p({ productId: "mint-NVDAx", rail: "spot", venue: "jupiter", symbol: "NVDAx", entityKey: "NVDA", assetClass: "equity", kind: "spot", shortable: false, issuer: "xstocks", liquidityUsd: 300_000 }),
   p({ productId: "mint-thinNVDAon", rail: "spot", venue: "jupiter", symbol: "NVDAon", entityKey: "NVDA", assetClass: "equity", kind: "spot", shortable: false, issuer: "ondo", liquidityUsd: 1_000 }),
   p({ productId: "mint-OPENAI", rail: "spot", venue: "jupiter", symbol: "OPENAI", entityKey: "OPENAI", assetClass: "private", kind: "spot", shortable: false, issuer: "prestocks", liquidityUsd: 20_000 }),
@@ -40,27 +40,48 @@ export function catalogStoreContract(name: string, make: () => Promise<CatalogSt
     let s: CatalogStore;
     beforeEach(async () => {
       s = await make();
-      await s.upsertProducts("phoenix", PRODUCTS.filter((x) => x.rail === "perp"), T1);
+      await s.upsertProducts("phoenix", PRODUCTS.filter((x) => x.venue === "phoenix"), T1);
+      await s.upsertProducts("pacifica", PRODUCTS.filter((x) => x.venue === "pacifica"), T1);
       await s.upsertProducts("jupiter", PRODUCTS.filter((x) => x.rail === "spot"), T1);
       await s.upsertMarkets("jupiter-prediction", MARKETS.filter((x) => x.venue === "jupiter"), T1);
       await s.upsertMarkets("second-source", MARKETS.filter((x) => x.venue === "phoenix"), T1);
     });
 
-    it("listed: every perp ticker once per asset class (the model's menu)", async () => {
+    it("listed: every product the menu can trade, once per ticker and asset class, with its kinds", async () => {
       const menu = await s.listed();
-      expect(menu).toContainEqual({ ticker: "NVDA", assetClass: "equity" });
-      expect(menu).toContainEqual({ ticker: "10Y", assetClass: "rates" });
+      expect(menu).toContainEqual({ ticker: "NVDA", assetClass: "equity", kinds: ["perp", "spot"] });
+      expect(menu).toContainEqual({ ticker: "10Y", assetClass: "rates", kinds: ["perp"] });
       expect(menu.filter((l) => l.ticker === "NVDA")).toHaveLength(1);
-      expect(menu.find((l) => l.ticker === "OPENAI")).toBeUndefined(); // spot-only is not on the both-ways menu
+      expect(menu).toContainEqual({ ticker: "OPENAI", assetClass: "private", kinds: ["spot"] }); // PreStocks: no liquidity bar
+    });
+    it("listed includes spot-only tokens above the liquidity bar, not thin ones", async () => {
+      await s.upsertProducts("jupiter", [
+        p({ productId: "mint-SOL", rail: "spot", venue: "jupiter", symbol: "SOL", entityKey: "SOL", assetClass: "crypto", kind: "spot", shortable: false, liquidityUsd: 2_000_000 }),
+        p({ productId: "mint-THIN", rail: "spot", venue: "jupiter", symbol: "THIN", entityKey: "THIN", assetClass: "crypto", kind: "spot", shortable: false, liquidityUsd: 10 }),
+      ], T1);
+      const menu = await s.listed();
+      expect(menu).toContainEqual({ ticker: "SOL", assetClass: "crypto", kinds: ["spot"] });
+      expect(menu.find((l) => l.ticker === "THIN")).toBeUndefined();
+    });
+    it("two venues same perp product coexist", async () => {
+      await s.upsertProducts("pacifica", [p({ productId: "NVDA", rail: "perp", venue: "pacifica", entityKey: "NVDA", assetClass: "equity" })], T1);
+      await s.upsertProducts("phoenix", [p({ productId: "NVDA", rail: "perp", venue: "phoenix", entityKey: "NVDA", assetClass: "equity", liquidityUsd: 5e6 })], T1);
+      const nvda = (await s.products(["NVDA"], "company")).filter((x) => x.productId === "NVDA").map((x) => x.venue).sort();
+      expect(nvda).toEqual(["pacifica", "phoenix"]);
+    });
+    it("earn assets are cash on the menu", async () => {
+      await s.upsertProducts("jupiter-lend", [p({ productId: "mint-USDC", rail: "earn", venue: "jupiter-lend", symbol: "USDC", entityKey: "USDC", assetClass: "cash", kind: "earn", shortable: false, liquidityUsd: 4e8 })], T1);
+      expect(await s.listed()).toContainEqual({ ticker: "USDC", assetClass: "cash", kinds: ["earn"] });
+      expect((await s.products(["USDC"], "cash")).map((x) => x.venue)).toEqual(["jupiter-lend"]);
     });
 
     it("products: a company ticker gets stock perps and liquid stock tokens, never crypto; input is normalized", async () => {
-      const ids = (await s.products([" $nvda ", "drop;table"], "company")).map((x) => x.productId);
-      expect(ids).toEqual(["xyz:NVDA", "io:NVDA", "mint-NVDAx"]); // deepest first: the agent takes the first perp
+      const ids = (await s.products([" $nvda ", "drop;table"], "company")).map((x) => `${x.venue}:${x.productId}`);
+      expect(ids).toEqual(["phoenix:NVDA", "pacifica:NVDA", "jupiter:mint-NVDAx"]); // deepest first
     });
     it("products: company means stocks, commodity means commodities (crude CL is not Colgate) plus stock-wrapped funds", async () => {
       expect(await s.products(["CL"], "company")).toEqual([]);
-      expect((await s.products(["CL", "GLD"], "commodity")).map((x) => x.productId).sort()).toEqual(["mint-GLDx", "xyz:CL"]);
+      expect((await s.products(["CL", "GLD"], "commodity")).map((x) => x.productId).sort()).toEqual(["CL", "mint-GLDx"]);
       expect((await s.products(["10Y"], "company")).map((x) => x.productId)).toEqual([]);
     });
     it("products: a token ticker gets crypto only, with the crypto liquidity bar", async () => {
@@ -86,25 +107,25 @@ export function catalogStoreContract(name: string, make: () => Promise<CatalogSt
     });
 
     it("sweep: rows a successful sync didn't see are closed; other sources untouched; a row that returns reopens", async () => {
-      await s.upsertProducts("phoenix", PRODUCTS.filter((x) => x.rail === "perp" && x.productId !== "io:NVDA"), T2);
-      await s.sweep("products", "phoenix", T2);
+      await s.upsertProducts("pacifica", [], T2);
+      await s.sweep("products", "pacifica", T2);
       await s.upsertMarkets("jupiter-prediction", MARKETS.filter((x) => x.venue === "jupiter" && x.marketId !== "0xfed"), T2);
       await s.sweep("markets", "jupiter-prediction", T2);
-      expect((await s.products(["NVDA"], "company")).map((x) => x.productId).sort()).toEqual(["mint-NVDAx", "xyz:NVDA"]);
+      expect((await s.products(["NVDA"], "company")).map((x) => `${x.venue}:${x.productId}`).sort()).toEqual(["jupiter:mint-NVDAx", "phoenix:NVDA"]);
       expect((await s.predictions("fed rates", { now: NOW })).map((r) => r.marketId)).toEqual(["7"]);
       expect((await s.counts()).products.jupiter).toBe(5);
 
-      await s.upsertProducts("phoenix", PRODUCTS.filter((x) => x.rail === "perp"), new Date("2026-11-30T00:00:00Z"));
-      expect((await s.products(["NVDA"], "company")).map((x) => x.productId)).toContain("io:NVDA");
+      await s.upsertProducts("pacifica", PRODUCTS.filter((x) => x.venue === "pacifica"), new Date("2026-11-30T00:00:00Z"));
+      expect((await s.products(["NVDA"], "company")).map((x) => x.venue)).toContain("pacifica");
     });
 
     it("snapshot: what was live at a moment, for building fine-tuning sets", async () => {
-      await s.upsertProducts("phoenix", PRODUCTS.filter((x) => x.rail === "perp" && x.productId !== "io:NVDA"), T2);
-      await s.sweep("products", "phoenix", T2);
+      await s.upsertProducts("pacifica", [], T2);
+      await s.sweep("products", "pacifica", T2);
       const before = await s.snapshot(new Date("2026-11-28T12:00:00Z"));
       const after = await s.snapshot(new Date("2026-11-29T12:00:00Z"));
-      expect(before.products.map((x) => x.productId)).toContain("io:NVDA");
-      expect(after.products.map((x) => x.productId)).not.toContain("io:NVDA");
+      expect(before.products.map((x) => x.venue)).toContain("pacifica");
+      expect(after.products.map((x) => x.venue)).not.toContain("pacifica");
       expect(before.markets).toHaveLength(MARKETS.length);
       expect(before.markets[0]).not.toHaveProperty("rules", "r"); // rules only when asked
       const page1 = await s.snapshot(new Date("2026-11-28T12:00:00Z"), { limit: 2 });

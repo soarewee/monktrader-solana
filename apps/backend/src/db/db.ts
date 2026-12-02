@@ -122,6 +122,17 @@ const MIGRATIONS: { id: number; sql: string }[] = [
       );
       CREATE INDEX IF NOT EXISTS catalog_markets_active ON catalog_markets (volume_usd DESC) WHERE status = 'active';`,
   },
+  {
+    // Category rails: one row per (rail, venue, product) so the same perp can sit on several venues. Rows of venues
+    // this build no longer trades are dropped; Jupiter spot rows move to the spot rail.
+    id: 9,
+    sql: `
+      DELETE FROM catalog_products WHERE rail NOT IN ('jupiter-swap', 'perp', 'spot', 'earn');
+      UPDATE catalog_products SET rail = 'spot' WHERE rail = 'jupiter-swap';
+      ALTER TABLE catalog_products DROP CONSTRAINT IF EXISTS catalog_products_pkey;
+      ALTER TABLE catalog_products ADD PRIMARY KEY (rail, venue, product_id);
+      DELETE FROM catalog_markets WHERE venue <> 'jupiter';`,
+  },
 ];
 
 /** Idempotent; safe on every boot and across concurrently starting instances (advisory lock). */

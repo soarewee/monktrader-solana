@@ -15,8 +15,9 @@ describe("assertAssetClassMatchesTags", () => {
     expect(() => assertAssetClassMatchesTags("equity", xstock, "TSLAx")).not.toThrow();
     expect(() => assertAssetClassMatchesTags("equity", ondo, "TSLAon")).not.toThrow();
   });
-  it("equity rejects non-allow-listed issuers, look-alikes and memecoins", () => {
-    for (const t of [backpack, lookalike, meme]) expect(() => assertAssetClassMatchesTags("equity", t, "X")).toThrow(QuoteRejected);
+  it("equity accepts xStocks, Ondo and Backpack; rejects look-alikes and memecoins", () => {
+    for (const t of [lookalike, meme]) expect(() => assertAssetClassMatchesTags("equity", t, "X")).toThrow(QuoteRejected);
+    expect(() => assertAssetClassMatchesTags("equity", backpack, "X")).not.toThrow(); // Backpack Securities is an allowed issuer
   });
   it("pre-IPO token cannot be labelled equity or crypto (would dodge private caps)", () => {
     expect(() => assertAssetClassMatchesTags("equity", prestock, "OPENAI")).toThrow(/pre-IPO/);

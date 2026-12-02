@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { entityKey, jupiterProducts, titleKey } from "../src/catalog/normalize.js";
+import { entityKey, jupiterPredictionMarkets, jupiterProducts, titleKey } from "../src/catalog/normalize.js";
 import { assertAssetClassMatchesTags } from "../src/rails/jupiter/tokens.js";
 
 describe("jupiterProducts", () => {
@@ -41,5 +41,43 @@ describe("entityKey", () => {
 describe("titleKey", () => {
   it("matches the same question across venues by normalized title", () => {
     expect(titleKey("Fed cuts rates in December?")).toBe(titleKey("fed  CUTS rates in december"));
+  });
+});
+
+describe("Backpack-issued stock tokens", () => {
+  const TSLA = "TSLAqBbv4CNCnzWFeB7LmydAyEiNMJtve7DYKLpdK4S"; // TSLA.US on Backpack's /api/v1/assets
+  const tok = (id: string) => ({ id, name: "Tesla", symbol: "TSLA", isVerified: true, liquidity: 1e6, tags: ["verified", "stocks", "rwa", "backpack"] });
+  it("backpack stock token is equity when its mint is on Backpack's list", () => {
+    const [row] = jupiterProducts([tok(TSLA)], new Set([TSLA]));
+    expect(row).toMatchObject({ rail: "spot", venue: "jupiter", productId: TSLA, assetClass: "equity", issuer: "backpack", entityKey: "TSLA" });
+  });
+  it("a token tagged backpack whose mint is not on Backpack's list is dropped", () => {
+    expect(jupiterProducts([tok("FakeMint111")], new Set([TSLA]))).toEqual([]);
+    expect(jupiterProducts([tok(TSLA)])).toEqual([]);
+  });
+  it("assertAssetClassMatchesTags accepts backpack equity", () => {
+    expect(() => assertAssetClassMatchesTags("equity", ["stocks", "rwa", "backpack"], "TSLA")).not.toThrow();
+  });
+});
+
+describe("jupiterPredictionMarkets", () => {
+  const ev = (o: Record<string, unknown> = {}) => ({
+    eventId: "POLY-1", category: "politics", tags: ["elections"], metadata: { title: "Democratic Nominee 2028", slug: "dem-2028", closeTime: "2028-11-07T00:00:00Z" },
+    markets: [
+      { provider: "polymarket", marketId: "POLY-11", status: "open", title: "Jon Ossoff", closeTime: "1857272340", rulesPrimary: "Resolves <b>Yes</b> if he wins", pricing: { volume: 15411110 } },
+      { provider: "polymarket", marketId: "POLY-12", status: "closed", title: "Someone", pricing: {} },
+      { provider: "kalshi", marketId: "K-1", status: "open", title: "Kalshi one", pricing: {} },
+    ],
+    ...o,
+  });
+  it("one executable row per open non-Kalshi market, titled with its event", () => {
+    const rows = jupiterPredictionMarkets([ev()]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      venue: "jupiter", marketId: "POLY-11", eventTitle: "Democratic Nominee 2028", title: "Democratic Nominee 2028: Jon Ossoff",
+      rules: "Resolves Yes if he wins", tags: ["politics", "elections"], volumeUsd: 15411110, executable: true,
+      closesAt: new Date(1857272340 * 1000).toISOString(),
+    });
+    expect(rows[0]!.matchKeys).toContain(titleKey("Democratic Nominee 2028: Jon Ossoff"));
   });
 });

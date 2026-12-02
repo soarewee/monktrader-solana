@@ -1,8 +1,11 @@
 import type { AssetClass } from "../../domain/types.js";
 import { QuoteRejected, UnverifiedTokenError } from "../errors.js";
 
-/** Equity issuers allowed by CLAUDE.md (xStocks, Ondo). Tags observed live on Jupiter Tokens V2. */
-const EQUITY_ISSUER_TAGS = ["xstocks", "ondo"];
+/**
+ * Equity issuers we allow: xStocks, Ondo, Backpack Securities. Tags observed live on Jupiter Tokens V2; the catalog
+ * additionally checks Backpack mints against Backpack's own asset list.
+ */
+const EQUITY_ISSUER_TAGS = ["xstocks", "ondo", "backpack"];
 const PRIVATE_TAGS = ["prestocks", "pre-ipo"];
 
 /**
@@ -28,7 +31,7 @@ export function assertAssetClassMatchesTags(assetClass: AssetClass, tags: string
       if (isPrivate || isStock) throw new QuoteRejected(`${symbol} is a stock/RWA token, not crypto`);
       return;
     default:
-      throw new QuoteRejected(`asset class ${assetClass} is not tradable on jupiter-swap`);
+      throw new QuoteRejected(`asset class ${assetClass} is not tradable as a spot token`);
   }
 }
 import type { JupiterClient } from "./client.js";

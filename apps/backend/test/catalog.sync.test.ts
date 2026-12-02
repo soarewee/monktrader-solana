@@ -4,7 +4,7 @@ import { MemoryCatalogStore } from "../src/catalog/store.js";
 import { CatalogSyncer, syncCatalog, type CatalogSource } from "../src/catalog/sync.js";
 
 const prod = (id: string): CatalogProduct => ({
-  rail: "perp", productId: id, venue: "hyperliquid", symbol: id, name: id, assetClass: "crypto", kind: "perp", shortable: true, entityKey: id, liquidityUsd: 1, volume24hUsd: 1,
+  rail: "perp", productId: id, venue: "phoenix", symbol: id, name: id, assetClass: "crypto", kind: "perp", shortable: true, entityKey: id, liquidityUsd: 1, volume24hUsd: 1,
 });
 const mkt = (id: string): CatalogMarket => ({
   venue: "jupiter", marketId: id, eventTitle: id, title: `fed ${id}`, rules: "", url: "", closesAt: null, tags: [], matchKeys: [], volumeUsd: 1e6, liquidityUsd: 0, executable: true,
@@ -76,5 +76,30 @@ describe("CatalogSyncer", () => {
   it("uses the cross-instance lock when given one and skips when another instance holds it", async () => {
     const syncer = new CatalogSyncer({ store: new MemoryCatalogStore(), sources: () => [], lock: async () => null });
     expect(await syncer.run()).toEqual({ status: "already_running" });
+  });
+});
+
+import { defaultSources } from "../src/catalog/sync.js";
+
+describe("defaultSources", () => {
+  const TSLA = "TSLAqBbv4CNCnzWFeB7LmydAyEiNMJtve7DYKLpdK4S";
+  const get = async (url: string): Promise<unknown> => {
+    if (url.includes("api.backpack.exchange/api/v1/assets")) return [{ symbol: "TSLA.US", tokens: [{ blockchain: "Solana", contractAddress: TSLA }] }];
+    if (url.includes("/tokens/v2/tag?query=verified")) return [{ id: "So111", name: "Wrapped SOL", symbol: "SOL", isVerified: true, liquidity: 5e8, tags: ["verified"] }];
+    if (url.includes("/tokens/v2/stocks/24h")) return [{ id: TSLA, name: "Tesla", symbol: "TSLA", isVerified: true, liquidity: 2e6, tags: ["verified", "stocks", "rwa", "backpack"] }];
+    if (url.includes("/prediction/v1/events")) {
+      const start = Number(new URL(url).searchParams.get("start"));
+      return start === 0
+        ? { data: [{ eventId: "E1", metadata: { title: "Fed" }, markets: [{ provider: "polymarket", marketId: "POLY-1", status: "open", title: "Cut in Dec", pricing: { volume: 5e5 } }] }], pagination: { hasNext: false } }
+        : { data: [], pagination: { hasNext: false } };
+    }
+    throw new Error(`unexpected ${url}`);
+  };
+  it("lists Jupiter tokens plus Backpack stocks verified against Backpack's mints, and Jupiter prediction markets", async () => {
+    const store = new MemoryCatalogStore();
+    const report = await syncCatalog(store, defaultSources({ get, jupiterApiKey: "k" }));
+    expect(report.sources.map((s) => [s.name, s.ok, s.count])).toEqual([["jupiter", true, 2], ["jupiter-prediction", true, 1]]);
+    expect((await store.products(["TSLA"], "company")).map((p) => [p.productId, p.issuer])).toEqual([[TSLA, "backpack"]]);
+    expect((await store.predictions("cut", { now: Date.parse("2026-12-01") })).map((m) => m.marketId)).toEqual(["POLY-1"]);
   });
 });

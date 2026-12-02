@@ -2,9 +2,9 @@ import type { Db } from "../db/db.js";
 import type { CatalogAssetClass, CatalogMarket, CatalogProduct } from "./normalize.js";
 
 /** What the agent names an entity as: a company/fund, a crypto token, or a commodity. */
-export type EntityKind = "company" | "token" | "commodity";
+export type EntityKind = "company" | "token" | "commodity" | "cash";
 /** The venue listing a sync source reads (one source per venue). */
-export type ProductSource = string;
+export type ProductSource = "jupiter" | "phoenix" | "pacifica" | "jupiter-lend" | "kamino";
 
 export interface ProductQuery {
   /** Jupiter crypto tokens thinner than this are left out: thin pools are where fake and rug tokens live. */
@@ -25,6 +25,8 @@ export interface MarketQuery {
 export interface Listing {
   ticker: string;
   assetClass: CatalogAssetClass;
+  /** How it can be traded: perp (long/short), spot (long), earn (deposit). */
+  kinds: CatalogProduct["kind"][];
 }
 export interface Snapshot {
   at: string;
@@ -65,6 +67,7 @@ export interface CatalogStore {
 
 const SNAPSHOT_PAGE = 2_000;
 const marketKey = (r: CatalogMarket) => `${r.venue}:${r.marketId}`;
+const productKey = (r: CatalogProduct) => `${r.rail}:${r.venue}:${r.productId}`;
 /** Postgres can't upsert the same key twice in one statement; venues occasionally repeat a market. Last one wins. */
 const dedupe = <T>(rows: T[], key: (r: T) => string): T[] => [...new Map(rows.map((r) => [key(r), r])).values()];
 const byDepth = (a: CatalogProduct, b: CatalogProduct) => b.liquidityUsd - a.liquidityUsd || a.productId.localeCompare(b.productId);
@@ -81,11 +84,33 @@ const words = (q: string): string[] => q.toLowerCase().split(/\s+/).filter(Boole
  * A ticker means different things per kind: CL is Colgate as a company and crude oil as a commodity. Company = stocks
  * (and pre-IPO); commodity = commodity perps plus stock-wrapped funds on Jupiter (GLDx); token = crypto.
  */
-const KIND_CLASSES: Record<EntityKind, { perp: CatalogAssetClass[]; spot: CatalogAssetClass[] }> = {
-  company: { perp: ["equity", "private"], spot: ["equity", "private"] },
-  commodity: { perp: ["commodity"], spot: ["equity"] },
-  token: { perp: ["crypto"], spot: ["crypto"] },
+const KIND_CLASSES: Record<EntityKind, Record<CatalogProduct["kind"], CatalogAssetClass[]>> = {
+  company: { perp: ["equity", "private"], spot: ["equity", "private"], earn: [] },
+  commodity: { perp: ["commodity"], spot: ["equity"], earn: [] },
+  token: { perp: ["crypto"], spot: ["crypto"], earn: [] },
+  cash: { perp: [], spot: [], earn: ["cash"] },
 };
+/** Thin spot pools are where fake and rug tokens live: a spot row needs depth to count (PreStocks excepted). */
+function liquidEnough(r: CatalogProduct, q: Required<ProductQuery>): boolean {
+  if (r.kind !== "spot") return true;
+  if (r.assetClass === "crypto") return r.liquidityUsd >= q.minCryptoLiquidityUsd;
+  if (r.assetClass === "private") return true; // PreStocks: the only route to that exposure; weight caps apply
+  return r.liquidityUsd >= q.minStockTokenLiquidityUsd;
+}
+const KIND_ORDER: CatalogProduct["kind"][] = ["perp", "spot", "earn"];
+/** The agent's menu: one listing per (ticker, class), with every way it can be traded. */
+function menuOf(rows: Iterable<CatalogProduct>): Listing[] {
+  const q = { ...DEFAULTS } as Required<ProductQuery>;
+  const menu = new Map<string, { ticker: string; assetClass: CatalogAssetClass; kinds: Set<CatalogProduct["kind"]> }>();
+  for (const r of rows) {
+    if (!liquidEnough(r, q)) continue;
+    const key = `${r.entityKey}:${r.assetClass}`;
+    const l = menu.get(key) ?? { ticker: r.entityKey, assetClass: r.assetClass, kinds: new Set() };
+    l.kinds.add(r.kind);
+    menu.set(key, l);
+  }
+  return [...menu.values()].map((l) => ({ ticker: l.ticker, assetClass: l.assetClass, kinds: KIND_ORDER.filter((k) => l.kinds.has(k)) }));
+}
 function productMatches(r: CatalogProduct, kind: EntityKind, q: Required<ProductQuery>): boolean {
   if (!KIND_CLASSES[kind][r.kind].includes(r.assetClass)) return false;
   if (r.kind !== "spot") return true;
@@ -117,7 +142,7 @@ export class MemoryCatalogStore implements CatalogStore {
     this.lastSync = Math.max(this.lastSync ?? 0, at);
   }
   async upsertProducts(source: ProductSource, rows: CatalogProduct[], at: Date) {
-    for (const r of dedupe(rows, (x) => `${x.rail}:${x.productId}`)) this.put(this.prods, `${r.rail}:${r.productId}`, source, r, at.getTime());
+    for (const r of dedupe(rows, productKey)) this.put(this.prods, productKey(r), source, r, at.getTime());
   }
   async upsertMarkets(source: string, rows: CatalogMarket[], at: Date) {
     for (const r of dedupe(rows, marketKey)) this.put(this.mkts, `${r.venue}:${r.marketId}`, source, r, at.getTime());
@@ -132,9 +157,7 @@ export class MemoryCatalogStore implements CatalogStore {
     return [...map.values()].filter((r) => r.status === "active").map((r) => r.row);
   }
   async listed() {
-    const menu = new Map<string, Listing>();
-    for (const r of this.active(this.prods)) if (r.kind === "perp") menu.set(`${r.entityKey}:${r.assetClass}`, { ticker: r.entityKey, assetClass: r.assetClass });
-    return [...menu.values()];
+    return menuOf(this.active(this.prods));
   }
   async products(tickers: string[], kind: EntityKind, q: ProductQuery = {}) {
     const want = new Set(normalizeTickers(tickers));
@@ -181,7 +204,7 @@ const chunks = <T>(xs: T[]): T[][] => Array.from({ length: Math.ceil(xs.length /
 
 type PRow = Record<string, unknown>;
 const toProduct = (r: PRow): CatalogProduct => ({
-  rail: r.rail as CatalogProduct["rail"], productId: r.product_id as string, venue: r.venue as string, symbol: r.symbol as string, name: r.name as string,
+  rail: r.rail as CatalogProduct["rail"], productId: r.product_id as string, venue: r.venue as CatalogProduct["venue"], symbol: r.symbol as string, name: r.name as string,
   assetClass: r.asset_class as CatalogAssetClass, kind: r.kind as CatalogProduct["kind"], shortable: r.shortable as boolean,
   ...(r.collateral ? { collateral: r.collateral as string } : {}), ...(r.issuer ? { issuer: r.issuer as string } : {}),
   entityKey: r.entity_key as string, liquidityUsd: Number(r.liquidity_usd), volume24hUsd: Number(r.volume24h_usd),
@@ -196,7 +219,7 @@ export class PgCatalogStore implements CatalogStore {
   constructor(private readonly db: Db) {}
 
   async upsertProducts(source: ProductSource, rows: CatalogProduct[], at: Date) {
-    for (const part of chunks(dedupe(rows, (x) => `${x.rail}:${x.productId}`))) {
+    for (const part of chunks(dedupe(rows, productKey))) {
       const values = part.map((r) => ({
         rail: r.rail, product_id: r.productId, source, venue: r.venue, symbol: r.symbol, name: r.name, asset_class: r.assetClass, kind: r.kind,
         shortable: r.shortable, collateral: r.collateral ?? null, issuer: r.issuer ?? null, entity_key: r.entityKey,
@@ -204,8 +227,8 @@ export class PgCatalogStore implements CatalogStore {
       }));
       await this.db`
         INSERT INTO catalog_products ${this.db(values)}
-        ON CONFLICT (rail, product_id) DO UPDATE SET
-          source = EXCLUDED.source, venue = EXCLUDED.venue, symbol = EXCLUDED.symbol, name = EXCLUDED.name, asset_class = EXCLUDED.asset_class,
+        ON CONFLICT (rail, venue, product_id) DO UPDATE SET
+          source = EXCLUDED.source, symbol = EXCLUDED.symbol, name = EXCLUDED.name, asset_class = EXCLUDED.asset_class,
           kind = EXCLUDED.kind, shortable = EXCLUDED.shortable, collateral = EXCLUDED.collateral, issuer = EXCLUDED.issuer,
           entity_key = EXCLUDED.entity_key, liquidity_usd = EXCLUDED.liquidity_usd, volume24h_usd = EXCLUDED.volume24h_usd,
           status = 'active', last_seen_at = EXCLUDED.last_seen_at, closed_at = NULL`;
@@ -235,8 +258,12 @@ export class PgCatalogStore implements CatalogStore {
   }
 
   async listed() {
-    const rows = await this.db`SELECT DISTINCT entity_key, asset_class FROM catalog_products WHERE status = 'active' AND kind = 'perp'`;
-    return rows.map((r) => ({ ticker: r.entity_key as string, assetClass: r.asset_class as CatalogAssetClass }));
+    // One row per (ticker, class, kind) is enough to build the menu; the liquidity bar needs the deepest row.
+    const rows = await this.db`
+      SELECT DISTINCT ON (entity_key, asset_class, kind) *
+      FROM catalog_products WHERE status = 'active'
+      ORDER BY entity_key, asset_class, kind, liquidity_usd DESC`;
+    return menuOf(rows.map(toProduct));
   }
 
   async products(tickers: string[], kind: EntityKind, q: ProductQuery = {}) {

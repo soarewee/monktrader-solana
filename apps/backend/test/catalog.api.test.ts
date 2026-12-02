@@ -9,7 +9,7 @@ import type { SyncOutcome } from "../src/catalog/sync.js";
 import { PaperLedger } from "../src/engine/paper/ledger.js";
 
 const NOW = Date.parse("2026-11-28T12:00:00Z");
-const nvda: CatalogProduct = { rail: "perp", productId: "xyz:NVDA", venue: "xyz", symbol: "NVDA", name: "NVDA perp", assetClass: "equity", kind: "perp", shortable: true, entityKey: "NVDA", liquidityUsd: 1e8, volume24hUsd: 1e7 };
+const nvda: CatalogProduct = { rail: "perp", productId: "NVDA", venue: "phoenix", symbol: "NVDA", name: "NVDA perp", assetClass: "equity", kind: "perp", shortable: true, entityKey: "NVDA", liquidityUsd: 1e8, volume24hUsd: 1e7 };
 const fed: CatalogMarket = { venue: "jupiter", marketId: "0xfed", eventTitle: "Fed", title: "Fed cuts in December?", rules: "", url: "u", closesAt: "2026-12-10T00:00:00.000Z", tags: ["Economy"], matchKeys: [], volumeUsd: 1e6, liquidityUsd: 1e4, executable: true };
 
 async function mk(opts: { token?: string; running?: boolean } = {}) {
@@ -29,9 +29,9 @@ async function mk(opts: { token?: string; running?: boolean } = {}) {
 describe("catalog API (public, read-only)", () => {
   it("serves the menu, products by ticker and kind, and prediction markets without auth", async () => {
     const { app } = await mk();
-    expect(await (await app.request("/v1/catalog/listed")).json()).toEqual({ listings: [{ ticker: "NVDA", assetClass: "equity" }] });
+    expect(await (await app.request("/v1/catalog/listed")).json()).toEqual({ listings: [{ ticker: "NVDA", assetClass: "equity", kinds: ["perp"] }] });
     const p = await (await app.request("/v1/catalog/products?tickers=nvda,AAPL&kind=company")).json();
-    expect(p.products.map((x: CatalogProduct) => x.productId)).toEqual(["xyz:NVDA"]);
+    expect(p.products.map((x: CatalogProduct) => x.productId)).toEqual(["NVDA"]);
     const m = await (await app.request("/v1/catalog/predictions?q=fed&tags=economy&limit=5")).json();
     expect(m.markets.map((x: CatalogMarket) => x.marketId)).toEqual(["0xfed"]);
   });

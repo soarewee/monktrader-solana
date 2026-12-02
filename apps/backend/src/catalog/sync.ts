@@ -1,6 +1,6 @@
 import type { Db } from "../db/db.js";
 import { getJson } from "../lib/http.js";
-import { jupiterProducts, type CatalogMarket, type CatalogProduct, type JupToken } from "./normalize.js";
+import { backpackStockMints, jupiterPredictionMarkets, jupiterProducts, type CatalogMarket, type CatalogProduct, type JupPredEvent, type JupToken } from "./normalize.js";
 import type { CatalogStore, ProductSource } from "./store.js";
 
 /** A venue listing, read page by page so a 40k-market venue never sits in memory at once. */
@@ -67,13 +67,37 @@ export interface SourceConfig {
 
 /** Every venue listing the catalog keeps. */
 export function defaultSources(c: SourceConfig): CatalogSource[] {
-  const jup = (c.jupiterUrl ?? "https://lite-api.jup.ag").replace(/\/$/, "");
+  const jup = (c.jupiterUrl ?? "https://api.jup.ag").replace(/\/$/, "");
+  const get: Get = c.get ?? ((u) => getJson(u, LONG));
   const jupGet: Get = c.get ?? ((u) => getJson(u, { ...LONG, ...(c.jupiterApiKey ? { headers: { "x-api-key": c.jupiterApiKey } } : {}) }));
   return [
     {
       kind: "products", name: "jupiter",
       pages: async function* () {
-        yield jupiterProducts((await jupGet(`${jup}/tokens/v2/tag?query=verified`)) as JupToken[]);
+        // Stock tokens are a category on Jupiter (tag=stocks returns nothing); Backpack's own list vouches for its mints.
+        const [verified, stocks, backpack] = await Promise.all([
+          jupGet(`${jup}/tokens/v2/tag?query=verified`) as Promise<JupToken[]>,
+          jupGet(`${jup}/tokens/v2/stocks/24h?limit=100`) as Promise<JupToken[]>,
+          get("https://api.backpack.exchange/api/v1/assets").then((a) => backpackStockMints(a as never)),
+        ]);
+        const seen = new Set(verified.map((t) => t.id));
+        yield jupiterProducts([...verified, ...stocks.filter((t) => !seen.has(t.id))], backpack);
+      },
+    },
+    {
+      kind: "markets", name: "jupiter-prediction",
+      pages: async function* () {
+        const PAGE = 50;
+        for (let start = 0; start < PAGE * 200; start += PAGE) {
+          const r = (await jupGet(`${jup}/prediction/v1/events?includeMarkets=true&category=all&sortBy=volume&sortDirection=desc&start=${start}&end=${start + PAGE}`)) as {
+            data?: JupPredEvent[];
+            pagination?: { hasNext?: boolean };
+          };
+          const events = r.data ?? [];
+          if (events.length) yield jupiterPredictionMarkets(events);
+          if (!events.length || !r.pagination?.hasNext) return;
+        }
+        throw new Error("jupiter prediction stopped at the page cap; not sweeping");
       },
     },
   ];

@@ -11,7 +11,7 @@ export interface CatalogDeps {
   syncToken?: string;
 }
 
-const KINDS: EntityKind[] = ["company", "token", "commodity"];
+const KINDS: EntityKind[] = ["company", "token", "commodity", "cash"];
 const list = (v: string | undefined): string[] => (v ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 const int = (v: string | undefined, dflt: number, min: number, max: number): number => {
   const n = Number(v ?? dflt);
