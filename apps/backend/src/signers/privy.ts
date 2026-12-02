@@ -1,7 +1,6 @@
 import type { PrivyClient } from "@privy-io/node";
-import { createViemAccount } from "@privy-io/node/viem";
 import type { PreparedTx } from "../domain/types.js";
-import type { EvmWalletSigner, SolanaTxSigner } from "../rails/RailAdapter.js";
+import type { SolanaTxSigner } from "../rails/RailAdapter.js";
 import { assertSolanaTxSafe, type SolanaGuardPolicy } from "./solanaGuard.js";
 
 export interface PrivyWalletRef {
@@ -14,26 +13,6 @@ export interface PrivyWalletRef {
 }
 
 const ctx = (authKey: string) => ({ authorization_private_keys: [authKey] });
-
-/** EVM signer backed by a Privy wallet; `wallet` is a viem account the HL SDK signs with. */
-export class PrivyEvmSigner implements EvmWalletSigner {
-  readonly kind = "evm" as const;
-  readonly address: string;
-  readonly wallet: unknown;
-
-  constructor(privy: PrivyClient, ref: PrivyWalletRef) {
-    this.address = ref.address;
-    this.wallet = createViemAccount(privy, {
-      walletId: ref.walletId,
-      address: ref.address as `0x${string}`,
-      authorizationContext: ctx(ref.authKey),
-    });
-  }
-
-  async sign(prepared: PreparedTx): Promise<unknown> {
-    throw new Error(`PrivyEvmSigner.sign not supported for ${prepared.rail}; HL signs via .wallet`);
-  }
-}
 
 /** Solana signer backed by a Privy wallet (policy-checked server signing). */
 export class PrivySolanaSigner implements SolanaTxSigner {
@@ -76,8 +55,8 @@ interface LinkedAccount {
   delegated?: boolean;
 }
 
-/** The user's Privy embedded wallets. Server signing requires `delegated === true` (a signer was added). */
-export async function userWallets(privy: PrivyClient, userId: string): Promise<{ evm?: UserWallet; solana?: UserWallet }> {
+/** The user's Privy embedded Solana wallet. Server signing requires `delegated === true` (a signer was added). */
+export async function userWallets(privy: PrivyClient, userId: string): Promise<{ solana?: UserWallet }> {
   const user = (await privy.users()._get(userId)) as unknown as { linked_accounts: LinkedAccount[] };
   const pick = (chain: string): UserWallet | undefined => {
     const embedded = user.linked_accounts.filter(
@@ -86,10 +65,6 @@ export async function userWallets(privy: PrivyClient, userId: string): Promise<{
     const a = embedded.find((x) => x.delegated === true) ?? embedded[0];
     return a ? { id: a.id!, address: a.address!, delegated: a.delegated === true } : undefined;
   };
-  const out: { evm?: UserWallet; solana?: UserWallet } = {};
-  const evm = pick("ethereum");
   const solana = pick("solana");
-  if (evm) out.evm = evm;
-  if (solana) out.solana = solana;
-  return out;
+  return solana ? { solana } : {};
 }

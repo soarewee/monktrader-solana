@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogMarket, CatalogProduct } from "../src/catalog/normalize.js";
 import { MemoryCatalogStore } from "../src/catalog/store.js";
-import { CatalogSyncer, polymarketPages, syncCatalog, type CatalogSource } from "../src/catalog/sync.js";
+import { CatalogSyncer, syncCatalog, type CatalogSource } from "../src/catalog/sync.js";
 
 const prod = (id: string): CatalogProduct => ({
-  rail: "hyperliquid", productId: id, venue: "hyperliquid", symbol: id, name: id, assetClass: "crypto", kind: "perp", shortable: true, entityKey: id, liquidityUsd: 1, volume24hUsd: 1,
+  rail: "perp", productId: id, venue: "hyperliquid", symbol: id, name: id, assetClass: "crypto", kind: "perp", shortable: true, entityKey: id, liquidityUsd: 1, volume24hUsd: 1,
 });
 const mkt = (id: string): CatalogMarket => ({
   venue: "polymarket", marketId: id, eventTitle: id, title: `fed ${id}`, rules: "", url: "", closesAt: null, tags: [], matchKeys: [], volumeUsd: 1e6, liquidityUsd: 0, executable: true,
@@ -17,11 +17,11 @@ describe("syncCatalog", () => {
   it("upserts each source page by page and sweeps only sources that finished", async () => {
     const store = new MemoryCatalogStore();
     const t0 = new Date("2026-11-28T00:00:00Z");
-    await store.upsertProducts("hyperliquid", [prod("BTC"), prod("OLD")], t0);
+    await store.upsertProducts("phoenix", [prod("BTC"), prod("OLD")], t0);
     await store.upsertMarkets("polymarket", [mkt("a"), mkt("gone")], t0);
 
     const sources: CatalogSource[] = [
-      { kind: "products", name: "hyperliquid", pages: () => pages([prod("BTC")], [prod("ETH")]) },
+      { kind: "products", name: "phoenix", pages: () => pages([prod("BTC")], [prod("ETH")]) },
       {
         kind: "markets", name: "polymarket",
         pages: async function* () {
@@ -33,7 +33,7 @@ describe("syncCatalog", () => {
     const report = await syncCatalog(store, sources, () => new Date("2026-11-29T00:00:00Z"));
 
     expect(report.sources).toEqual([
-      { name: "hyperliquid", kind: "products", ok: true, count: 2 },
+      { name: "phoenix", kind: "products", ok: true, count: 2 },
       { name: "polymarket", kind: "markets", ok: false, count: 1, error: "gamma 500" },
     ]);
     expect((await store.products(["BTC", "ETH", "OLD"], "token")).map((p) => p.productId).sort()).toEqual(["BTC", "ETH"]);
@@ -55,45 +55,12 @@ describe("syncCatalog shrink guard", () => {
   });
 });
 
-describe("polymarketPages", () => {
-  const event = (slug: string) => ({ slug, title: slug, markets: [{ conditionId: `0x${slug}`, question: slug, active: true, closed: false }] });
-
-  it("follows the keyset cursor until a page has no next cursor", async () => {
-    const urls: string[] = [];
-    const get = async (u: string) => {
-      urls.push(u);
-      return u.includes("after_cursor=c1") ? { events: [event("b")], next_cursor: null } : { events: [event("a")], next_cursor: "c1" };
-    };
-    const ids: string[] = [];
-    for await (const page of polymarketPages(get)) ids.push(...page.map((m) => m.marketId));
-    expect(ids).toEqual(["0xa", "0xb"]);
-    expect(urls[0]).toContain("/events/keyset?active=true&closed=false&limit=100");
-  });
-  it("stops on an empty page, and at the page cap even if the cursor keeps coming", async () => {
-    let calls = 0;
-    const endless = async () => ({ events: [event(`e${calls++}`)], next_cursor: "again" });
-    let n = 0;
-    for await (const _ of polymarketPages(endless, { maxPages: 3 })) n++;
-    expect(n).toBe(3);
-    const empty = async () => ({ events: [], next_cursor: "again" });
-    let m = 0;
-    for await (const _ of polymarketPages(empty)) m++;
-    expect(m).toBe(0);
-  });
-  it("a cap hit is an error, so the sync doesn't sweep markets past the cap", async () => {
-    const endless = async () => ({ events: [event("x")], next_cursor: "again" });
-    const store = new MemoryCatalogStore();
-    const report = await syncCatalog(store, [{ kind: "markets", name: "polymarket", pages: () => polymarketPages(endless, { maxPages: 2, failOnCap: true }) }]);
-    expect(report.sources[0]).toMatchObject({ ok: false, error: expect.stringMatching(/page cap/) });
-  });
-});
-
 describe("CatalogSyncer", () => {
   it("runs one sync at a time; a second trigger while running reports already_running", async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
     const slow: CatalogSource = {
-      kind: "products", name: "hyperliquid",
+      kind: "products", name: "phoenix",
       pages: async function* () {
         await gate;
         yield [prod("BTC")];

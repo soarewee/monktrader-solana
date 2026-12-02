@@ -8,10 +8,10 @@ import { PaperLedger, type PaperPosition } from "../src/engine/paper/ledger.js";
 import { markToMarket } from "../src/engine/paper/pnl.js";
 
 const leg = (id: string, o: Partial<ExecutableLeg> = {}): ExecutableLeg => ({
-  id, entity: id, productId: id.toUpperCase(), rail: "hyperliquid", assetClass: "crypto", side: "long", weight: 0.5, sources: [], notionalUsd: 50, ...o,
+  id, entity: id, productId: id.toUpperCase(), rail: "jupiter-swap", assetClass: "crypto", side: "long", weight: 0.5, sources: [], notionalUsd: 50, ...o,
 });
 const fill = (legId: string, o: Partial<Fill> = {}): Fill => ({
-  legId, rail: "hyperliquid", mode: "paper", status: "filled", filledSize: 2, avgPrice: 25, feeUsd: 0.1, ref: `r-${legId}`, at: 1000, ...o,
+  legId, rail: "jupiter-swap", mode: "paper", status: "filled", filledSize: 2, avgPrice: 25, feeUsd: 0.1, ref: `r-${legId}`, at: 1000, ...o,
 });
 
 const tmpLedger = () => new PaperLedger(join(mkdtempSync(join(tmpdir(), "ledger-")), "ledger.json"));
@@ -53,7 +53,7 @@ describe("PaperLedger", () => {
 
 describe("markToMarket", () => {
   const pos = (o: Partial<PaperPosition>): PaperPosition => ({
-    basketId: "b", legId: "x", rail: "hyperliquid", productId: "X", side: "long", size: 2, entryPrice: 100, feesUsd: 1, openedAt: 0, ...o,
+    basketId: "b", legId: "x", rail: "jupiter-swap", productId: "X", side: "long", size: 2, entryPrice: 100, feesUsd: 1, openedAt: 0, ...o,
   });
 
   it("long and short PnL net of fees", async () => {

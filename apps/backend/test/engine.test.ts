@@ -35,10 +35,10 @@ function fakeAdapter(overrides: Partial<RailAdapter> = {}): RailAdapter & { call
     at: NOW,
   });
   return {
-    rail: "hyperliquid",
+    rail: "jupiter-swap",
     calls,
     quote: vi.fn(async (l) => (calls.push("quote"), quote(l))),
-    buildTx: vi.fn(async (l, q) => (calls.push("buildTx"), { legId: l.id, rail: l.rail, signer: "evm" as const, quote: q, payload: {} })),
+    buildTx: vi.fn(async (l, q) => (calls.push("buildTx"), { legId: l.id, rail: l.rail, signer: "solana" as const, quote: q, payload: {} })),
     simulateFill: vi.fn(async (p) => (calls.push("simulateFill"), fill(p, "paper"))),
     submit: vi.fn(async (p) => (calls.push("submit"), fill(p, "live"))),
     status: vi.fn(async (f) => f),
@@ -52,7 +52,7 @@ const leg: ExecutableLeg = {
   id: "l1",
   entity: "Bitcoin",
   productId: "BTC",
-  rail: "hyperliquid",
+  rail: "jupiter-swap",
   assetClass: "crypto",
   side: "long",
   weight: 1,
@@ -60,7 +60,7 @@ const leg: ExecutableLeg = {
   notionalUsd: 50,
 };
 
-const signer: Signer = { kind: "evm", address: "0xabc", sign: vi.fn(async () => ({})) };
+const signer: Signer = { kind: "solana", address: "0xabc", sign: vi.fn(async () => ({})) };
 
 describe("Executor", () => {
   it("paper mode runs quote → buildTx → simulateFill and never submits", async () => {
@@ -78,7 +78,7 @@ describe("Executor", () => {
 
   it("live mode with switch uses the same quote/build path then submits", async () => {
     const a = fakeAdapter();
-    const ex = new Executor([a], { mode: "live", allowLive: true, signers: { evm: signer }, now: () => NOW });
+    const ex = new Executor([a], { mode: "live", allowLive: true, signers: { solana: signer }, now: () => NOW });
     const r = await ex.executeLeg(leg);
     expect(a.calls).toEqual(["quote", "buildTx", "submit"]);
     expect(r.fill?.mode).toBe("live");
@@ -88,7 +88,7 @@ describe("Executor", () => {
     const a = fakeAdapter();
     const ex = new Executor([a], { mode: "live", allowLive: true, now: () => NOW });
     const r = await ex.executeLeg(leg);
-    expect(r.error).toMatch(/no evm signer/);
+    expect(r.error).toMatch(/no solana signer/);
     expect(a.submit).not.toHaveBeenCalled();
   });
 
@@ -101,9 +101,9 @@ describe("Executor", () => {
   });
 
   it("one failing leg does not abort the basket", async () => {
-    const bad = fakeAdapter({ rail: "jupiter-swap", quote: vi.fn(async () => { throw new Error("no route"); }) });
+    const bad = fakeAdapter({ rail: "jupiter-prediction", quote: vi.fn(async () => { throw new Error("no route"); }) });
     const ex = new Executor([fakeAdapter(), bad], { mode: "paper", allowLive: false, now: () => NOW });
-    const rs = await ex.executeBasket([leg, { ...leg, id: "l2", rail: "jupiter-swap" }]);
+    const rs = await ex.executeBasket([leg, { ...leg, id: "l2", rail: "jupiter-prediction", outcome: "yes" }]);
     expect(rs[0]?.fill?.status).toBe("filled");
     expect(rs[1]?.error).toBe("no route");
   });
@@ -119,7 +119,7 @@ describe("Executor", () => {
 
   it("live mode does NOT fall back when buildTx fails", async () => {
     const a = fakeAdapter({ buildTx: vi.fn(async () => { throw new Error("Insufficient funds"); }) });
-    const ex = new Executor([a], { mode: "live", allowLive: true, signers: { evm: signer }, now: () => NOW });
+    const ex = new Executor([a], { mode: "live", allowLive: true, signers: { solana: signer }, now: () => NOW });
     const r = await ex.executeLeg(leg);
     expect(r.fill).toBeUndefined();
     expect(r.error).toMatch(/Insufficient funds/);
@@ -133,7 +133,7 @@ describe("Executor", () => {
   });
 });
 
-const baseLeg = { entity: "X", productId: "BTC", rail: "hyperliquid", assetClass: "crypto", side: "long" } as const;
+const baseLeg = { entity: "X", productId: "BTC", rail: "jupiter-swap", assetClass: "crypto", side: "long" } as const;
 
 describe("validateBasket", () => {
   it("sizes legs from weights", () => {
@@ -142,7 +142,7 @@ describe("validateBasket", () => {
       notionalUsd: 100,
       legs: [
         { ...baseLeg, id: "a", weight: 0.6 },
-        { ...baseLeg, id: "b", side: "short", weight: 0.4 },
+        { ...baseLeg, id: "b", weight: 0.4 },
       ],
     });
     expect(v.legs.map((l) => l.notionalUsd)).toEqual([60, 40]);
@@ -202,14 +202,13 @@ describe("validateBasket", () => {
 });
 
 describe("loadEnv", () => {
-  const min = { PRIVY_APP_ID: "x", PRIVY_APP_SECRET: "x", JUPITER_API_KEY: "x", HELIUS_RPC_URL: "https://h", ALCHEMY_API_KEY: "x" };
-  it("defaults to testnet, paper, live disabled", () => {
+  const min = { PRIVY_APP_ID: "x", PRIVY_APP_SECRET: "x", JUPITER_API_KEY: "x", HELIUS_RPC_URL: "https://h" };
+  it("defaults to paper, live disabled", () => {
     const e = loadEnv(min);
-    expect(e.HL_NETWORK).toBe("testnet");
     expect(e.EXECUTION_MODE).toBe("paper");
     expect(e.ALLOW_LIVE_TRADING).toBe(false);
   });
   it("strips inline comments", () => {
-    expect(loadEnv({ ...min, HL_NETWORK: "mainnet   # careful" }).HL_NETWORK).toBe("mainnet");
+    expect(loadEnv({ ...min, EXECUTION_MODE: "live   # careful" }).EXECUTION_MODE).toBe("live");
   });
 });

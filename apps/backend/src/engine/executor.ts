@@ -53,7 +53,7 @@ export class Executor {
           prepared = await adapter.buildTx(leg, quote);
         } catch (e) {
           warning = `tx not built: ${e instanceof Error ? e.message : String(e)}`;
-          prepared = { legId: leg.id, rail: leg.rail, signer: leg.rail === "hyperliquid" ? "evm" : "solana", quote, payload: null };
+          prepared = { legId: leg.id, rail: leg.rail, signer: "solana", quote, payload: null };
         }
         fill = await adapter.simulateFill(prepared);
         return warning ? { leg, quote, fill, warning } : { leg, quote, fill };

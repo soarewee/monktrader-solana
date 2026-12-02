@@ -9,7 +9,7 @@
  */
 import { z } from "zod";
 
-export const RailSchema = z.enum(["hyperliquid", "jupiter-swap", "jupiter-prediction", "prediction"]);
+export const RailSchema = z.enum(["jupiter-swap", "jupiter-prediction", "prediction"]);
 export type Rail = z.infer<typeof RailSchema>;
 
 /** Prediction venues the router knows. Opinion is search/compare only (never executed). */
@@ -41,7 +41,7 @@ export const BasketLegSchema = z
     entity: z.string().min(1), // human label, e.g. "Tesla"
     /**
      * Product ID from the product catalog / venue lookup. Never a hardcoded mint.
-     * HL: coin name ("BTC", "xyz:NVDA"). Jupiter swap: mint address. Prediction: market id.
+     * Jupiter swap: mint address. Prediction: market id.
      */
     productId: z.string().min(1),
     rail: RailSchema,
@@ -56,7 +56,7 @@ export const BasketLegSchema = z
     sources: z.array(z.string()).default([]),
     /**
      * First 16 bytes of the leg's AdFi Decision Record hash, set by the agent on sponsored legs. Rails that have a
-     * slot for it carry it in the order (Hyperliquid: the client order id), so the fill points back at the record.
+     * slot for it carry it in the order (e.g. a client order id), so the fill points back at the record.
      */
     decisionTag: z
       .string()
@@ -76,13 +76,9 @@ export const BasketLegSchema = z
     if (leg.rail !== "prediction" && leg.venue) {
       ctx.addIssue({ code: "custom", message: "venue only valid on prediction-rail legs", path: ["venue"] });
     }
-    // Jupiter has no shorting. Prediction "short" must be expressed as buying the No outcome.
-    if (leg.rail !== "hyperliquid" && leg.side === "short") {
-      ctx.addIssue({
-        code: "custom",
-        message: `${leg.rail} cannot short; use hyperliquid or a prediction 'no' outcome`,
-        path: ["side"],
-      });
+    // No Solana perp venue yet: nothing can be shorted. Prediction "short" is buying the No outcome.
+    if (leg.side === "short") {
+      ctx.addIssue({ code: "custom", message: `${leg.rail} cannot short; use a prediction 'no' outcome`, path: ["side"] });
     }
   });
 export type BasketLeg = z.infer<typeof BasketLegSchema>;
@@ -119,7 +115,7 @@ export interface Quote {
   venueData?: unknown;
 }
 
-export type SignerKind = "evm" | "solana";
+export type SignerKind = "solana";
 
 /** A deterministically built, unsigned transaction or exchange action. */
 export interface PreparedTx {
@@ -127,7 +123,7 @@ export interface PreparedTx {
   rail: Rail;
   signer: SignerKind;
   quote: Quote;
-  /** HL: exchange action object. Solana: base64 unsigned tx. */
+  /** Venue payload; for Solana venues a base64 unsigned tx. */
   payload: unknown;
 }
 

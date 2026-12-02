@@ -3,7 +3,7 @@ import type { CatalogMarket, CatalogProduct } from "../src/catalog/normalize.js"
 import type { CatalogStore } from "../src/catalog/store.js";
 
 const p = (o: Partial<CatalogProduct> & Pick<CatalogProduct, "productId" | "entityKey" | "assetClass">): CatalogProduct => ({
-  rail: "hyperliquid", venue: "xyz", symbol: o.entityKey, name: o.productId, kind: "perp", shortable: true, liquidityUsd: 1e7, volume24hUsd: 1e6, ...o,
+  rail: "perp", venue: "xyz", symbol: o.entityKey, name: o.productId, kind: "perp", shortable: true, liquidityUsd: 1e7, volume24hUsd: 1e6, ...o,
 });
 const m = (o: Partial<CatalogMarket> & Pick<CatalogMarket, "marketId" | "title">): CatalogMarket => ({
   venue: "polymarket", eventTitle: o.title, rules: "r", url: "u", closesAt: "2027-06-01T00:00:00.000Z", tags: [], matchKeys: [], volumeUsd: 50_000, liquidityUsd: 1000, executable: true, ...o,
@@ -40,7 +40,7 @@ export function catalogStoreContract(name: string, make: () => Promise<CatalogSt
     let s: CatalogStore;
     beforeEach(async () => {
       s = await make();
-      await s.upsertProducts("hyperliquid", PRODUCTS.filter((x) => x.rail === "hyperliquid"), T1);
+      await s.upsertProducts("phoenix", PRODUCTS.filter((x) => x.rail === "perp"), T1);
       await s.upsertProducts("jupiter", PRODUCTS.filter((x) => x.rail === "jupiter-swap"), T1);
       await s.upsertMarkets("polymarket", MARKETS.filter((x) => x.venue === "polymarket"), T1);
       await s.upsertMarkets("opinion", MARKETS.filter((x) => x.venue === "opinion"), T1);
@@ -86,21 +86,21 @@ export function catalogStoreContract(name: string, make: () => Promise<CatalogSt
     });
 
     it("sweep: rows a successful sync didn't see are closed; other sources untouched; a row that returns reopens", async () => {
-      await s.upsertProducts("hyperliquid", PRODUCTS.filter((x) => x.rail === "hyperliquid" && x.productId !== "io:NVDA"), T2);
-      await s.sweep("products", "hyperliquid", T2);
+      await s.upsertProducts("phoenix", PRODUCTS.filter((x) => x.rail === "perp" && x.productId !== "io:NVDA"), T2);
+      await s.sweep("products", "phoenix", T2);
       await s.upsertMarkets("polymarket", MARKETS.filter((x) => x.venue === "polymarket" && x.marketId !== "0xfed"), T2);
       await s.sweep("markets", "polymarket", T2);
       expect((await s.products(["NVDA"], "company")).map((x) => x.productId).sort()).toEqual(["mint-NVDAx", "xyz:NVDA"]);
       expect((await s.predictions("fed rates", { now: NOW })).map((r) => r.marketId)).toEqual(["7"]);
       expect((await s.counts()).products.jupiter).toBe(5);
 
-      await s.upsertProducts("hyperliquid", PRODUCTS.filter((x) => x.rail === "hyperliquid"), new Date("2026-11-30T00:00:00Z"));
+      await s.upsertProducts("phoenix", PRODUCTS.filter((x) => x.rail === "perp"), new Date("2026-11-30T00:00:00Z"));
       expect((await s.products(["NVDA"], "company")).map((x) => x.productId)).toContain("io:NVDA");
     });
 
     it("snapshot: what was live at a moment, for building fine-tuning sets", async () => {
-      await s.upsertProducts("hyperliquid", PRODUCTS.filter((x) => x.rail === "hyperliquid" && x.productId !== "io:NVDA"), T2);
-      await s.sweep("products", "hyperliquid", T2);
+      await s.upsertProducts("phoenix", PRODUCTS.filter((x) => x.rail === "perp" && x.productId !== "io:NVDA"), T2);
+      await s.sweep("products", "phoenix", T2);
       const before = await s.snapshot(new Date("2026-11-28T12:00:00Z"));
       const after = await s.snapshot(new Date("2026-11-29T12:00:00Z"));
       expect(before.products.map((x) => x.productId)).toContain("io:NVDA");

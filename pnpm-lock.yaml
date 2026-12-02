@@ -39,12 +39,6 @@ importers:
       '@hono/node-server':
         specifier: ^2.1.11
         version: 2.1.11(hono@4.13.22)
-      '@nktkas/hyperliquid':
-        specifier: ^0.33.3
-        version: 0.33.3(typescript@7.0.2)
-      '@polymarket/client':
-        specifier: 0.20.1
-        version: 0.20.1(@privy-io/node@0.42.0(@solana/kit@8.6.0(typescript@7.0.2))(@x402/core@2.32.0)(@x402/evm@2.32.0(typescript@7.0.2))(viem@2.58.6(typescript@7.0.2)(zod@4.6.7)))(typescript@7.0.2)(viem@2.58.6(typescript@7.0.2)(zod@4.6.7))
       '@privy-io/node':
         specifier: ^0.42.0
         version: 0.42.0(@solana/kit@8.6.0(typescript@7.0.2))(@x402/core@2.32.0)(@x402/evm@2.32.0(typescript@7.0.2))(viem@2.58.6(typescript@7.0.2)(zod@4.6.7))
@@ -57,9 +51,6 @@ importers:
       postgres:
         specifier: ^4.1.1
         version: 4.1.1
-      viem:
-        specifier: ^2.58.4
-        version: 2.58.6(typescript@7.0.2)(zod@4.6.7)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -516,29 +507,6 @@ packages:
 
   '@phosphor-icons/webcomponents@2.1.5':
     resolution: {integrity: sha512-JcvQkZxvcX2jK+QCclm8+e8HXqtdFW9xV4/kk2aL9Y3dJA2oQVt+pzbv1orkumz3rfx4K9mn9fDoMr1He1yr7Q==}
-
-  '@polymarket/bindings@0.18.2':
-    resolution: {integrity: sha512-RiCaR/cNzniZhZsUc91itvLOcHFpptkwpWFd9yDHwCz3+zifDUss7lDrx1qXAofawAtwvrg9xYsrFJafvXBQyg==}
-    engines: {node: '>=24'}
-
-  '@polymarket/client@0.20.1':
-    resolution: {integrity: sha512-Wusem5NnIhXLmlt/1tcZadVYCJRVeL8ua806UooI3ItbhGdismUKIA8gymOXv0PUSqq/eYtO3jPgybYyyKd/dA==}
-    engines: {node: '>=24'}
-    peerDependencies:
-      '@privy-io/node': ^0.15.0
-      ethers-v5: ^5.8.0
-      viem: ^2.46.3
-    peerDependenciesMeta:
-      '@privy-io/node':
-        optional: true
-      ethers-v5:
-        optional: true
-      viem:
-        optional: true
-
-  '@polymarket/types@0.3.0':
-    resolution: {integrity: sha512-N65FDYq7C8UnN9e7D2/BsMAmknX11jxfb1lb2Cb//TJaMZ6y0ak69xVh0ORrwM4+IU9YFieCLK6MdkbZTEiJtw==}
-    engines: {node: '>=24'}
 
   '@privy-io/api-base@2.1.1':
     resolution: {integrity: sha512-IqDVgPb+MIR0LL35SdYTnCBWXmrhbk8lZu7XvNEO5S1WXNHUNdzsfLrqs4EMs6XW2WhuGtBSEProG6d0Htwauw==}
@@ -1698,9 +1666,6 @@ packages:
     resolution: {integrity: sha512-h8lQ8tacZYnR3vNQTgibj+tODHI5/+l06Au2Pcriv/Gmet0eaj4TwWH41sO9wnHDiQsEj19q0drzdWdeAHtweg==}
     engines: {node: '>=6.5'}
 
-  abort-error@1.0.2:
-    resolution: {integrity: sha512-lVgvB2NyPLqbXXhVmXcYFTC1x5K7CiVdPgdY7LGgFQWC8506oN01sPN3i9cl9ynuwF4iJ0TS9exnR7cZ9FuX4w==}
-
   agent-base@6.0.2:
     resolution: {integrity: sha512-RZNwNclF7+MS/8bDg70amg32dyeZGZxiDuQmZxKLAlQjr3jGyLx+4Kkk58UO7D2QdgFIQCovuSuZESne6RG6XQ==}
     engines: {node: '>= 6.0.0'}
@@ -2078,15 +2043,6 @@ packages:
     peerDependencies:
       ws: '*'
 
-  it-merge@3.0.15:
-    resolution: {integrity: sha512-rUskoyECUdJsUwpfBtiLXddm56J+vukMztq+PpfTss1mRl/aHv1YJs+6Q2XnpvDThFC2y4Xm636X0xh6IecPGg==}
-
-  it-pushable@3.2.4:
-    resolution: {integrity: sha512-WSD7Ss4oCRfDZJT4ldLWr0Bom/muY90xxoJ5PQnU3uSKf0kxCOeehqZtiJX1ARqn+ymXGh1bxpDW9bDNHp2ivQ==}
-
-  it-queueless-pushable@2.0.5:
-    resolution: {integrity: sha512-BaKqGLL1AQMR1AEaxiM09vzJQVXHHhfhh9UV0qPqORw/8Rm8igDQqT1qHregfHIb1NIW9jxQ/aXBibHJyuivuQ==}
-
   jose@4.15.9:
     resolution: {integrity: sha512-1vUQX+IdDMVPj4k8kOxgUqlcK518yluMuGZwqlr44FS1ppZB/5GWh4rZG89erpOBOJjU/OBsnCVFfapsRz6nEA==}
 
@@ -2105,10 +2061,6 @@ packages:
 
   keyvaluestorage-interface@1.0.0:
     resolution: {integrity: sha512-8t6Q3TclQ4uZynJY9IGr2+SsIGwK9JHcO6ootkHCGA0CrQCRy+VkouYNO2xicET6b9al7QKzpebNow+gkpCL8g==}
-
-  ky@1.14.3:
-    resolution: {integrity: sha512-9zy9lkjac+TR1c2tG+mkNSVlyOpInnWdSMiue4F+kq8TwJSgv6o8jhLRg8Ho6SnZ9wOYUq/yozts9qQCfk7bIw==}
-    engines: {node: '>=18'}
 
   libphonenumber-js@1.13.17:
     resolution: {integrity: sha512-V92dxRHhYTsHF5B6IjR8rtKW6qL7xKuERPFFqZt7XQl8A+NikbwEzjhxGpM+R6JnWjaL7/wokWSdTG/eyYAscQ==}
@@ -2324,10 +2276,6 @@ packages:
       typescript:
         optional: true
 
-  p-defer@4.0.1:
-    resolution: {integrity: sha512-Mr5KC5efvAK5VUptYEIopP1bakB85k2IWXaRC0rsh1uwn1L6M0LVml8OIQ4Gudg4oyZakf7FmeRLkMMtZW1i5A==}
-    engines: {node: '>=12'}
-
   p-limit@2.3.0:
     resolution: {integrity: sha512-//88mFWSJx8lxCzwdAABTJL2MyWB12+eIY7MDL2SqLmAkeKU9qxRvWuSyTjm3FUmpBEMuFfckAIqEaVGUDxb6w==}
     engines: {node: '>=6'}
@@ -2431,9 +2379,6 @@ packages:
 
   quick-format-unescaped@4.0.4:
     resolution: {integrity: sha512-tYC1Q1hgyRuHgloV/YXs2w15unPVh8qfu/qCTfhTYamaw7fyhumKa2yGpdSo87vY32rIclj+4fWYQXUMs9EHvg==}
-
-  race-signal@2.0.2:
-    resolution: {integrity: sha512-IuNNNY5NLriMFEGl3BVei2xq9NIcpkuAklhPWamhu5tRJrJz0w9sloUMz73YXpmUluE2EZocmJm9rpQqXmCPiA==}
 
   radix3@1.1.2:
     resolution: {integrity: sha512-b484I/7b8rDEdSDKckSSBA8knMpcdsXudlE/LNL639wFoHKwLbEkQFZHWEYwDC0wa0FKUcCY+GAF73Z7wxNVFA==}
@@ -2606,10 +2551,6 @@ packages:
   tabbable@6.5.2:
     resolution: {integrity: sha512-XgdnB1nGU6KU4VgMnZPaZCx7M1hBrLyEiZYau2G2gq9UT0d7d4FUBlNX7vvPlm/B1vk1PjrzJBx9Lbv4fsqS9g==}
 
-  tagged-tag@1.0.0:
-    resolution: {integrity: sha512-yEFYrVhod+hdNyx7g5Bnkkb0G6si8HJurOoOEgC8B/O0uXLHlaey/65KRv6cuWBNhBgHKAROVpc7QyYqE5gFng==}
-    engines: {node: '>=20'}
-
   thread-stream@3.2.0:
     resolution: {integrity: sha512-zLBvqpwr4Esa0kRjcrzGU6zL25lePWaCLMx0RQFrmteozIfeNdaMLpG5U7PeHzvlFkAWaRKA9/KVW4F60iB+qw==}
 
@@ -2659,10 +2600,6 @@ packages:
     resolution: {integrity: sha512-Yiex1Ovn8z2xPpOWckIiysV1SSyRMY9BkLF++q0yKiDxCqRhosKfMg3janKkiLBwZ5c/YryloKwGZcrEmtwxKw==}
     engines: {node: '>=18.0.0'}
     hasBin: true
-
-  type-fest@5.10.0:
-    resolution: {integrity: sha512-NoSdpq/WEiAg5sjmBkmV/hfxv6HJH4NqPNrqjtSO5CwRmpsDfaf4begxW34KdJykH/l1yHtwBWQkCRdoXO8mPA==}
-    engines: {node: '>=20'}
 
   typescript@5.9.3:
     resolution: {integrity: sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==}
@@ -3430,15 +3367,6 @@ snapshots:
     transitivePeerDependencies:
       - typescript
 
-  '@nktkas/hyperliquid@0.33.3(typescript@7.0.2)':
-    dependencies:
-      '@nktkas/rews': 4.1.0
-      '@noble/hashes': 2.4.0
-      decimal.js: 10.6.0
-      valibot: 1.5.0(typescript@7.0.2)
-    transitivePeerDependencies:
-      - typescript
-
   '@nktkas/rews@4.1.0': {}
 
   '@noble/ciphers@1.3.0': {}
@@ -3468,31 +3396,6 @@ snapshots:
   '@phosphor-icons/webcomponents@2.1.5':
     dependencies:
       lit: 3.3.0
-
-  '@polymarket/bindings@0.18.2':
-    dependencies:
-      '@polymarket/types': 0.3.0
-      zod: 4.6.7
-
-  '@polymarket/client@0.20.1(@privy-io/node@0.42.0(@solana/kit@8.6.0(typescript@7.0.2))(@x402/core@2.32.0)(@x402/evm@2.32.0(typescript@7.0.2))(viem@2.58.6(typescript@7.0.2)(zod@4.6.7)))(typescript@7.0.2)(viem@2.58.6(typescript@7.0.2)(zod@4.6.7))':
-    dependencies:
-      '@msgpack/msgpack': 3.1.3
-      '@polymarket/bindings': 0.18.2
-      '@polymarket/types': 0.3.0
-      it-merge: 3.0.15
-      it-pushable: 3.2.4
-      ky: 1.14.3
-      ox: 0.14.67(typescript@7.0.2)(zod@4.6.7)
-      zod: 4.6.7
-    optionalDependencies:
-      '@privy-io/node': 0.42.0(@solana/kit@8.6.0(typescript@7.0.2))(@x402/core@2.32.0)(@x402/evm@2.32.0(typescript@7.0.2))(viem@2.58.6(typescript@7.0.2)(zod@4.6.7))
-      viem: 2.58.6(typescript@7.0.2)(zod@4.6.7)
-    transitivePeerDependencies:
-      - typescript
-
-  '@polymarket/types@0.3.0':
-    dependencies:
-      type-fest: 5.10.0
 
   '@privy-io/api-base@2.1.1': {}
 
@@ -5986,12 +5889,11 @@ snapshots:
     optionalDependencies:
       typescript: 7.0.2
       zod: 4.6.7
+    optional: true
 
   abort-controller@3.0.0:
     dependencies:
       event-target-shim: 5.0.1
-
-  abort-error@1.0.2: {}
 
   agent-base@6.0.2:
     dependencies:
@@ -6364,20 +6266,6 @@ snapshots:
     dependencies:
       ws: 8.21.0
 
-  it-merge@3.0.15:
-    dependencies:
-      it-queueless-pushable: 2.0.5
-
-  it-pushable@3.2.4:
-    dependencies:
-      p-defer: 4.0.1
-
-  it-queueless-pushable@2.0.5:
-    dependencies:
-      abort-error: 1.0.2
-      p-defer: 4.0.1
-      race-signal: 2.0.2
-
   jose@4.15.9: {}
 
   jose@6.2.18: {}
@@ -6389,8 +6277,6 @@ snapshots:
   js-tokens@9.0.1: {}
 
   keyvaluestorage-interface@1.0.0: {}
-
-  ky@1.14.3: {}
 
   libphonenumber-js@1.13.17: {}
 
@@ -6622,6 +6508,7 @@ snapshots:
       typescript: 7.0.2
     transitivePeerDependencies:
       - zod
+    optional: true
 
   ox@0.6.9(typescript@5.9.3)(zod@3.25.76):
     dependencies:
@@ -6651,8 +6538,6 @@ snapshots:
       typescript: 5.9.3
     transitivePeerDependencies:
       - zod
-
-  p-defer@4.0.1: {}
 
   p-limit@2.3.0:
     dependencies:
@@ -6760,8 +6645,6 @@ snapshots:
       yargs: 15.4.1
 
   quick-format-unescaped@4.0.4: {}
-
-  race-signal@2.0.2: {}
 
   radix3@1.1.2: {}
 
@@ -6962,8 +6845,6 @@ snapshots:
 
   tabbable@6.5.2: {}
 
-  tagged-tag@1.0.0: {}
-
   thread-stream@3.2.0:
     dependencies:
       real-require: 0.2.0
@@ -7000,10 +6881,6 @@ snapshots:
       esbuild: 0.28.2
     optionalDependencies:
       fsevents: 2.3.3
-
-  type-fest@5.10.0:
-    dependencies:
-      tagged-tag: 1.0.0
 
   typescript@5.9.3: {}
 
@@ -7066,10 +6943,6 @@ snapshots:
   valibot@1.5.0(typescript@5.9.3):
     optionalDependencies:
       typescript: 5.9.3
-
-  valibot@1.5.0(typescript@7.0.2):
-    optionalDependencies:
-      typescript: 7.0.2
 
   valtio@2.1.7(@types/react@19.3.3)(react@19.3.1):
     dependencies:
@@ -7179,6 +7052,7 @@ snapshots:
       - bufferutil
       - utf-8-validate
       - zod
+    optional: true
 
   vite-node@3.2.4(@types/node@22.20.5)(lightningcss@1.33.0)(tsx@4.23.15):
     dependencies:

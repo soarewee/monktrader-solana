@@ -9,12 +9,12 @@ import type { SyncOutcome } from "../src/catalog/sync.js";
 import { PaperLedger } from "../src/engine/paper/ledger.js";
 
 const NOW = Date.parse("2026-11-28T12:00:00Z");
-const nvda: CatalogProduct = { rail: "hyperliquid", productId: "xyz:NVDA", venue: "xyz", symbol: "NVDA", name: "NVDA perp", assetClass: "equity", kind: "perp", shortable: true, entityKey: "NVDA", liquidityUsd: 1e8, volume24hUsd: 1e7 };
+const nvda: CatalogProduct = { rail: "perp", productId: "xyz:NVDA", venue: "xyz", symbol: "NVDA", name: "NVDA perp", assetClass: "equity", kind: "perp", shortable: true, entityKey: "NVDA", liquidityUsd: 1e8, volume24hUsd: 1e7 };
 const fed: CatalogMarket = { venue: "polymarket", marketId: "0xfed", eventTitle: "Fed", title: "Fed cuts in December?", rules: "", url: "u", closesAt: "2026-12-10T00:00:00.000Z", tags: ["Economy"], matchKeys: [], volumeUsd: 1e6, liquidityUsd: 1e4, executable: true };
 
 async function mk(opts: { token?: string; running?: boolean } = {}) {
   const store = new MemoryCatalogStore();
-  await store.upsertProducts("hyperliquid", [nvda], new Date(NOW - 3_600_000));
+  await store.upsertProducts("phoenix", [nvda], new Date(NOW - 3_600_000));
   await store.upsertMarkets("polymarket", [fed], new Date(NOW - 3_600_000));
   let runs = 0;
   const syncer = { running: opts.running ?? false, run: async (): Promise<SyncOutcome> => { runs++; return { status: "done", report: { startedAt: "", finishedAt: "", sources: [] } }; } };
@@ -70,7 +70,7 @@ describe("catalog API (public, read-only)", () => {
 
   it("status reports counts and whether a sync is running", async () => {
     const { app } = await mk({ running: true });
-    expect(await (await app.request("/v1/catalog/status")).json()).toMatchObject({ running: true, counts: { products: { hyperliquid: 1 }, markets: { polymarket: 1 } } });
+    expect(await (await app.request("/v1/catalog/status")).json()).toMatchObject({ running: true, counts: { products: { phoenix: 1 }, markets: { polymarket: 1 } } });
   });
 });
 

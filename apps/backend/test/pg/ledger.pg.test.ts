@@ -10,10 +10,10 @@ beforeAll(async () => { db = await freshDb(); });
 afterAll(async () => { await db.end(); });
 
 const leg = (id: string, o: Partial<ExecutableLeg> = {}): ExecutableLeg => ({
-  id, entity: id, productId: id.toUpperCase(), rail: "hyperliquid", assetClass: "crypto", side: "long", weight: 0.5, sources: [], notionalUsd: 50, ...o,
+  id, entity: id, productId: id.toUpperCase(), rail: "jupiter-swap", assetClass: "crypto", side: "long", weight: 0.5, sources: [], notionalUsd: 50, ...o,
 });
 const fill = (legId: string, o: Partial<Fill> = {}): Fill => ({
-  legId, rail: "hyperliquid", mode: "paper", status: "filled", filledSize: 0.00018, avgPrice: 60744.5, feeUsd: 0.0049, ref: "r", at: 1_700_000_000_123, ...o,
+  legId, rail: "jupiter-swap", mode: "paper", status: "filled", filledSize: 0.00018, avgPrice: 60744.5, feeUsd: 0.0049, ref: "r", at: 1_700_000_000_123, ...o,
 });
 
 describe("migrations", () => {
@@ -38,7 +38,7 @@ describe("PgPaperLedger", () => {
     const rec = await l.record("b1", results);
     expect(rec.map((p) => p.legId)).toEqual(["a", "p"]);
     const all = await l.all();
-    expect(all[0]).toEqual({ basketId: "b1", legId: "a", rail: "hyperliquid", productId: "A", side: "long", size: 0.00018, entryPrice: 60744.5, feesUsd: 0.0049, openedAt: 1_700_000_000_123 });
+    expect(all[0]).toEqual({ basketId: "b1", legId: "a", rail: "jupiter-swap", productId: "A", side: "long", size: 0.00018, entryPrice: 60744.5, feesUsd: 0.0049, openedAt: 1_700_000_000_123 });
     expect(all[1]).toMatchObject({ outcome: "no", size: 38.7597, entryPrice: 0.387 });
   });
 

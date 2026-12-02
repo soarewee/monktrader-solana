@@ -1,20 +1,14 @@
 import type { ExecutableLeg, Fill, Position, PreparedTx, Quote, Rail } from "../domain/types.js";
 
 /**
- * Signs a prepared tx. Implementations: local dev key (testnet/Surfpool), later Privy server signer.
+ * Signs a prepared tx. Implementations: Privy server signer (production), local dev key (AUTH_MODE=dev).
  * Adapters never hold keys themselves.
  */
 export interface Signer {
-  kind: "evm" | "solana";
+  kind: "solana";
   address: string;
-  /** Returns whatever the rail needs to submit (HL: signature object, Solana: signed tx base64). */
+  /** Returns the signed tx (base64).*/
   sign(prepared: PreparedTx): Promise<unknown>;
-}
-
-/** EVM signer exposing a viem-compatible account (local key or Privy `createViemAccount`). */
-export interface EvmWalletSigner extends Signer {
-  kind: "evm";
-  wallet: unknown;
 }
 
 /** Solana signer that (partially) signs a base64 wire transaction (local key or Privy). */
@@ -22,9 +16,6 @@ export interface SolanaTxSigner extends Signer {
   kind: "solana";
   signBase64(txBase64: string): Promise<string>;
 }
-
-export const isEvmWalletSigner = (s: Signer): s is EvmWalletSigner =>
-  s.kind === "evm" && (s as Partial<EvmWalletSigner>).wallet != null;
 
 export const isSolanaTxSigner = (s: Signer): s is SolanaTxSigner =>
   s.kind === "solana" && typeof (s as Partial<SolanaTxSigner>).signBase64 === "function";

@@ -3,7 +3,8 @@ import type { CatalogAssetClass, CatalogMarket, CatalogProduct } from "./normali
 
 /** What the agent names an entity as: a company/fund, a crypto token, or a commodity. */
 export type EntityKind = "company" | "token" | "commodity";
-export type ProductSource = "hyperliquid" | "jupiter";
+/** The venue listing a sync source reads (one source per venue). */
+export type ProductSource = string;
 
 export interface ProductQuery {
   /** Jupiter crypto tokens thinner than this are left out: thin pools are where fake and rug tokens live. */

@@ -2,10 +2,6 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { ExchangeClient } from "@nktkas/hyperliquid";
-import { privateKeyToAccount } from "viem/accounts";
-import { HyperliquidAdapter } from "../src/rails/hyperliquid/adapter.js";
-import type { HlBook, HlMarkets } from "../src/rails/hyperliquid/markets.js";
 import { JupiterClient, type JupiterHttp } from "../src/rails/jupiter/client.js";
 import { JupiterPredictionAdapter } from "../src/rails/jupiter/prediction.js";
 import { JupiterSwapAdapter } from "../src/rails/jupiter/swap.js";
@@ -16,42 +12,7 @@ import { PaperLedger } from "../src/engine/paper/ledger.js";
 import { QuoteStore } from "../src/engine/quoteStore.js";
 
 const NOW = 1_700_000_000_000;
-const account = privateKeyToAccount(`0x${"33".repeat(32)}`);
-const evm = { kind: "evm" as const, address: account.address, wallet: account, sign: async () => ({}) };
 const sol = { kind: "solana" as const, address: "SolOwner", signBase64: async (b: string) => `SIGNED(${b})`, sign: async () => "" };
-
-describe("HyperliquidAdapter.closeAll", () => {
-  const book: HlBook = { bids: [{ px: 99, sz: 5 }], asks: [{ px: 101, sz: 5 }], time: NOW };
-  const markets = {
-    network: "testnet",
-    resolve: async (coin: string) => ({ coin, dex: coin.includes(":") ? coin.split(":")[0] : "", assetId: 3, szDecimals: 4, maxLeverage: 20 }),
-    l2Book: async () => book,
-    mid: async () => 100,
-    dexNames: async () => ["xyz"],
-  } as unknown as HlMarkets;
-
-  it("closes every open position (all dexes) with an opposite-side reduce-only IOC, even below the $10 minimum", async () => {
-    const info = vi.fn(async (_url: string, body: any) => ({
-      assetPositions: body.dex === "xyz"
-        ? [{ position: { coin: "xyz:NVDA", szi: "-0.05", entryPx: "130", positionValue: "6.5", unrealizedPnl: "0" } }]
-        : [{ position: { coin: "BTC", szi: "0.0002", entryPx: "100", positionValue: "0.02", unrealizedPnl: "0" } }],
-    }));
-    const orders: any[] = [];
-    const spy = vi.spyOn(ExchangeClient.prototype, "order").mockImplementation(async (p: any) => {
-      orders.push(p);
-      return { status: "ok", response: { type: "order", data: { statuses: [{ filled: { totalSz: p.orders[0].s, avgPx: "100", oid: orders.length } }] } } } as any;
-    });
-    const a = new HyperliquidAdapter({ paperMarkets: markets, liveMarkets: markets, network: "testnet", now: () => NOW, infoFetch: info });
-    const r = await a.closeAll({ owner: account.address, signer: evm });
-    spy.mockRestore();
-    expect(r.map((x) => [x.productId, x.status])).toEqual([["BTC", "closed"], ["xyz:NVDA", "closed"]]);
-    const btc = orders.find((o) => o.orders[0].s === "0.0002").orders[0];
-    expect(btc).toMatchObject({ b: false, r: true, t: { limit: { tif: "Ioc" } } }); // long → sell
-    const nvda = orders.find((o) => o.orders[0].s === "0.05").orders[0];
-    expect(nvda).toMatchObject({ b: true, r: true }); // short → buy
-    expect(Number(nvda.p)).toBeGreaterThan(101); // above the ask to fill
-  });
-});
 
 describe("JupiterSwapAdapter.closeAll", () => {
   it("sells every verified non-USDC token back to USDC", async () => {
@@ -124,16 +85,16 @@ describe("JupiterPredictionAdapter.closeAll", () => {
 describe("POST /v1/positions/close + GET /v1/live/positions", () => {
   const auth = async (req: Request) => (req.headers.get("authorization") === "Bearer alice" ? { userId: "alice" } : null);
   const mk = (liveEnabled: boolean) => {
-    const closeHl = vi.fn(async (ctx: any) => [{ rail: "hyperliquid", productId: "BTC", status: "closed", ref: ctx.owner }]);
+    const closeHl = vi.fn(async (ctx: any) => [{ rail: "jupiter-prediction", productId: "BTC", status: "closed", ref: ctx.owner }]);
     const closeSol = vi.fn(async (ctx: any) => [{ rail: "jupiter-swap", productId: "M", status: "closed", ref: ctx.owner }]);
     const base = (rail: any, closeAll: any, pos: any[]): RailAdapter =>
       ({ rail, quote: vi.fn(), buildTx: vi.fn(), simulateFill: vi.fn(), submit: vi.fn(), status: vi.fn(), markPrice: vi.fn(), positions: vi.fn(async () => pos), closeAll }) as any;
-    const adapters = [base("hyperliquid", closeHl, [{ productId: "BTC", size: 0.0002 }]), base("jupiter-swap", closeSol, [{ productId: "M", size: 1 }])];
+    const adapters = [base("jupiter-prediction", closeHl, [{ productId: "BTC", size: 0.0002 }]), base("jupiter-swap", closeSol, [{ productId: "M", size: 1 }])];
     const dir = mkdtempSync(join(tmpdir(), "cl-"));
     const app = createApp({
       adapters, auth, ledgerFor: (u) => new PaperLedger(join(dir, `${u}.json`)),
-      funding: { addressesFor: async () => ({ evm: "0xEVM", sol: "SolAddr" }), balances: async () => ({ hypercore: 0, solana: 0 }), fees: async () => ({ toHyperCoreUsd: 0.3, toSolanaUsd: 0.5, minTransferUsd: 1 }) },
-      live: { enabled: liveEnabled, quoteStore: new QuoteStore(), maxDriftBps: 100, signersFor: async () => ({ evm, solana: sol }) as any, adaptersFor: async () => adapters },
+      funding: { addressesFor: async () => ({ sol: "SolAddr" }), walletUsdc: async () => 0 },
+      live: { enabled: liveEnabled, quoteStore: new QuoteStore(), maxDriftBps: 100, signersFor: async () => ({ solana: sol }) as any, adaptersFor: async () => adapters },
     });
     return { app, closeHl, closeSol };
   };
@@ -145,13 +106,13 @@ describe("POST /v1/positions/close + GET /v1/live/positions", () => {
     expect(closeHl).not.toHaveBeenCalled();
   });
 
-  it("close routes each rail to the right owner + signer and returns every result", async () => {
+  it("close routes each rail to the Solana owner + signer and returns every result", async () => {
     const { app, closeHl, closeSol } = mk(true);
     const j = await (await req(app, "POST", "/v1/positions/close")).json();
-    expect(closeHl).toHaveBeenCalledWith({ owner: "0xEVM", signer: evm });
+    expect(closeHl).toHaveBeenCalledWith({ owner: "SolAddr", signer: sol });
     expect(closeSol).toHaveBeenCalledWith({ owner: "SolAddr", signer: sol });
     expect(j.results).toEqual([
-      { rail: "hyperliquid", productId: "BTC", status: "closed", ref: "0xEVM" },
+      { rail: "jupiter-prediction", productId: "BTC", status: "closed", ref: "SolAddr" },
       { rail: "jupiter-swap", productId: "M", status: "closed", ref: "SolAddr" },
     ]);
   });
@@ -167,8 +128,8 @@ describe("POST /v1/positions/close + GET /v1/live/positions", () => {
     const dir = mkdtempSync(join(tmpdir(), "cl-"));
     const app = createApp({
       adapters, auth, ledgerFor: (u) => new PaperLedger(join(dir, `${u}.json`)), sleep: async () => {},
-      funding: { addressesFor: async () => ({ evm: "0xEVM", sol: "SolAddr" }), balances: async () => ({ hypercore: 0, solana: 0 }), fees: async () => ({ toHyperCoreUsd: 0.3, toSolanaUsd: 0.5, minTransferUsd: 1 }) },
-      live: { enabled: true, quoteStore: new QuoteStore(), maxDriftBps: 100, signersFor: async () => ({ evm, solana: sol }) as any, adaptersFor: async () => adapters },
+      funding: { addressesFor: async () => ({ sol: "SolAddr" }), walletUsdc: async () => 0 },
+      live: { enabled: true, quoteStore: new QuoteStore(), maxDriftBps: 100, signersFor: async () => ({ solana: sol }) as any, adaptersFor: async () => adapters },
       stableSweepMints: ["JupUSDmint"],
     });
     const j = await (await req(app, "POST", "/v1/positions/close")).json();
@@ -183,14 +144,6 @@ describe("POST /v1/positions/close + GET /v1/live/positions", () => {
 });
 
 describe("review fixes (close-all robustness)", () => {
-  const book: HlBook = { bids: [{ px: 99, sz: 5 }], asks: [{ px: 101, sz: 5 }], time: NOW };
-  const markets = {
-    network: "testnet",
-    resolve: async (coin: string) => ({ coin, dex: coin.includes(":") ? coin.split(":")[0] : "", assetId: 3, szDecimals: 4, maxLeverage: 20 }),
-    l2Book: async () => book,
-    mid: async () => 100,
-    dexNames: async () => ["xyz"],
-  } as unknown as HlMarkets;
   const auth = async (req: Request) => (req.headers.get("authorization") === "Bearer alice" ? { userId: "alice" } : null);
   const mkA = (rail: any, closeAll: any, positions: () => any[] = () => []): RailAdapter =>
     ({ rail, quote: vi.fn(), buildTx: vi.fn(), simulateFill: vi.fn(), submit: vi.fn(), status: vi.fn(), markPrice: vi.fn(), positions: vi.fn(async () => positions()), closeAll }) as any;
@@ -198,21 +151,21 @@ describe("review fixes (close-all robustness)", () => {
     const dir = mkdtempSync(join(tmpdir(), "cl-"));
     return createApp({
       adapters, auth, ledgerFor: (u) => new PaperLedger(join(dir, `${u}.json`)), sleep: async () => {},
-      funding: { addressesFor: async () => ({ evm: "0xEVM", sol: "SolAddr" }), balances: async () => ({ hypercore: 0, solana: 0 }), fees: async () => ({ toHyperCoreUsd: 0.3, toSolanaUsd: 0.5, minTransferUsd: 1 }) },
-      live: { enabled: true, quoteStore: new QuoteStore(), maxDriftBps: 100, signersFor: async () => ({ evm, solana: sol }) as any, adaptersFor: async () => adapters },
+      funding: { addressesFor: async () => ({ sol: "SolAddr" }), walletUsdc: async () => 0 },
+      live: { enabled: true, quoteStore: new QuoteStore(), maxDriftBps: 100, signersFor: async () => ({ solana: sol }) as any, adaptersFor: async () => adapters },
       stableSweepMints: ["JupUSDmint"],
     });
   };
   const close = (app: any) => app.request("/v1/positions/close", { method: "POST", headers: { authorization: "Bearer alice", "content-type": "application/json" }, body: "{}" });
 
   it("one rail throwing doesn't abort the other rails; it's reported as unknown", async () => {
-    const hl = mkA("hyperliquid", vi.fn(async () => { throw new Error("429 too many requests"); }));
+    const hl = mkA("jupiter-prediction", vi.fn(async () => { throw new Error("429 too many requests"); }));
     const swap = mkA("jupiter-swap", vi.fn(async () => [{ rail: "jupiter-swap", productId: "M", status: "closed", ref: "S" }]));
     const res = await close(mkApp([hl, swap]));
     expect(res.status).toBe(200);
     const j = await res.json();
     expect(j.results).toEqual([
-      { rail: "hyperliquid", productId: "*", status: "unknown", reason: expect.stringMatching(/429/) },
+      { rail: "jupiter-prediction", productId: "*", status: "unknown", reason: expect.stringMatching(/429/) },
       { rail: "jupiter-swap", productId: "M", status: "closed", ref: "S" },
     ]);
   });
@@ -220,7 +173,7 @@ describe("review fixes (close-all robustness)", () => {
   it("a second close for the same user while one is running → 409 close_in_progress", async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
-    const hl = mkA("hyperliquid", vi.fn(async () => { await gate; return []; }));
+    const hl = mkA("jupiter-prediction", vi.fn(async () => { await gate; return []; }));
     const app = mkApp([hl]);
     const first = close(app);
     await new Promise((r) => setTimeout(r, 5));
@@ -230,30 +183,6 @@ describe("review fixes (close-all robustness)", () => {
     release();
     expect((await first).status).toBe(200);
     expect((await close(app)).status).toBe(200); // lock released
-  });
-
-  it("HL closeAll: a failing dex read is reported, other dexes still close", async () => {
-    const info = vi.fn(async (_url: string, body: any) => {
-      if (body.dex === "xyz") throw new Error("429");
-      return { assetPositions: [{ position: { coin: "BTC", szi: "0.0002" } }] };
-    });
-    const spy = vi.spyOn(ExchangeClient.prototype, "order").mockImplementation(async (p: any) =>
-      ({ status: "ok", response: { type: "order", data: { statuses: [{ filled: { totalSz: p.orders[0].s, avgPx: "100", oid: 1 } }] } } }) as any);
-    const a = new HyperliquidAdapter({ paperMarkets: markets, liveMarkets: markets, network: "testnet", now: () => NOW, infoFetch: info });
-    const r = await a.closeAll({ owner: account.address, signer: evm });
-    spy.mockRestore();
-    expect(r).toEqual([
-      expect.objectContaining({ productId: "BTC", status: "closed" }),
-      { rail: "hyperliquid", productId: "xyz:*", status: "unknown", reason: expect.stringMatching(/429/) },
-    ]);
-  });
-
-  it("HL positions() on a fresh adapter includes HIP-3 dex positions", async () => {
-    const info = vi.fn(async (_url: string, body: any) => ({
-      assetPositions: body.dex === "xyz" ? [{ position: { coin: "xyz:NVDA", szi: "-0.05", entryPx: "130", positionValue: "6.5", unrealizedPnl: "0" } }] : [],
-    }));
-    const a = new HyperliquidAdapter({ paperMarkets: markets, liveMarkets: markets, network: "testnet", now: () => NOW, infoFetch: info });
-    expect((await a.positions(account.address)).map((p) => p.productId)).toEqual(["xyz:NVDA"]);
   });
 
   const predHttp = (positions: unknown[], execute: () => unknown): JupiterHttp => ({

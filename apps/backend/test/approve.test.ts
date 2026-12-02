@@ -19,9 +19,9 @@ function adapter(price: { v: number }): RailAdapter & { submit: ReturnType<typeo
     quotedAt: NOW, expiresAt: NOW + 10_000,
   });
   return {
-    rail: "hyperliquid",
+    rail: "jupiter-swap",
     quote: async (l) => q(l),
-    buildTx: async (l, qq) => ({ legId: l.id, rail: l.rail, signer: "evm", quote: qq, payload: {} }),
+    buildTx: async (l, qq) => ({ legId: l.id, rail: l.rail, signer: "solana", quote: qq, payload: {} }),
     simulateFill: async () => { throw new Error("not paper"); },
     submit: vi.fn(async (p) => ({ legId: p.legId, rail: p.rail, mode: "live" as const, status: "filled" as const, filledSize: p.quote.expectedSize, avgPrice: p.quote.expectedPrice, feeUsd: 0.01, ref: "oid", at: NOW })),
     status: async (f) => f,
@@ -31,9 +31,9 @@ function adapter(price: { v: number }): RailAdapter & { submit: ReturnType<typeo
 }
 
 const leg = (side: "long" | "short", id = "l"): ExecutableLeg => ({
-  id, entity: "BTC", productId: "BTC", rail: "hyperliquid", assetClass: "crypto", side, weight: 1, sources: [], notionalUsd: 50,
+  id, entity: "BTC", productId: "BTC", rail: "jupiter-swap", assetClass: "crypto", side, weight: 1, sources: [], notionalUsd: 50,
 });
-const signer: Signer = { kind: "evm", address: "0x1", sign: async () => ({}) };
+const signer: Signer = { kind: "solana", address: "0x1", sign: async () => ({}) };
 
 describe("QuoteStore", () => {
   it("is bound to the user, single-use and expires", async () => {
@@ -52,7 +52,7 @@ describe("Executor.executeApproved drift guard", () => {
   const run = async (side: "long" | "short", approvedPx: number, livePx: number) => {
     const price = { v: livePx };
     const a = adapter(price);
-    const ex = new Executor([a], { mode: "live", allowLive: true, signers: { evm: signer }, now });
+    const ex = new Executor([a], { mode: "live", allowLive: true, signers: { solana: signer }, now });
     const l = leg(side);
     const approvedQuote = { expectedPrice: approvedPx } as Quote;
     const [r] = await ex.executeApproved([l], new Map([[l.id, approvedQuote]]), { maxDriftBps: 100 });
@@ -76,7 +76,7 @@ describe("Executor.executeApproved drift guard", () => {
   });
   it("leg without an approved quote is refused", async () => {
     const a = adapter({ v: 100 });
-    const ex = new Executor([a], { mode: "live", allowLive: true, signers: { evm: signer }, now });
+    const ex = new Executor([a], { mode: "live", allowLive: true, signers: { solana: signer }, now });
     const [r] = await ex.executeApproved([leg("long")], new Map(), { maxDriftBps: 100 });
     expect(r!.error).toMatch(/not approved/);
     expect(a.submit).not.toHaveBeenCalled();
@@ -84,7 +84,7 @@ describe("Executor.executeApproved drift guard", () => {
 });
 
 describe("approve / execute routes", () => {
-  const basket = { id: "b1", notionalUsd: 50, legs: [{ id: "l", entity: "BTC", productId: "BTC", rail: "hyperliquid", assetClass: "crypto", side: "long", weight: 1 }] };
+  const basket = { id: "b1", notionalUsd: 50, legs: [{ id: "l", entity: "BTC", productId: "BTC", rail: "jupiter-swap", assetClass: "crypto", side: "long", weight: 1 }] };
   const auth = async (req: Request) => {
     const h = req.headers.get("authorization");
     return h === "Bearer alice" ? { userId: "alice" } : h === "Bearer bob" ? { userId: "bob" } : null;
@@ -97,7 +97,7 @@ describe("approve / execute routes", () => {
       auth,
       ledgerFor: (u) => new PaperLedger(join(dir, `${u}.json`)),
       now,
-      live: { enabled: liveEnabled, quoteStore: new QuoteStore({ ttlMs: 60_000, now }), signersFor: async () => ({ evm: signer }), maxDriftBps: 100 },
+      live: { enabled: liveEnabled, quoteStore: new QuoteStore({ ttlMs: 60_000, now }), signersFor: async () => ({ solana: signer }), maxDriftBps: 100 },
     });
     return { app, a, price };
   };
@@ -144,11 +144,11 @@ describe("approve / execute routes", () => {
 
   it("I5: approve refuses a basket where any leg failed to quote (no silent partial hedge)", async () => {
     const a = adapter({ v: 100 });
-    const bad: RailAdapter = { ...adapter({ v: 100 }), rail: "jupiter-swap", quote: async () => { throw new Error("no route"); } };
+    const bad: RailAdapter = { ...adapter({ v: 100 }), rail: "jupiter-prediction", quote: async () => { throw new Error("no route"); } };
     const dir = mkdtempSync(join(tmpdir(), "ap-"));
     const app = createApp({ adapters: [a, bad], auth, ledgerFor: (u) => new PaperLedger(join(dir, `${u}.json`)), now,
-      live: { enabled: true, quoteStore: new QuoteStore({ now }), signersFor: async () => ({ evm: signer }), maxDriftBps: 100 } });
-    const two = { ...basket, legs: [{ ...basket.legs[0], weight: 0.5 }, { id: "j", entity: "T", productId: "M", rail: "jupiter-swap", assetClass: "crypto", side: "long", weight: 0.5 }] };
+      live: { enabled: true, quoteStore: new QuoteStore({ now }), signersFor: async () => ({ solana: signer }), maxDriftBps: 100 } });
+    const two = { ...basket, legs: [{ ...basket.legs[0], weight: 0.5 }, { id: "j", entity: "T", productId: "M", rail: "jupiter-prediction", assetClass: "prediction", side: "long", outcome: "yes", weight: 0.5 }] };
     const r = await post(app, "/v1/baskets/approve", two);
     expect(r.status).toBe(409);
     const j = await r.json();
@@ -162,7 +162,7 @@ describe("approve / execute routes", () => {
     const dir = mkdtempSync(join(tmpdir(), "ap-"));
     const adaptersFor = vi.fn(async () => [perUser]);
     const app = createApp({ adapters: [shared], auth, ledgerFor: (u) => new PaperLedger(join(dir, `${u}.json`)), now,
-      live: { enabled: true, quoteStore: new QuoteStore({ now }), signersFor: async () => ({ evm: signer }), maxDriftBps: 100, adaptersFor } });
+      live: { enabled: true, quoteStore: new QuoteStore({ now }), signersFor: async () => ({ solana: signer }), maxDriftBps: 100, adaptersFor } });
     const ap = await (await post(app, "/v1/baskets/approve", basket)).json();
     await post(app, "/v1/baskets/execute", { approvalId: ap.approvalId });
     expect(adaptersFor).toHaveBeenCalledWith("alice");
@@ -179,7 +179,7 @@ describe("approve / execute routes", () => {
     const ap = await (await post(app, "/v1/baskets/approve", basket)).json();
     const r1 = await post(app, "/v1/baskets/execute", { approvalId: ap.approvalId });
     expect(r1.status).toBe(409);
-    signers = { evm: signer };
+    signers = { solana: signer };
     const r2 = await post(app, "/v1/baskets/execute", { approvalId: ap.approvalId });
     expect(r2.status).toBe(200);
   });
@@ -189,11 +189,11 @@ describe("I5: executeApproved is all-or-nothing on re-quote", () => {
   it("one leg drifting refuses every leg; nothing submitted", async () => {
     const pa = { v: 100 };
     const a = adapter(pa);
-    const b: any = { ...adapter({ v: 200 }), rail: "jupiter-swap" };
+    const b: any = { ...adapter({ v: 200 }), rail: "jupiter-prediction" };
     b.submit = vi.fn();
-    const ex = new Executor([a, b], { mode: "live", allowLive: true, signers: { evm: signer }, now });
+    const ex = new Executor([a, b], { mode: "live", allowLive: true, signers: { solana: signer }, now });
     const l1 = leg("long", "a");
-    const l2 = { ...leg("long", "b"), rail: "jupiter-swap" as const };
+    const l2 = { ...leg("long", "b"), rail: "jupiter-prediction" as const, outcome: "yes" as const };
     const rs = await ex.executeApproved([l1, l2], new Map([["a", { expectedPrice: 100 } as Quote], ["b", { expectedPrice: 150 } as Quote]]), { maxDriftBps: 100 });
     expect(rs.every((r) => r.error)).toBe(true);
     expect(rs.find((r) => r.leg.id === "a")!.error).toMatch(/basket aborted/);
@@ -202,31 +202,3 @@ describe("I5: executeApproved is all-or-nothing on re-quote", () => {
   });
 });
 
-describe("approve — prediction venues must be set up before approval (no partial live baskets)", () => {
-  const auth = async () => ({ userId: "alice" });
-  const predBasket = { id: "b2", notionalUsd: 20, legs: [{ id: "p", entity: "Fed", productId: "0xc", rail: "prediction", venue: "polymarket", assetClass: "prediction", side: "long", outcome: "yes", weight: 1 }] };
-  const mk = (ready: (u: string, v: string) => Promise<string | null>, evm = true) => {
-    const a = adapter({ v: 0.4 });
-    (a as any).rail = "prediction";
-    const dir = mkdtempSync(join(tmpdir(), "ap-"));
-    return { a, app: createApp({
-      adapters: [a], auth, ledgerFor: (u) => new PaperLedger(join(dir, `${u}.json`)), now,
-      live: { enabled: true, quoteStore: new QuoteStore({ ttlMs: 60_000, now }), signersFor: async () => (evm ? { evm: signer } : null), maxDriftBps: 100 },
-      predictionReady: ready,
-    }) };
-  };
-  const post = (app: any, body: unknown) => app.request("/v1/baskets/approve", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer alice" }, body: JSON.stringify(body) });
-
-  it("409 onboarding_required when the venue isn't onboarded, before quoting anything", async () => {
-    const { app, a } = mk(async () => "polymarket onboarding required");
-    const r = await post(app, predBasket);
-    expect(r.status).toBe(409);
-    expect((await r.json()).error).toMatchObject({ code: "onboarding_required", details: { venue: "polymarket" } });
-    expect(a.submit).not.toHaveBeenCalled();
-  });
-
-  it("409 when the user has no EVM server signer; approves when ready", async () => {
-    expect((await post(mk(async () => null, false).app, predBasket)).status).toBe(409);
-    expect((await post(mk(async () => null).app, predBasket)).status).toBe(200);
-  });
-});

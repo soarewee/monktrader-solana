@@ -15,7 +15,7 @@ if (db) await migrate(db);
 const store = db ? new PgCatalogStore(db) : new MemoryCatalogStore();
 const syncer = new CatalogSyncer({
   store,
-  sources: () => defaultSources({ dexes: env.HL_ALLOWED_DEXES, jupiterApiKey: env.JUPITER_API_KEY, opinionApiKey: env.OPINION_API_KEY }),
+  sources: () => defaultSources({ jupiterApiKey: env.JUPITER_API_KEY }),
   ...(db ? { lock: pgCatalogLock(db) } : {}),
   log: (m) => console.log(m),
 });

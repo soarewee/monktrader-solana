@@ -1,37 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildEvmServerPolicy, buildSolanaServerPolicy, SOLANA_BASE_PROGRAMS } from "../src/privy/policies.js";
+import { buildSolanaServerPolicy, SOLANA_BASE_PROGRAMS } from "../src/privy/policies.js";
 import { PrivySolanaSigner, userWallets } from "../src/signers/privy.js";
-import { CCTP } from "../src/funding/cctp/constants.js";
 
 describe("server signer policies", () => {
-  it("EVM: only HL L1 'Agent' typed data is allowed — pinned by primary type, not just chainId", () => {
-    const p = buildEvmServerPolicy();
-    expect(p).toMatchObject({ version: "1.0", chain_type: "ethereum" });
-    expect(p.rules).toHaveLength(1);
-    expect(p.rules[0]).toMatchObject({ method: "eth_signTypedData_v4", action: "ALLOW" });
-    const conds = p.rules[0]!.conditions;
-    expect(conds).toContainEqual({ field_source: "ethereum_typed_data_domain", field: "chainId", operator: "eq", value: "1337" });
-    expect(conds).toContainEqual({ field_source: "ethereum_typed_data_domain", field: "verifyingContract", operator: "eq", value: "0x0000000000000000000000000000000000000000" });
-    // A user-signed action (withdraw3 etc.) can set signatureChainId=1337 and match the domain rules;
-    // the message condition requires primary type "Agent" with HL's exact Agent struct.
-    expect(conds).toContainEqual({
-      field_source: "ethereum_typed_data_message",
-      typed_data: {
-        primary_type: "Agent",
-        // Must equal what the HL SDK sends via viem (it prepends EIP712Domain) — Privy matches types exactly.
-        types: {
-          EIP712Domain: [{ name: "name", type: "string" }, { name: "version", type: "string" }, { name: "chainId", type: "uint256" }, { name: "verifyingContract", type: "address" }],
-          Agent: [{ name: "source", type: "string" }, { name: "connectionId", type: "bytes32" }],
-        },
-      },
-      field: "source",
-      operator: "in",
-      value: ["a", "b"],
-    });
-    // no rule for user-signed HL actions (withdraw / sendAsset / approve*) or raw txs ⇒ denied by default
-    expect(JSON.stringify(p)).not.toMatch(/HyperliquidSignTransaction|eth_sendTransaction|personal_sign/);
-  });
-
   it("Solana: DENY direct System/Token transfers, approvals and authority changes (DENY wins)", () => {
     const p = buildSolanaServerPolicy();
     const deny = p.rules.filter((r) => r.action === "DENY");
@@ -53,7 +24,7 @@ describe("server signer policies", () => {
     expect(r).toMatchObject({ method: "signTransaction", action: "ALLOW" });
     const programs = (r.conditions[0] as { value: string[] }).value;
     expect(r.conditions[0]).toMatchObject({ field_source: "solana_program_instruction", field: "programId", operator: "in" });
-    for (const id of [CCTP.solana.tokenMessengerMinterV2, CCTP.solana.messageTransmitterV2, "ComputeBudget111111111111111111111111111111", "Extra111111111111111111111111111111111111111", "3ZZuTbwC6aJbvteyVxXUS7gtFYdf7AuXeitx6VyvjvUp"]) {
+    for (const id of ["JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4", "ComputeBudget111111111111111111111111111111", "Extra111111111111111111111111111111111111111", "3ZZuTbwC6aJbvteyVxXUS7gtFYdf7AuXeitx6VyvjvUp"]) {
       expect(programs).toContain(id);
     }
     expect(new Set(programs).size).toBe(programs.length);
@@ -87,7 +58,7 @@ describe("PrivySolanaSigner guard", () => {
 });
 
 describe("userWallets", () => {
-  it("picks embedded delegated EVM and Solana wallets, ignoring external ones", async () => {
+  it("picks the embedded Solana wallet, ignoring external and EVM ones", async () => {
     const privy = {
       users: () => ({
         _get: async () => ({
@@ -100,19 +71,16 @@ describe("userWallets", () => {
         }),
       }),
     } as any;
-    expect(await userWallets(privy, "did:privy:u")).toEqual({
-      evm: { id: "evm-1", address: "0xEMB", delegated: true },
-      solana: { id: "sol-1", address: "SolEMB", delegated: false },
-    });
+    expect(await userWallets(privy, "did:privy:u")).toEqual({ solana: { id: "sol-1", address: "SolEMB", delegated: false } });
   });
 });
 
 describe("userWallets prefers the delegated wallet (I8)", () => {
   it("picks a later delegated embedded wallet over an earlier non-delegated one", async () => {
     const privy = { users: () => ({ _get: async () => ({ linked_accounts: [
-      { type: "wallet", id: "e1", chain_type: "ethereum", address: "0x1", wallet_client_type: "privy", connector_type: "embedded", delegated: false },
-      { type: "wallet", id: "e2", chain_type: "ethereum", address: "0x2", wallet_client_type: "privy", connector_type: "embedded", delegated: true },
+      { type: "wallet", id: "s1", chain_type: "solana", address: "S1", wallet_client_type: "privy", connector_type: "embedded", delegated: false },
+      { type: "wallet", id: "s2", chain_type: "solana", address: "S2", wallet_client_type: "privy", connector_type: "embedded", delegated: true },
     ] }) }) } as any;
-    expect((await userWallets(privy, "u")).evm).toEqual({ id: "e2", address: "0x2", delegated: true });
+    expect((await userWallets(privy, "u")).solana).toEqual({ id: "s2", address: "S2", delegated: true });
   });
 });

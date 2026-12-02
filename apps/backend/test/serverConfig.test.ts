@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { assertProductionConfig, corsOriginsFromEnv } from "../src/serverConfig.js";
 import { loadEnv } from "../src/config/env.js";
 
-const base = { PRIVY_APP_ID: "x", PRIVY_APP_SECRET: "x", JUPITER_API_KEY: "x", HELIUS_RPC_URL: "https://h", ALCHEMY_API_KEY: "x" };
+const base = { PRIVY_APP_ID: "x", PRIVY_APP_SECRET: "x", JUPITER_API_KEY: "x", HELIUS_RPC_URL: "https://h" };
 
 describe("assertProductionConfig", () => {
   it("production without DATABASE_URL refuses to start (state would be lost on restart)", () => {
