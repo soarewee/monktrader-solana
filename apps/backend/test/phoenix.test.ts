@@ -120,6 +120,7 @@ import { AccountRole, type Address, type Instruction } from "@solana/kit";
 import { assertSolanaTxSafe } from "../src/signers/solanaGuard.js";
 import { SOLANA_BASE_PROGRAMS } from "../src/privy/policies.js";
 import { PHOENIX_PROGRAM, type PhoenixTxDeps } from "../src/rails/perp/phoenix.js";
+import { feePayerOf } from "../src/lib/solanaTx.js";
 
 const ix = (tag: number, signer = OWNER): Instruction => ({
   programAddress: PHOENIX_PROGRAM as Address,
@@ -130,6 +131,7 @@ function live(o: { registered?: boolean; idle?: number; send?: PhoenixTxDeps["se
   const tx: PhoenixTxDeps = {
     registerIxs: vi.fn(async () => (o.registered ? null : [ix(1), ix(2, "EzkM8YbCkBLaCqX2cdxtMyxfTLpKui3mWQWnhe5w2P4Z")])),
     depositIxs: vi.fn(async () => [ix(202)]),
+    withdrawIxs: vi.fn(async () => []),
     orderIx: vi.fn(async () => ix(90)),
     blockhash: async () => ({ blockhash: "11111111111111111111111111111111", lastValidBlockHeight: 1n }),
     submitRegister: vi.fn(async () => "regsig"),
@@ -210,7 +212,7 @@ describe("PhoenixPerpVenue positions and close", () => {
   const shortState = JSON.parse(JSON.stringify(openState).replace('"basePositionLots":"13"', '"basePositionLots":"-13"'));
   const withState = (state: unknown, send?: PhoenixTxDeps["send"]) => {
     const tx: PhoenixTxDeps = {
-      registerIxs: async () => null, depositIxs: vi.fn(async () => []), orderIx: vi.fn(async () => ix(90)),
+      registerIxs: async () => null, depositIxs: vi.fn(async () => []), withdrawIxs: async () => [], orderIx: vi.fn(async () => ix(90)),
       blockhash: async () => ({ blockhash: "11111111111111111111111111111111", lastValidBlockHeight: 1n }),
       submitRegister: async () => "", confirm: async () => "confirmed" as const,
       send: vi.fn(send ?? (async () => ({ status: "confirmed" as const, signature: "closesig" }))),
@@ -274,5 +276,32 @@ describe("isolated-only markets in a live build", () => {
     await expect(liveVenue.quote(leg())).rejects.toThrow(/isolated/);
     const paperVenue = new PhoenixPerpVenue({ owner: OWNER, get, now: () => NOW });
     await expect(paperVenue.quote(leg())).resolves.toBeDefined(); // paper still prices it
+  });
+});
+
+describe("Phoenix withdrawal (signed by the user, never by the server)", () => {
+  const openState = fixture("trader-state-open-sol.json");
+  const venue = (state: unknown) => {
+    const tx: PhoenixTxDeps = {
+      registerIxs: async () => null, depositIxs: async () => [], orderIx: async () => ix(90),
+      withdrawIxs: vi.fn(async () => [ix(241)]),
+      blockhash: async () => ({ blockhash: "11111111111111111111111111111111", lastValidBlockHeight: 1n }),
+      submitRegister: async () => "", confirm: async () => "confirmed" as const,
+      send: vi.fn(async () => ({ status: "confirmed" as const, signature: "wsig" })),
+    };
+    const get = async (url: string) => (url.endsWith("/markets") ? markets : url.includes("/orderbook/") ? book : state);
+    return { v: new PhoenixPerpVenue({ owner: OWNER, get, now: () => NOW, tx }), tx };
+  };
+
+  it("builds an unsigned withdraw of all withdrawable USDC, paid for by the user's wallet", async () => {
+    const { v, tx } = venue(openState);
+    const w = await v.buildWithdraw();
+    expect(tx.withdrawIxs).toHaveBeenCalledWith(OWNER, 9_161_946n);
+    expect(w).toMatchObject({ amountUsd: 9.161946 });
+    expect(feePayerOf(w!.transaction)).toBe(OWNER);
+  });
+
+  it("has nothing to withdraw without a Phoenix account", async () => {
+    expect(await venue(fixture("trader-state-uninitialized.json")).v.buildWithdraw()).toBeNull();
   });
 });

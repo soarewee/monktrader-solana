@@ -66,6 +66,11 @@ export interface PhoenixTxDeps {
   registerIxs(owner: string): Promise<Instruction[] | null>;
   /** Wallet USDC → Phoenix trader account (Ember convert + DepositFunds). */
   depositIxs(owner: string, amountRaw: bigint): Promise<Instruction[]>;
+  /**
+   * Phoenix trader account → wallet USDC (WithdrawFunds + Ember convert). It contains a top-level SPL Approve, so the
+   * server signer can't sign it (our guard and the Privy policy both refuse); the user signs it in the browser.
+   */
+  withdrawIxs(owner: string, amountRaw: bigint): Promise<Instruction[]>;
   orderIx(p: { owner: string; symbol: string; side: "long" | "short"; baseUnits: string; limitUsd: number; reduceOnly: boolean; tickSize: number; baseLotsDecimals: number }): Promise<Instruction>;
   blockhash(): Promise<LatestBlockhash>;
   /** Phoenix co-signs the register tx as onboarder and sends it; returns the signature. */
@@ -231,6 +236,20 @@ export class PhoenixPerpVenue implements Venue {
     };
   }
 
+  /**
+   * An unsigned transaction that moves all withdrawable USDC from Phoenix back to the owner's wallet, with the owner
+   * as fee payer, for the owner to sign. Null when there is nothing to withdraw. Verified live on 2026-12-03:
+   * 9.534486 USDC withdrawn, 9.534486 USDC received (no withdraw fee charged).
+   */
+  async buildWithdraw(): Promise<{ transaction: string; amountUsd: number } | null> {
+    const a = await this.account(this.opts.owner);
+    const raw = BigInt(Math.floor(Number(a?.margin?.withdrawableQuoteCollateral?.ui ?? 0) * 1e6 + 1e-6));
+    if (raw <= 0n) return null;
+    const tx = this.txDeps();
+    const [ixs, latest] = await Promise.all([tx.withdrawIxs(this.opts.owner, raw), tx.blockhash()]);
+    return { transaction: compileUnsigned(this.opts.owner, latest, ixs), amountUsd: Number(raw) / 1e6 };
+  }
+
   async submit(payload: unknown, q: VenueQuote, ctx: VenueExecCtx) {
     if (!isSolanaTxSigner(ctx.signer)) throw new Error("phoenix submit requires a Solana signer");
     const p = payload as PhoenixPayload;
@@ -278,8 +297,7 @@ export class PhoenixPerpVenue implements Venue {
 
   /**
    * Live exit: a reduce-only market order against every open position. The USDC stays at Phoenix: withdrawing needs a
-   * top-level token Approve that our signing policy refuses, so the user withdraws in the Phoenix app (or the next
-   * Phoenix order uses it).
+   * top-level token Approve that our signing policy refuses, so the user signs the withdrawal (`buildWithdraw`).
    */
   async closeAll(ctx: VenueExecCtx): Promise<CloseResult[]> {
     if (!isSolanaTxSigner(ctx.signer)) throw new Error("phoenix close requires a Solana signer");
@@ -348,7 +366,7 @@ const fromApiIx = (i: ApiIx): Instruction => ({
 
 /** Live dependencies built on the Rise SDK and Phoenix's no-referral onboarding API. */
 export function sdkTxDeps(rpcUrl: string): PhoenixTxDeps {
-  let client: Promise<{ ixs: { buildDepositIxs(p: unknown): Promise<{ instructions: Instruction[] }>; buildPlaceMarketOrder(p: unknown): Promise<Instruction> } }> | undefined;
+  let client: Promise<{ ixs: { buildDepositIxs(p: unknown): Promise<{ instructions: Instruction[] }>; buildWithdrawIxs(p: unknown): Promise<{ instructions: Instruction[] }>; buildPlaceMarketOrder(p: unknown): Promise<Instruction> } }> | undefined;
   const sdk = () => import("@ellipsis-labs/rise");
   const getClient = () =>
     (client ??= sdk().then((r) => r.createPhoenixClient({ apiUrl: PHOENIX_API, rpcUrl, exchangeMetadata: { stream: false }, ws: false } as never) as never));
@@ -362,6 +380,10 @@ export function sdkTxDeps(rpcUrl: string): PhoenixTxDeps {
     async depositIxs(owner, amountRaw) {
       const c = await getClient();
       return (await c.ixs.buildDepositIxs({ authority: owner, traderPdaIndex: 0, traderSubaccountIndex: 0, amount: amountRaw })).instructions;
+    },
+    async withdrawIxs(owner, amountRaw) {
+      const c = await getClient();
+      return (await c.ixs.buildWithdrawIxs({ authority: owner, traderPdaIndex: 0, traderSubaccountIndex: 0, amount: amountRaw })).instructions;
     },
     async orderIx(p) {
       const { buildMarketOrderPacketFromMarketParams, OrderFlags, Side } = await sdk();

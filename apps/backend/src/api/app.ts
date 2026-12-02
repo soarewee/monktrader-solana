@@ -9,9 +9,13 @@ import type { CloseResult, RailAdapter, Signer } from "../rails/RailAdapter.js";
 import type { ApprovalStore } from "../engine/quoteStore.js";
 import { planFunding } from "../funding/plan.js";
 import { MIN_SOL, MIN_USDC, solanaStage } from "../onboarding/solana.js";
+import { TERMS_TEXT, TERMS_VERSION, hasAcceptedCurrent, type TermsStore } from "../onboarding/terms.js";
 import type { Authenticator } from "./auth.js";
 import { ApiError, errorBody, sendError } from "./errors.js";
 import { registerCatalogRoutes, type CatalogDeps } from "./catalog.js";
+import { feePayerOf, topLevelPrograms } from "../lib/solanaTx.js";
+import type { SendOutcome } from "../lib/solanaSend.js";
+import { PHOENIX_PROGRAM } from "../rails/perp/phoenix.js";
 
 export interface AppDeps {
   adapters: RailAdapter[];
@@ -43,6 +47,22 @@ export interface AppDeps {
     solanaSol: (sol: string) => Promise<number>;
     signerInfo: { signerId: string; policyId: string };
   };
+  /** Forwards one JSON-RPC request to our Solana RPC (Helius); only READ_RPC_METHODS reach it. */
+  solanaRpc?: (body: unknown) => Promise<unknown>;
+  /**
+   * Withdrawals the server can't sign (they need a token Approve): the server builds them unsigned, the user signs in
+   * the browser, and the server only relays the signed transaction to the network.
+   */
+  withdrawals?: {
+    /** All withdrawable USDC at Phoenix back to this wallet, unsigned; null when there is none. */
+    phoenix: (owner: string) => Promise<{ transaction: string; amountUsd: number } | null>;
+    send: (signedBase64: string) => Promise<SendOutcome>;
+  };
+  /**
+   * Who accepted which version of Monktrader's terms. When set, onboarding starts at needs_terms and live execution
+   * is refused until the current version is accepted. The server always sets it; tests may leave it out.
+   */
+  terms?: TermsStore;
   /** Stablecoins to convert to USDC after prediction sells (Jupiter prediction pays out in JupUSD). */
   stableSweepMints?: string[];
   sleep?: (ms: number) => Promise<void>;
@@ -54,6 +74,14 @@ export interface AppDeps {
 }
 
 type Vars = { Variables: { userId: string } };
+
+/** Chain reads a wallet UI needs; nothing that sends, scans whole programs, or costs heavy RPC credits. */
+const READ_RPC_METHODS = new Set([
+  "getAccountInfo", "getBalance", "getBlockHeight", "getEpochInfo", "getFeeForMessage", "getGenesisHash",
+  "getLatestBlockhash", "getMinimumBalanceForRentExemption", "getMultipleAccounts", "getRecentPrioritizationFees",
+  "getSignatureStatuses", "getSlot", "getTokenAccountBalance", "getTokenAccountsByOwner", "isBlockhashValid",
+  "simulateTransaction",
+]);
 
 async function readJson(c: Context): Promise<unknown> {
   try {
@@ -156,9 +184,63 @@ export function createApp(deps: AppDeps) {
       upstream("solana rpc", f.walletUsdc(addresses.sol)),
       upstream("solana rpc", ob.solanaSol(addresses.sol)),
     ]);
-    const stage = solanaStage({ delegated: !!signers?.solana, usdc, sol });
+    const terms = deps.terms ? await hasAcceptedCurrent(deps.terms, userId) : true;
+    const stage = solanaStage({ terms, delegated: !!signers?.solana, usdc, sol });
     const next = stage === "needs_signer" ? ob.signerInfo : stage === "needs_funding" ? { address: addresses.sol, minUsdc: MIN_USDC, minSol: MIN_SOL } : null;
-    return c.json({ stage, next, address: addresses.sol, usdc, sol, signerInfo: ob.signerInfo });
+    return c.json({ stage, next, address: addresses.sol, usdc, sol, signerInfo: ob.signerInfo, termsVersion: TERMS_VERSION });
+  });
+
+  // Privy's in-browser signing screen reads the chain (simulate, blockhash, balances). The browser can't use our RPC
+  // key and the public RPC refuses browser origins, so logged-in users get a read-only pass-through.
+  app.post("/v1/solana/rpc", async (c) => {
+    if (!deps.solanaRpc) throw new ApiError(501, "not_configured", "solana rpc not configured");
+    const body = (await readJson(c)) as { id?: unknown; method?: unknown };
+    if (typeof body?.method !== "string" || !READ_RPC_METHODS.has(body.method)) {
+      return c.json({ jsonrpc: "2.0", id: body?.id ?? null, error: { code: -32601, message: "method not allowed" } });
+    }
+    return c.json((await upstream("solana rpc", deps.solanaRpc(body))) as object);
+  });
+
+  async function walletOf(c: Context<Vars>): Promise<string> {
+    const f = deps.funding;
+    if (!f) throw new ApiError(501, "not_configured", "funding not configured");
+    const addresses = await upstream("wallets", f.addressesFor(c.get("userId"), c.req.raw));
+    if (!addresses) throw new ApiError(404, "no_wallets", "no embedded Solana wallet found for user");
+    return addresses.sol;
+  }
+
+  // Not gated on live trading or the terms: a user can always take their own money back.
+  app.post("/v1/withdrawals/phoenix", async (c) => {
+    const w = deps.withdrawals;
+    if (!w) throw new ApiError(501, "not_configured", "withdrawals not configured");
+    const built = await upstream("phoenix", w.phoenix(await walletOf(c)));
+    if (!built) throw new ApiError(404, "nothing_to_withdraw", "no withdrawable USDC at Phoenix");
+    return c.json({ venue: "phoenix", ...built });
+  });
+
+  app.post("/v1/withdrawals/phoenix/submit", async (c) => {
+    const w = deps.withdrawals;
+    if (!w) throw new ApiError(501, "not_configured", "withdrawals not configured");
+    const body = (await readJson(c)) as { transaction?: unknown };
+    if (typeof body?.transaction !== "string") throw new ApiError(400, "bad_request", "transaction is required");
+    // Only a Phoenix transaction the user's own wallet pays for: this route is not a general relay.
+    const owner = await walletOf(c);
+    if (feePayerOf(body.transaction) !== owner || !topLevelPrograms(body.transaction).includes(PHOENIX_PROGRAM)) {
+      throw new ApiError(400, "not_a_withdrawal", "not a Phoenix transaction signed by your wallet");
+    }
+    return c.json(await w.send(body.transaction));
+  });
+
+  app.get("/v1/terms", (c) => c.json({ version: TERMS_VERSION, text: TERMS_TEXT }));
+
+  app.post("/v1/onboarding/terms", async (c) => {
+    if (!deps.terms) throw new ApiError(501, "not_configured", "terms not configured");
+    const body = (await readJson(c)) as { version?: unknown };
+    if (typeof body?.version !== "string") throw new ApiError(400, "bad_request", "version is required");
+    // The client must have shown the text it is accepting; an old tab can't accept text it never displayed.
+    if (body.version !== TERMS_VERSION) throw new ApiError(409, "terms_outdated", `the current terms are version ${TERMS_VERSION}; reload and read them`);
+    await deps.terms.accept(c.get("userId"), TERMS_VERSION, deps.now?.());
+    return c.json({ version: TERMS_VERSION, accepted: true });
   });
 
   app.post("/v1/baskets/approve", async (c) => {
@@ -188,6 +270,9 @@ export function createApp(deps: AppDeps) {
     const body = (await readJson(c)) as { approvalId?: unknown };
     if (typeof body?.approvalId !== "string") throw new ApiError(400, "bad_request", "approvalId is required");
     if (!live.enabled) throw new ApiError(409, "live_disabled", "live trading is disabled on this server");
+    if (deps.terms && !(await hasAcceptedCurrent(deps.terms, c.get("userId")))) {
+      throw new ApiError(409, "terms_not_accepted", "accept the current terms of service before trading live");
+    }
     // Resolve signers before consuming the single-use approval.
     const signers = await live.signersFor(c.get("userId"));
     if (!signers) throw new ApiError(409, "signer_not_set_up", "user has not delegated a server signer");

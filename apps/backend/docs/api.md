@@ -207,11 +207,12 @@ one is running). Without `CATALOG_SYNC_TOKEN` the route isn't registered. CLI: `
 { "stage": "needs_funding",
   "next": { "address": "7DAG…", "minUsdc": 1, "minSol": 0.01 },
   "address": "7DAG…", "usdc": 0.5, "sol": 0,
-  "signerInfo": { "signerId": "…", "policyId": "…" } }
+  "signerInfo": { "signerId": "…", "policyId": "…" }, "termsVersion": "2026-12-03" }
 ```
 
 | `stage` | meaning | `next` | who acts |
 | --- | --- | --- | --- |
+| `needs_terms` | the user hasn't accepted the current terms version | `null` | user reads `GET /v1/terms`, then `POST /v1/onboarding/terms` |
 | `needs_signer` | the Solana embedded wallet hasn't delegated our server signer | `{ signerId, policyId }` | user: Privy `addSigners` on `address` |
 | `needs_funding` | wallet holds < 1 USDC or < 0.01 SOL | `{ address, minUsdc, minSol }` | user sends USDC and SOL to `address` |
 | `ready` | can trade live | `null` | — |
@@ -220,6 +221,16 @@ one is running). Without `CATALOG_SYNC_TOKEN` the route isn't registered. CLI: `
 registration, Pacifica deposit) happens inside the first order; the user signs nothing for it.
 
 Errors: `404 no_wallets`, `503 upstream_unavailable`, `501 not_configured`.
+
+### `GET /v1/terms`
+`{ "version": "2026-12-03", "text": "Monktrader Terms of Service …" }`. Plain text with blank lines between sections. The
+web shows it in a scroll box and unlocks the checkbox only after the box is scrolled to the end.
+
+### `POST /v1/onboarding/terms`
+Body `{ "version": "2026-12-03" }`, the version the client displayed. Stores (user, version, time); every accepted
+version is kept. `409 terms_outdated` if it isn't the current version (reload and show the new text). Changing the text
+means bumping `TERMS_VERSION` in `src/onboarding/terms.ts`; every user is then back at `needs_terms`, and
+`POST /v1/baskets/execute` returns `409 terms_not_accepted` until they accept again.
 
 ### `POST /v1/funding/plan`
 Body = Basket. Read-only: USDC the basket needs (notional + fees + 2% buffer) against the wallet's USDC.
@@ -261,7 +272,7 @@ sent but not confirmed (timeout); reconcile before retrying, never re-submit bli
 confirmed yet (prediction keeper, Pacifica).
 
 Errors: `400 bad_request`, `404 approval_not_found`, `409 live_disabled` (needs `EXECUTION_MODE=live` +
-`ALLOW_LIVE_TRADING=true`), `409 signer_not_set_up`.
+`ALLOW_LIVE_TRADING=true`), `409 terms_not_accepted`, `409 signer_not_set_up`.
 
 ## Live positions & close-all
 
@@ -278,7 +289,8 @@ Read-only, from the user's wallet and venue accounts:
 
 - `venue` is the venue holding the position.
 - `productId: "collateral"` is idle USDC margin left at Phoenix or Pacifica (`size` in USD). It is not a trade; the next
-  perp order on that venue uses it first. The server never withdraws it; the user withdraws in the venue's app.
+  perp order on that venue uses it first. The server never signs a withdrawal: Phoenix margin is withdrawn with
+  `POST /v1/withdrawals/phoenix` (the user signs), Pacifica margin in Pacifica's app.
 - Earn positions: `size` in shares, `markPrice` = share price. Kamino has no entry price (`null`).
 
 ### `POST /v1/positions/close`
@@ -296,6 +308,28 @@ Body `{}`. Live mode only. Closes everything with the delegated signer, venue by
 A venue the server couldn't read or finish comes back as a row with `status: "unknown"` (`productId: "<venue>:*"` or
 `"*"`) instead of failing the request; refresh positions and press again. One close per user at a time
 (`409 close_in_progress`). Other errors: `409 live_disabled`, `409 signer_not_set_up`, `404 no_wallets`. Can take ~1.5 min.
+
+## Withdrawals the user signs
+
+The server signer can't withdraw from a venue (a Phoenix withdrawal has a token `Approve`, which our guard and the Privy
+policy refuse). These routes build the transaction, the user signs it in the browser with their embedded wallet
+(Privy `useSignTransaction`), and the server only relays it. Not gated on live mode or the terms.
+
+### `POST /v1/withdrawals/phoenix`
+Body `{}`. `{ "venue": "phoenix", "transaction": "<base64, unsigned>", "amountUsd": 11.097946 }`: all withdrawable USDC
+at Phoenix back to the wallet as USDC, fee paid by the wallet. No Phoenix withdraw fee was charged when tested
+(2026-12-03). `404 nothing_to_withdraw`. The blockhash lives ~60–90 s, so sign right away.
+
+### `POST /v1/withdrawals/phoenix/submit`
+Body `{ "transaction": "<base64, signed>" }`. Sent through our RPC and confirmed; returns the send outcome
+`{ status: "confirmed" | "failed" | "rejected" | "unknown", signature?, error? }`. `rejected` means nothing was sent
+(usually an expired blockhash). `400 not_a_withdrawal` unless the transaction calls the Phoenix program and the user's
+wallet is its fee payer.
+
+### `POST /v1/solana/rpc`
+JSON-RPC pass-through for the browser wallet's reads (Privy's signing screen simulates the transaction). Only read
+methods are forwarded (`simulateTransaction`, `getLatestBlockhash`, balances, account reads); anything else gets a
+JSON-RPC error `-32601`. Login required, so our RPC key never reaches the browser.
 
 **Recommended live flow:** `GET /v1/onboarding` until `ready` → `POST /v1/funding/plan` → `POST /v1/baskets/approve` →
 user confirms → `POST /v1/baskets/execute` → `GET /v1/live/positions` → `POST /v1/positions/close` to exit.

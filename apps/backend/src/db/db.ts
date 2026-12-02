@@ -133,6 +133,15 @@ const MIGRATIONS: { id: number; sql: string }[] = [
       ALTER TABLE catalog_products ADD PRIMARY KEY (rail, venue, product_id);
       DELETE FROM catalog_markets WHERE venue <> 'jupiter';`,
   },
+  {
+    id: 10,
+    sql: `CREATE TABLE IF NOT EXISTS terms_acceptances (
+      user_id TEXT NOT NULL,
+      version TEXT NOT NULL,
+      accepted_at BIGINT NOT NULL,
+      PRIMARY KEY (user_id, version)
+    );`,
+  },
 ];
 
 /** Idempotent; safe on every boot and across concurrently starting instances (advisory lock). */

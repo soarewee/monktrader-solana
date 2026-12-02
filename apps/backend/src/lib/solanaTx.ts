@@ -52,6 +52,29 @@ function closesAccount(txBase64: string): boolean {
   return m.instructions.some((i) => TOKEN_PROGRAMS.has(m.staticAccounts[i.programAddressIndex] ?? "") && i.data?.[0] === 9);
 }
 
+/** The fee payer (first static account) of a base64 transaction, or null if it can't be decoded. */
+export function feePayerOf(txBase64: string): string | null {
+  try {
+    const m = getCompiledTransactionMessageDecoder().decode(getTransactionDecoder().decode(getBase64Encoder().encode(txBase64)).messageBytes) as unknown as { staticAccounts: readonly string[] };
+    return m.staticAccounts[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Programs a base64 transaction invokes at the top level; empty if it can't be decoded. */
+export function topLevelPrograms(txBase64: string): string[] {
+  try {
+    const m = getCompiledTransactionMessageDecoder().decode(getTransactionDecoder().decode(getBase64Encoder().encode(txBase64)).messageBytes) as unknown as {
+      staticAccounts: readonly string[];
+      instructions: readonly { programAddressIndex: number }[];
+    };
+    return m.instructions.map((i) => m.staticAccounts[i.programAddressIndex] ?? "");
+  } catch {
+    return [];
+  }
+}
+
 export async function latestBlockhash(rpcUrl: string): Promise<LatestBlockhash> {
   const r = await postJson<{ result?: { value: { blockhash: string; lastValidBlockHeight: number } } }>(rpcUrl, {
     jsonrpc: "2.0", id: 1, method: "getLatestBlockhash", params: [{ commitment: "confirmed" }],

@@ -23,6 +23,10 @@ import { PrivySolanaSigner, userWallets } from "./signers/privy.js";
 import { LocalSolanaSigner } from "./signers/localSolana.js";
 import { GuardedSolanaSigner } from "./signers/guarded.js";
 import { SOLANA_BASE_PROGRAMS } from "./privy/policies.js";
+import { MemoryTermsStore, PgTermsStore } from "./onboarding/terms.js";
+import { PhoenixPerpVenue } from "./rails/perp/phoenix.js";
+import { sendAndConfirm } from "./lib/solanaSend.js";
+import { postJson } from "./lib/http.js";
 
 /** Jupiter prediction markets settle sells in JupUSD (observed 2026-11-22). */
 const JUPUSD_MINT = "JuprjznTrTSp2UFa3ZBUFgwdAmtZCq4MQCwysN55USD";
@@ -78,6 +82,12 @@ const app = createApp({
       return sol ? { sol } : null;
     },
     walletUsdc: (sol) => walletTokenBalance(sol, env.QUOTE_MINT_USDC, env.HELIUS_RPC_URL),
+  },
+  terms: db ? new PgTermsStore(db) : new MemoryTermsStore(),
+  solanaRpc: (body) => postJson(env.HELIUS_RPC_URL, body),
+  withdrawals: {
+    phoenix: (owner) => new PhoenixPerpVenue({ owner, rpcUrl: env.HELIUS_RPC_URL }).buildWithdraw(),
+    send: (signed) => sendAndConfirm(env.HELIUS_RPC_URL, signed),
   },
   onboarding: {
     solanaSol: (sol) => walletSol(sol, env.HELIUS_RPC_URL),

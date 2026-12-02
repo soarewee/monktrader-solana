@@ -81,7 +81,13 @@ Opinion, CCTP 자금 이동, EVM 서명은 모두 뺐다. 무엇을 뺐는지는
 - **출금은 서버가 서명하지 않는다.** Phoenix 출금은 최상위 SPL `Approve`가 필요한데 Privy DENY 규칙이 거부한다.
   Pacifica 출금 메시지는 메시지 가드와 Privy 정책이 일부러 거부한다. 그래서 청산해도 증거금은 베뉴에 남고,
   `GET /v1/live/positions`에 `productId: "collateral"` 행으로 보이며, 다음 주문이 그 증거금을 먼저 쓴다.
-  유저가 돈을 빼려면 베뉴 앱에서 직접 출금한다.
+  Phoenix 증거금은 유저가 지갑 화면의 Withdraw 버튼으로 뺀다: 서버가 서명 안 된 출금 tx를 만들고
+  (`POST /v1/withdrawals/phoenix`), 유저가 브라우저에서 Privy로 직접 서명하고, 서버는 보내기만 한다(`/submit`,
+  Phoenix 프로그램을 부르고 유저 지갑이 수수료를 내는 tx만 받음). 서버 키의 권한은 넓히지 않았다.
+  2026-12-03 실측: 출금 수수료 없음($9.534486, $11.097946 그대로 도착). Pacifica 출금은 Pacifica 앱에서 한다.
+- **약관.** 온보딩 첫 단계 `needs_terms`. 문구와 버전은 `src/onboarding/terms.ts`(`TERMS_VERSION`), 수락 기록은
+  `terms_acceptances`(마이그레이션 10). 문구를 바꾸면 버전을 올린다. 그러면 모든 유저가 다시 수락하기 전까지
+  `POST /v1/baskets/execute`가 `409 terms_not_accepted`.
 - isolated 전용 마켓(Phoenix의 GOLD, SILVER, COPPER, WTI 등)은 **페이퍼만**. `buildTx`가 거부하므로 페이퍼는 경고와 함께
   견적가로 체결되고, 라이브는 그 레그가 실패한다.
 
