@@ -256,6 +256,22 @@ describe("review fixes (close-all robustness)", () => {
     expect((await a.positions(account.address)).map((p) => p.productId)).toEqual(["xyz:NVDA"]);
   });
 
+  // HL answers from Tokyo; from our Amsterdam server one dex read is ~250 ms, so 11 dexes in sequence took ~3 s.
+  it("HL positions() reads every dex at the same time, not one after another", async () => {
+    const many = { ...markets, dexNames: async () => ["xyz", "io", "para", "flx", "km"] } as unknown as HlMarkets;
+    let inFlight = 0, peak = 0;
+    const info = vi.fn(async (_url: string, body: any) => {
+      inFlight++; peak = Math.max(peak, inFlight);
+      await new Promise((r) => setTimeout(r, 5));
+      inFlight--;
+      return { assetPositions: body.dex === "para" ? [{ position: { coin: "para:MELI", szi: "1", entryPx: "2000", positionValue: "2000", unrealizedPnl: "0" } }] : [] };
+    });
+    const a = new HyperliquidAdapter({ paperMarkets: many, liveMarkets: many, network: "testnet", now: () => NOW, infoFetch: info });
+    expect((await a.positions(account.address)).map((p) => p.productId)).toEqual(["para:MELI"]);
+    expect(info).toHaveBeenCalledTimes(6);
+    expect(peak).toBe(6);
+  });
+
   const predHttp = (positions: unknown[], execute: () => unknown): JupiterHttp => ({
     get: async (url: string) => (url.includes("/positions") ? { data: positions } : {}),
     post: async () => execute(),

@@ -178,13 +178,19 @@ export class HyperliquidAdapter implements RailAdapter {
   async positions(owner: string): Promise<Position[]> {
     const url = hlInfoUrl(this.opts.network);
     const info = this.opts.infoFetch ?? ((u, body) => postJson(u, body));
+    // Every dex, not only ones quoted by this instance: live adapters are built per request. All at once: HL answers
+    // from Tokyo, so reading ~11 dexes one after another from Amsterdam took ~3 s.
+    const dexes = [...new Set(["", ...this.dexesSeen, ...(await this.opts.liveMarkets.dexNames())])];
+    const states = await Promise.all(
+      dexes.map(
+        (dex) =>
+          info(url, dex ? { type: "clearinghouseState", user: owner, dex } : { type: "clearinghouseState", user: owner }) as Promise<{
+            assetPositions?: { position: { coin: string; szi: string; entryPx: string; positionValue: string; unrealizedPnl: string } }[];
+          }>,
+      ),
+    );
     const out: Position[] = [];
-    // Every dex, not only ones quoted by this instance: live adapters are built per request.
-    const dexes = new Set(["", ...this.dexesSeen, ...(await this.opts.liveMarkets.dexNames())]);
-    for (const dex of dexes) {
-      const st = (await info(url, dex ? { type: "clearinghouseState", user: owner, dex } : { type: "clearinghouseState", user: owner })) as {
-        assetPositions?: { position: { coin: string; szi: string; entryPx: string; positionValue: string; unrealizedPnl: string } }[];
-      };
+    for (const st of states) {
       for (const { position: p } of st.assetPositions ?? []) {
         const szi = Number(p.szi);
         if (szi === 0) continue;
