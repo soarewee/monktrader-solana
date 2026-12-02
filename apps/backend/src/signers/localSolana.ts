@@ -7,6 +7,7 @@ import {
   getBase64Encoder,
   getTransactionDecoder,
   partiallySignTransaction,
+  signBytes,
 } from "@solana/kit";
 import type { PreparedTx } from "../domain/types.js";
 import type { SolanaTxSigner } from "../rails/RailAdapter.js";
@@ -36,6 +37,10 @@ export class LocalSolanaSigner implements SolanaTxSigner {
     const tx = getTransactionDecoder().decode(getBase64Encoder().encode(txBase64));
     const signed = await partiallySignTransaction([this.keyPair], tx);
     return getBase64EncodedWireTransaction(signed);
+  }
+
+  async signMessage(message: Uint8Array): Promise<Uint8Array> {
+    return new Uint8Array(await signBytes(this.keyPair.privateKey, message));
   }
 
   async sign(prepared: PreparedTx): Promise<unknown> {

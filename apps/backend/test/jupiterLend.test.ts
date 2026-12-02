@@ -59,8 +59,8 @@ describe("JupiterLendVenue", () => {
       staticAccounts: string[]; instructions: { programAddressIndex: number; data?: Uint8Array }[];
     };
     const programs = msg.instructions.map((i) => msg.staticAccounts[i.programAddressIndex]);
-    expect(programs).toEqual(["ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL", "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9"]);
-    expect([...msg.instructions[0]!.data!]).toEqual([1]); // CreateIdempotent
+    expect(programs).toEqual(["ComputeBudget111111111111111111111111111111", "ComputeBudget111111111111111111111111111111", "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL", "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9"]);
+    expect([...msg.instructions[2]!.data!]).toEqual([1]); // CreateIdempotent
     expect(() => assertSolanaTxSafe(transaction, { owner: OWNER, allowedPrograms: SOLANA_BASE_PROGRAMS })).not.toThrow();
   });
 

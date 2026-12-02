@@ -9,13 +9,24 @@ export interface LatestBlockhash {
   lastValidBlockHeight: bigint;
 }
 
-/** An unsigned v0 transaction (base64 wire bytes) paid by `feePayer`. */
-export function compileUnsigned(feePayer: string, latest: LatestBlockhash, ixs: readonly Instruction[]): string {
+/** Default compute budget for txs we build: unprioritized txs were seen sitting unlanded (2026-12-03). */
+export const DEFAULT_COMPUTE_UNITS = 400_000;
+export const DEFAULT_PRIORITY_MICROLAMPORTS = 100_000;
+
+/**
+ * An unsigned v0 transaction (base64 wire bytes) paid by `feePayer`, with a compute limit and priority fee in front
+ * (400k CU × 0.1 lamport ≈ 0.00004 SOL).
+ */
+export function compileUnsigned(
+  feePayer: string, latest: LatestBlockhash, ixs: readonly Instruction[],
+  budget: { computeUnits?: number; microLamports?: number } = {},
+): string {
   const msg = pipe(
     createTransactionMessage({ version: 0 }),
     (m) => setTransactionMessageFeePayer(feePayer as Address, m),
     (m) => setTransactionMessageLifetimeUsingBlockhash({ blockhash: latest.blockhash as Blockhash, lastValidBlockHeight: latest.lastValidBlockHeight }, m),
-    (m) => appendTransactionMessageInstructions(ixs, m),
+    (m) => appendTransactionMessageInstructions(
+      [computeUnitLimitIx(budget.computeUnits ?? DEFAULT_COMPUTE_UNITS), computeUnitPriceIx(budget.microLamports ?? DEFAULT_PRIORITY_MICROLAMPORTS), ...ixs], m),
   );
   return getBase64EncodedWireTransaction(compileTransaction(msg));
 }

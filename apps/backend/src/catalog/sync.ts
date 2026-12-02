@@ -3,6 +3,7 @@ import { getJson, HttpError } from "../lib/http.js";
 import { backpackStockMints, jupiterPredictionMarkets, jupiterProducts, type CatalogMarket, type CatalogProduct, type JupPredEvent, type JupToken } from "./normalize.js";
 import type { CatalogStore, ProductSource } from "./store.js";
 import { PHOENIX_API, phoenixProducts, type PhoenixMarket } from "../rails/perp/phoenix.js";
+import { PACIFICA_API, pacificaProducts, type PacificaMarket } from "../rails/perp/pacifica.js";
 import { jupiterLendProducts, type LendToken } from "../rails/earn/jupiterLend.js";
 import { KaminoEarnVenue, kaminoProducts } from "../rails/earn/kamino.js";
 
@@ -99,6 +100,12 @@ export function defaultSources(c: SourceConfig): CatalogSource[] {
       kind: "products", name: "phoenix",
       pages: async function* () {
         yield phoenixProducts((await get(`${PHOENIX_API}/v1/view/exchange/markets`)) as PhoenixMarket[]);
+      },
+    },
+    {
+      kind: "products", name: "pacifica",
+      pages: async function* () {
+        yield pacificaProducts(((await get(`${PACIFICA_API}/api/v1/info`)) as { data: PacificaMarket[] }).data);
       },
     },
     {

@@ -1,4 +1,5 @@
 import type { PolicyCreateParams } from "@privy-io/node/resources";
+import { PACIFICA_ALLOWED_TYPES } from "../signers/messageGuard.js";
 
 /**
  * Server signer policy. Privy denies any method without a matching ALLOW rule, so this list is the complete set of
@@ -24,6 +25,7 @@ export const SOLANA_BASE_PROGRAMS = [
   "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9", // Jupiter Lend Earn: deposit / redeem (one instruction; liquidity layer by CPI)
   "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd", // Kamino kVaults: deposit / withdraw (lending reserves by CPI)
   "FarmsPZpWu9i7Kky8tPN37rs2TpmMrAZrC7S7vJa91Hr", // Kamino Farms: stakes vault shares on deposit, unstakes on withdraw
+  "PCFA5iYgmqK6MqPhWNKg7Yv7auX7VZ4Cx7T1eJyrAMH", // Pacifica deposit (USDC into the exchange vault by CPI)
   "3ZZuTbwC6aJbvteyVxXUS7gtFYdf7AuXeitx6VyvjvUp", // Jupiter prediction markets (CreateOrder2; observed in a real POST /orders tx 2026-11-22)
 ];
 
@@ -50,6 +52,14 @@ export function buildSolanaServerPolicy(extraPrograms: string[] = []): PolicyCre
         action: "DENY",
         conditions: [{ field_source: "solana_token_program_instruction", field: "instructionName", operator: "in", value: ["Transfer", "TransferChecked", "Approve", "ApproveChecked", "SetAuthority", "CloseAccount"] }],
       },
+      // Pacifica orders are signed messages: allow only canonical messages whose last key is an allowed order type
+      // (keys are sorted, so "type" always ends the message). Withdrawals and account control stay denied.
+      ...PACIFICA_ALLOWED_TYPES.map((t) => ({
+        name: `Allow Pacifica ${t} messages`,
+        method: "signMessage" as const,
+        action: "ALLOW" as const,
+        conditions: [{ field_source: "message" as const, field: "content" as const, operator: "ends_with" as const, value: `"type":"${t}"}` }],
+      })),
       {
         name: "Allow allowlisted programs",
         method: "signTransaction",

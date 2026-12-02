@@ -12,6 +12,7 @@ const ALIASES: Record<string, string> = {
   CL: "WTI",
   OIL: "WTI",
   USOIL: "WTI",
+  SKHYNIX: "SKHY",
 };
 
 export function canonicalPerp(symbol: string): string {

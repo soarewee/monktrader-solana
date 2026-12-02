@@ -15,11 +15,12 @@ describe("server signer policies", () => {
     }));
   });
 
-  it("Solana: signTransaction only, every instruction's program in the allowlist", () => {
+  it("Solana: transactions only through allowlisted programs (messages are only Pacifica order types, tested with Pacifica)", () => {
     const p = buildSolanaServerPolicy(["Extra111111111111111111111111111111111111111"]);
     expect(p).toMatchObject({ version: "1.0", chain_type: "solana" });
-    const allow = p.rules.filter((r) => r.action === "ALLOW");
+    const allow = p.rules.filter((r) => r.action === "ALLOW" && r.method === "signTransaction");
     expect(allow).toHaveLength(1);
+    expect(p.rules.every((r) => r.method === "signTransaction" || r.method === "signMessage")).toBe(true);
     const r = allow[0]!;
     expect(r).toMatchObject({ method: "signTransaction", action: "ALLOW" });
     const programs = (r.conditions[0] as { value: string[] }).value;

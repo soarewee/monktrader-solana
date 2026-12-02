@@ -1,0 +1,182 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import type { ExecutableLeg } from "../src/domain/types.js";
+import { assertPacificaMessageSafe, PACIFICA_ALLOWED_TYPES } from "../src/signers/messageGuard.js";
+import { PacificaPerpVenue, pacificaMessage, pacificaProducts, PACIFICA_WITHDRAW_FEE_USD, type PacificaMarket } from "../src/rails/perp/pacifica.js";
+import { CategoryRouter } from "../src/rails/router/router.js";
+import { buildSolanaServerPolicy } from "../src/privy/policies.js";
+import { fakeVenue, NOW } from "./_venue.js";
+
+const fixture = (n: string) => JSON.parse(readFileSync(new URL(`./fixtures/pacifica/${n}`, import.meta.url), "utf8"));
+const info = fixture("info.json").data as PacificaMarket[];
+const OWNER = "DFtfs1RgiwLVrwnNA7DVsAQ3AJV4Kcd54k4kv3zU6ySY";
+const book = { success: true, data: { s: "SOL", l: [[{ p: "100", a: "1", n: 1 }, { p: "99", a: "10", n: 1 }], [{ p: "101", a: "1", n: 1 }, { p: "102", a: "10", n: 1 }]] } };
+const leg = (o: Partial<ExecutableLeg> = {}): ExecutableLeg =>
+  ({ id: "p1", entity: "Solana", productId: "SOL", rail: "perp", assetClass: "crypto", side: "long", weight: 1, sources: [], notionalUsd: 202, ...o }) as ExecutableLeg;
+
+describe("Pacifica message guard", () => {
+  const msg = (type: string, data: unknown = { symbol: "SOL" }) => pacificaMessage({ type, timestamp: 1, expiry_window: 5000 }, data);
+  it("message guard allows create_market_order", () => {
+    expect(() => assertPacificaMessageSafe(msg("create_market_order"))).not.toThrow();
+  });
+  it("message guard refuses withdraw and account-control types", () => {
+    for (const t of ["withdraw", "bind_agent_wallet", "transfer_funds", "create_api_key", "subaccount_transfer"]) {
+      expect(() => assertPacificaMessageSafe(msg(t))).toThrow(/not allowed/);
+    }
+  });
+  it("refuses anything that isn't a canonical Pacifica message (no smuggling a type in the data)", () => {
+    expect(() => assertPacificaMessageSafe("not json")).toThrow();
+    expect(() => assertPacificaMessageSafe(JSON.stringify({ type: "create_market_order", data: {}, timestamp: 1, expiry_window: 1 }))).toThrow(/canonical/);
+    expect(() => assertPacificaMessageSafe(msg("withdraw", { type: "create_market_order" }))).toThrow(/not allowed/);
+  });
+  it("the Privy policy allows signMessage only for the same types, by message ending", () => {
+    const p = buildSolanaServerPolicy([]);
+    const rules = p.rules.filter((r) => r.method === "signMessage");
+    expect(rules.map((r) => (r.conditions[0] as { value: string }).value).sort()).toEqual(PACIFICA_ALLOWED_TYPES.map((t) => `"type":"${t}"}`).sort());
+    expect(rules.every((r) => r.action === "ALLOW" && (r.conditions[0] as { operator: string }).operator === "ends_with")).toBe(true);
+  });
+});
+
+describe("pacificaMessage", () => {
+  it("sorts keys recursively and serializes compactly (the Python SDK's prepare_message)", () => {
+    expect(pacificaMessage({ type: "create_market_order", timestamp: 1748970123456, expiry_window: 5000 }, { symbol: "BTC", side: "bid", amount: "0.1", reduce_only: false })).toBe(
+      '{"data":{"amount":"0.1","reduce_only":false,"side":"bid","symbol":"BTC"},"expiry_window":5000,"timestamp":1748970123456,"type":"create_market_order"}',
+    );
+  });
+});
+
+function venue(o: { idle?: number; send?: (s: string) => Promise<unknown>; post?: (path: string, body: unknown) => Promise<unknown>; positions?: unknown; history?: unknown } = {}) {
+  const get = vi.fn(async (path: string) => {
+    if (path.startsWith("/api/v1/info")) return { success: true, data: info };
+    if (path.startsWith("/api/v1/book")) return book;
+    if (path.startsWith("/api/v1/positions")) return { success: true, data: o.positions ?? [] };
+    if (path.startsWith("/api/v1/account")) return o.idle === undefined ? { success: false, code: 404 } : { success: true, data: { available_to_spend: String(o.idle) } };
+    if (path.startsWith("/api/v1/orders/history_by_id")) return o.history ?? { success: true, data: [
+      { history_id: 2, order_status: "filled", filled_amount: "0.16", initial_amount: "0.16", price: "72.22" },
+      { history_id: 1, order_status: "open", filled_amount: "0", initial_amount: "0.16", price: "72.58" },
+    ] };
+    throw new Error(path);
+  });
+  const post = vi.fn(o.post ?? (async () => ({ success: true, data: { order_id: 42 } })));
+  const send = vi.fn(o.send ?? (async () => ({ status: "confirmed" as const, signature: "depsig" })));
+  const v = new PacificaPerpVenue({
+    owner: OWNER, get, post, send: send as never, now: () => NOW, sleep: async () => {},
+    blockhash: async () => ({ blockhash: "11111111111111111111111111111111", lastValidBlockHeight: 1n }),
+  });
+  return { v, get, post, send };
+}
+const signer = {
+  kind: "solana" as const, address: OWNER, sign: async () => "",
+  signBase64: vi.fn(async (b: string) => `S(${b.slice(0, 6)})`),
+  signMessage: vi.fn(async (_b: Uint8Array) => new Uint8Array(64).fill(7)),
+};
+
+describe("PacificaPerpVenue", () => {
+  it("lists canonical products (XAU → GOLD, CL → WTI, SKHYNIX → SKHY)", async () => {
+    const { v } = venue();
+    for (const p of ["SOL", "GOLD", "WTI", "SKHY", "kBONK"]) expect(await v.lists(p)).toBe(true);
+    expect(await v.lists("SOL-USDC")).toBe(false); // the one spot instrument
+  });
+
+  it("pacifica quote walks the book, floors to lots, and refuses below its $10 minimum", async () => {
+    const { v } = venue({ idle: 1_000 });
+    const q = await v.quote(leg({ notionalUsd: 202 }));
+    expect(q.venue).toBe("pacifica");
+    expect(q.expectedSize).toBeCloseTo(1.99, 9);
+    expect(q.score).toBeCloseTo(q.expectedPrice * (1 + 0.0004), 9);
+    await expect(v.quote(leg({ notionalUsd: 9 }))).rejects.toThrow(/minimum/);
+  });
+
+  it("counts the $1 withdrawal fee only without idle margin at Pacifica", async () => {
+    const fresh = await venue().v.quote(leg());
+    const funded = await venue({ idle: 1_000 }).v.quote(leg());
+    expect((fresh.venueData as { oneOffUsd: number }).oneOffUsd).toBe(PACIFICA_WITHDRAW_FEE_USD);
+    expect((funded.venueData as { oneOffUsd: number }).oneOffUsd).toBe(0);
+  });
+
+  it("perp router compares phoenix and pacifica for SOL", async () => {
+    const phoenix = fakeVenue("phoenix", 102.5, { rail: "perp" });
+    const router = new CategoryRouter({ rail: "perp", venues: [phoenix, venue({ idle: 1_000 }).v], now: () => NOW });
+    const q = await router.quote(leg());
+    expect(q.venue).toBe("pacifica");
+    expect(q.alternatives).toEqual([expect.objectContaining({ venue: "phoenix" })]);
+  });
+
+  it("deposits at least $10 when margin is short, then signs and posts the market order", async () => {
+    const { v, post, send } = venue();
+    const l = leg({ notionalUsd: 12 });
+    const q = await v.quote(l);
+    const payload = (await v.buildTx(l, q)) as { deposit?: string; order: { symbol: string; amount: string; side: string } };
+    expect(payload.deposit).toBeTypeOf("string");
+    expect(payload.order).toMatchObject({ symbol: "SOL", side: "bid", amount: q.expectedSize.toFixed(2) });
+    const f = await v.submit(payload, q, { owner: OWNER, signer });
+    expect(send).toHaveBeenCalledTimes(1);
+    const [path, body] = post.mock.calls[0]! as [string, Record<string, unknown>];
+    expect(path).toBe("/api/v1/orders/create_market");
+    expect(body).toMatchObject({ account: OWNER, symbol: "SOL", side: "bid", reduce_only: false, expiry_window: 30_000 });
+    expect(typeof body.signature).toBe("string");
+    expect(f).toMatchObject({ status: "filled", ref: "42" });
+  });
+
+  it("reads Pacifica's newest-first order history: the fill is the latest event, at its own price and size", async () => {
+    const { v } = venue({ idle: 1_000 });
+    const q = await v.quote(leg());
+    expect(await v.submit(await v.buildTx(leg(), q), q, { owner: OWNER, signer })).toMatchObject({ status: "filled", filledSize: 0.16, avgPrice: 72.22 });
+  });
+
+  it("an order Pacifica refuses is rejected (the deposit stays as margin)", async () => {
+    const { v } = venue({ idle: 1_000, post: async () => ({ success: false, error: "insufficient margin", code: 400 }) });
+    const q = await v.quote(leg());
+    expect(await v.submit(await v.buildTx(leg(), q), q, { owner: OWNER, signer })).toMatchObject({ status: "rejected", reason: expect.stringMatching(/insufficient margin/) });
+  });
+
+  it("closeAll sends reduce-only orders against each position", async () => {
+    const { v, post } = venue({ idle: 5, positions: [{ symbol: "SOL", side: "bid", amount: "0.14", entry_price: "72.1" }] });
+    expect(await v.closeAll!({ owner: OWNER, signer })).toEqual([{ rail: "perp", productId: "SOL", status: "closed", ref: "42" }]);
+    expect(post.mock.calls[0]![1]).toMatchObject({ symbol: "SOL", side: "ask", amount: "0.14", reduce_only: true });
+  });
+
+  it("catalog rows classify the non-crypto markets", () => {
+    const rows = pacificaProducts(info);
+    const by = (id: string) => rows.find((r) => r.productId === id);
+    expect(by("SOL")).toMatchObject({ venue: "pacifica", rail: "perp", assetClass: "crypto", shortable: true });
+    expect(by("GOLD")).toMatchObject({ assetClass: "commodity", symbol: "XAU" });
+    expect(by("NVDA")).toMatchObject({ assetClass: "equity" });
+    expect(by("EURUSD")).toMatchObject({ assetClass: "fx" });
+    expect(rows.find((r) => r.symbol === "SOL-USDC")).toBeUndefined();
+  });
+});
+
+import { verifySignature } from "@solana/kit";
+import { assertSolanaTxSafe } from "../src/signers/solanaGuard.js";
+import { SOLANA_BASE_PROGRAMS } from "../src/privy/policies.js";
+import { GuardedSolanaSigner } from "../src/signers/guarded.js";
+import { LocalSolanaSigner } from "../src/signers/localSolana.js";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { webcrypto } from "node:crypto";
+
+describe("Pacifica signing path", () => {
+  it("the deposit tx passes the guard", async () => {
+    const { v } = venue();
+    const l = leg({ notionalUsd: 12 });
+    const p = (await v.buildTx(l, await v.quote(l))) as { deposit: string };
+    expect(() => assertSolanaTxSafe(p.deposit, { owner: OWNER, allowedPrograms: SOLANA_BASE_PROGRAMS })).not.toThrow();
+  });
+
+  it("the guarded local signer signs only allowed Pacifica messages, with a valid Ed25519 signature", async () => {
+    const pair = (await webcrypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as unknown as CryptoKeyPair;
+    const pub = new Uint8Array(await webcrypto.subtle.exportKey("raw", pair.publicKey));
+    const pkcs8 = new Uint8Array(await webcrypto.subtle.exportKey("pkcs8", pair.privateKey));
+    const file = join(mkdtempSync(join(tmpdir(), "kp-")), "k.json");
+    writeFileSync(file, JSON.stringify([...pkcs8.slice(-32), ...pub]));
+    const local = await LocalSolanaSigner.fromKeypairFile(file);
+    const g = new GuardedSolanaSigner(local, SOLANA_BASE_PROGRAMS);
+    const order = new TextEncoder().encode(pacificaMessage({ type: "create_market_order", timestamp: 1, expiry_window: 30_000 }, { symbol: "SOL" }));
+    const sig = await g.signMessage(order);
+    expect(await verifySignature(pair.publicKey, sig as never, order)).toBe(true);
+    const withdraw = new TextEncoder().encode(pacificaMessage({ type: "withdraw", timestamp: 1, expiry_window: 30_000 }, { amount: "5" }));
+    await expect(g.signMessage(withdraw)).rejects.toThrow(/not allowed/);
+  });
+});

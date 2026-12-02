@@ -15,6 +15,8 @@ export interface Signer {
 export interface SolanaTxSigner extends Signer {
   kind: "solana";
   signBase64(txBase64: string): Promise<string>;
+  /** Ed25519 over raw message bytes (Pacifica orders); every implementation runs the message guard first. */
+  signMessage?(message: Uint8Array): Promise<Uint8Array>;
 }
 
 export const isSolanaTxSigner = (s: Signer): s is SolanaTxSigner =>

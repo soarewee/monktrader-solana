@@ -1,6 +1,7 @@
 import type { PrivyClient } from "@privy-io/node";
 import type { PreparedTx } from "../domain/types.js";
 import type { SolanaTxSigner } from "../rails/RailAdapter.js";
+import { assertPacificaMessageSafe } from "./messageGuard.js";
 import { assertSolanaTxSafe, type SolanaGuardPolicy } from "./solanaGuard.js";
 
 export interface PrivyWalletRef {
@@ -30,6 +31,12 @@ export class PrivySolanaSigner implements SolanaTxSigner {
       authorization_context: ctx(this.ref.authKey),
     });
     return (r as { signed_transaction: string }).signed_transaction;
+  }
+
+  async signMessage(message: Uint8Array): Promise<Uint8Array> {
+    assertPacificaMessageSafe(new TextDecoder().decode(message));
+    const r = await this.privy.wallets().solana().signMessage(this.ref.walletId, { message, authorization_context: ctx(this.ref.authKey) } as never);
+    return new Uint8Array(Buffer.from((r as { signature: string }).signature, "base64"));
   }
 
   async sign(prepared: PreparedTx): Promise<unknown> {
