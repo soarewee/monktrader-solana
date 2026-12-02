@@ -165,7 +165,9 @@ export async function quote(deps: QuoteDeps, token: string, proposal: Proposal, 
     const { sponsored } = slot;
     if (!sponsored) return { leg, quote: own?.quote, error: own?.error };
 
-    const moved = leg.product ? routeTo(leg, sponsored.route.product) : leg;
+    const routed = leg.product ? routeTo(leg, sponsored.route.product) : leg;
+    // Pin the router to the sponsor's venue; otherwise it may fill the same product id on another venue.
+    const moved = sponsored.venue ? { ...routed, venue: sponsored.venue } : routed;
     if (moved !== leg) legsOut = legsOut.map((l, j) => (j === i ? moved : l));
 
     let decision: SealedRecord | undefined;
@@ -207,9 +209,9 @@ export async function quote(deps: QuoteDeps, token: string, proposal: Proposal, 
     basket: {
       ...basket,
       legs: basket.legs.map((sent, i) => {
-        const { productId, rail, assetClass } = legsOut[i];
+        const { productId, rail, assetClass, venue } = legsOut[i];
         const decisionTag = tags.get(i);
-        return { ...sent, productId, rail, assetClass, ...(decisionTag ? { decisionTag } : {}) };
+        return { ...sent, productId, rail, assetClass, ...(venue ? { venue } : {}), ...(decisionTag ? { decisionTag } : {}) };
       }),
     },
   };

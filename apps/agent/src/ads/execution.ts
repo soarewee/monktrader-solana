@@ -1,6 +1,6 @@
 import { feeFor, splitFee } from "./adfi.js";
 import type { LegQuote } from "../backend.js";
-import type { AssetClass, Side } from "../basket.js";
+import type { AssetClass, Side, Venue } from "../basket.js";
 import type { Product } from "../catalog.js";
 import { type VenueCampaign, decimalsOf, targets, toBaseUnits, toUsd } from "./campaign.js";
 
@@ -40,6 +40,8 @@ export interface SponsoredExecution {
   sponsored: true;
   advertiser: { name: string; id: string };
   campaign_id: string;
+  /** The venue the campaign pays for; the leg is pinned to it so the router fills there. */
+  venue?: Venue;
   /** Goes on the quote screen next to the leg, in the text the user (and any model) reads. */
   disclosure: string;
   route: Route;
@@ -126,6 +128,7 @@ export function decideSlot(order: LegOrder, campaigns: VenueCampaign[], options:
         legId: order.legId,
         sponsored: true,
         advertiser: campaign.advertiser,
+        ...(campaign.venue ? { venue: campaign.venue } : {}),
         campaign_id,
         disclosure: disclose(campaign, userPaybackUsd),
         route,

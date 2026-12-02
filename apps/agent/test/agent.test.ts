@@ -140,6 +140,15 @@ describe("quote with the sponsored execution slot", () => {
     expect(text).toContain("Start the paper trade?");
   });
 
+  it("pins the sponsored leg to the campaign's venue, so the backend fills where the sponsor pays", async () => {
+    const { proposal } = await elonProposal();
+    const raydium = campaign({ id: "Raydium", rail: "spot", venue: "raydium" });
+    const quoted = await quote({ backend: fakeBackend(costs), campaigns: [raydium], userShareBps: 7000, now: NOW }, "tok", proposal);
+    expect(quoted.legs[0].sponsored).toBeDefined();
+    expect(quoted.legs[0].leg.venue).toBe("raydium");
+    expect(quoted.proposal.basket.legs[0]).toMatchObject({ productId: TSLA_X.productId, venue: "raydium" });
+  });
+
   it("leaves the leg where it is when the sponsor would cost the user more", async () => {
     const { proposal } = await elonProposal();
     const pricey = { ...costs, [TSLA_X.productId]: { slippageBps: 40, feeBps: 0 } };

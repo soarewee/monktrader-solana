@@ -2,6 +2,7 @@ import { verifyDelivery } from "../src/ads/adfi.js";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { describe, expect, it } from "vitest";
 import { toSponsoredOffer } from "../src/ads/offer.js";
+import { targets } from "../src/ads/campaign.js";
 import { type Bid, type LegOrder, type Route, costBps, runAuction, selectSponsored } from "../src/ads/execution.js";
 import { rankStaticSlots } from "../src/ads/static.js";
 import { DOGE_PERP, NOW, TSLA_PERP, TSLA_X, campaign } from "./fixture.js";
@@ -152,5 +153,13 @@ describe("static slot (draft)", () => {
     ]);
     expect(placed.every((p) => p.sponsored && p.disclosure.startsWith("Sponsored by"))).toBe(true);
     expect(rankStaticSlots([slot("only", 7)], { assetClasses: ["equity"] }, { reserveCpmUsd: 2 })[0].cpmUsd).toBe(2);
+  });
+});
+
+describe("campaign targeting", () => {
+  const order = { rail: "perp" as const, productId: "SOL", assetClass: "crypto" as const, side: "long" as const };
+  it("a campaign on a rail with several venues targets nothing unless it names its venue", () => {
+    expect(targets(campaign({ id: "Phoenix", rail: "perp", venue: undefined }), order, NOW)).toBe(false);
+    expect(targets(campaign({ id: "Phoenix", rail: "perp", venue: "phoenix" }), order, NOW)).toBe(true);
   });
 });

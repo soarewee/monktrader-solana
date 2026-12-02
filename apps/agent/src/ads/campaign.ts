@@ -1,5 +1,5 @@
 import type { CampaignTerms } from "./adfi.js";
-import type { AssetClass, Rail, Side } from "../basket.js";
+import type { AssetClass, Rail, Side, Venue } from "../basket.js";
 
 /**
  * A venue's campaign: the venue is the advertiser, Monktrader the publisher, a fill on the venue the conversion.
@@ -11,6 +11,12 @@ export interface VenueCampaign {
   advertiser: { name: string; id: string };
   /** The venue the campaign pays for fills on. */
   rail: Rail;
+  /**
+   * The venue inside the rail's router. Required on every rail but prediction: perp, spot and earn route across
+   * several venues that share product ids (Phoenix and Pacifica both list "SOL"), so a campaign without a venue
+   * could be shown as paying for a fill that lands elsewhere.
+   */
+  venue?: Venue;
   /** What the venue wants to pay for. Missing fields mean "any". */
   target?: { assetClasses?: AssetClass[]; productIds?: string[]; sides?: Side[] };
   /** Deposit left in the contract, base units of `terms.asset`. A campaign that can't pay is not shown. */
@@ -43,6 +49,7 @@ export function targets(
   now: number,
 ): boolean {
   if (campaign.rail !== order.rail || Date.parse(campaign.terms.expires_at) <= now) return false;
+  if (campaign.rail !== "prediction" && !campaign.venue) return false;
   const { assetClasses, productIds, sides } = campaign.target ?? {};
   if (assetClasses && !assetClasses.includes(order.assetClass)) return false;
   if (productIds && !productIds.includes(order.productId)) return false;

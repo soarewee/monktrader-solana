@@ -227,6 +227,8 @@ export function campaign(overrides: Partial<VenueCampaign> & { id: string; rail:
       expires_at: "2027-06-30T00:00:00.000Z",
     },
     advertiser: { name: id, id },
+    // Every rail but prediction routes across several venues, so a campaign names its venue.
+    ...(overrides.rail === "prediction" ? {} : { venue: ({ perp: "phoenix", spot: "jupiter", earn: "kamino" } as const)[overrides.rail] }),
     budget: "100000000",
     title: `Trade on ${id}`,
     signature: "0x",
