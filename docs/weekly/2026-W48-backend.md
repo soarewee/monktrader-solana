@@ -99,3 +99,7 @@
 4. (경미) 후보 `limit`이 거래소마다 `limit×4`로 적용된다. 서버를 재시작하면 sponsored best-execution 정보가 사라진다.
    Limitless를 켜기 전에 보면 된다.
 5. (제안) `POST /v1/baskets/approve`에도 `/quote`처럼 `totals`가 있으면 좋겠다. 웹은 지금 레그에서 합산한다.
+
+→ 12/2 moyed: 1~3 고침. (1) Polymarket 검색·견적이 마감 1시간 안 남은 시장을 뺀다(보유 포지션 시세 조회는 그대로).
+(2) 입금은 아무것도 안 보냈을 때만 `409 funding_refused`, 보냈을 수 있으면 `200 pending` + signature(다시 보내기 버튼
+숨기기). (3) 후보 API에 질의별 30초 캐시 + IP당 분당 30회(`429 rate_limited`). 4~5는 Limitless 켤 때 같이 본다.

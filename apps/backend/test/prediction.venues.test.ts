@@ -71,6 +71,34 @@ describe("PolymarketVenue", () => {
     await expect(venue().quote("0xclosed", "yes", 10)).rejects.toBeInstanceOf(QuoteRejected);
   });
 
+  // Gamma keeps markets active/not-closed past their endDate until resolution; the catalog drops them, so do we.
+  const NOW = Date.parse("2026-12-02T00:00:00Z");
+  const past = { ...pmMarket, conditionId: "0xpast", endDate: "2026-12-01T00:00:00Z" };
+  const soon = { ...pmMarket, conditionId: "0xsoon", endDate: "2026-12-02T00:30:00Z" };
+  const timed = () =>
+    new PolymarketVenue({
+      now: () => NOW,
+      get: router({
+        "public-search": { events: [{ ...pmEvent, markets: [pmMarket, past, soon] }] },
+        "/markets?condition_ids=0xpast": [past], "/markets?condition_ids=0xsoon": [soon],
+        "/markets?condition_ids=0xd4e7": [pmMarket], "/book?token_id=YES_TOKEN": pmBook,
+      }),
+    });
+
+  it("search drops markets past or within 1h of their endDate", async () => {
+    expect((await timed().search("fed", 5)).map((c) => c.marketId)).toEqual(["0xd4e7"]);
+  });
+
+  it("quote rejects markets past or within 1h of their endDate", async () => {
+    await expect(timed().quote("0xpast", "yes", 10)).rejects.toThrow(/closes|ended/);
+    await expect(timed().quote("0xsoon", "yes", 10)).rejects.toBeInstanceOf(QuoteRejected);
+    await expect(timed().quote("0xd4e7", "yes", 10)).resolves.toMatchObject({ marketId: "0xd4e7" });
+  });
+
+  it("markPrice still reads an ended market (open positions keep a mark)", async () => {
+    await expect(timed().markPrice("0xpast", "yes")).resolves.toBe(0.39);
+  });
+
   it("adds our builder fee (flat % of notional) to the per-contract fee", async () => {
     const v = new PolymarketVenue({ builderFeeBps: 10, get: router({ "/markets?condition_ids=0xd4e7": [pmMarket], "/book?token_id=YES_TOKEN": { asks: [{ price: "0.4", size: "1000" }] } }) });
     const q = await v.quote("0xd4e7", "yes", 10);

@@ -20,6 +20,8 @@ import type { OnboardingBundle as PolymarketBundle, OnboardingState as Polymarke
 import { z } from "zod";
 import { ApiError, errorBody, sendError } from "./errors.js";
 import { registerCatalogRoutes, type CatalogDeps } from "./catalog.js";
+import { clientIp, RateLimiter, TtlCache } from "./rateLimit.js";
+import type { PredictionCandidate } from "../rails/prediction/types.js";
 
 export interface AppDeps {
   adapters: RailAdapter[];
@@ -139,12 +141,22 @@ export function createApp(deps: AppDeps) {
 
   // Public market data for the agent: cross-venue prediction candidates with live prices. Registered before the auth
   // middleware on purpose (no user data). Search-only venues (Opinion) are left out unless asked for.
+  // Each call fans out to every venue's public API: a 30 s cache per query and 30 calls/min per client IP.
+  const now = deps.now ?? Date.now;
+  const candidateLimiter = new RateLimiter({ max: 30, windowMs: 60_000, now });
+  const candidateCache = new TtlCache<PredictionCandidate[]>({ ttlMs: 30_000, maxEntries: 500, now });
   app.get("/v1/prediction/candidates", async (c) => {
     if (!deps.predictionRouter) throw new ApiError(501, "not_configured", "prediction router not configured");
     const q = c.req.query("q")?.trim();
     if (!q) throw new ApiError(400, "bad_request", "q is required");
+    const wait = candidateLimiter.take(clientIp(c.req.raw.headers));
+    if (wait > 0) {
+      c.header("retry-after", String(wait));
+      throw new ApiError(429, "rate_limited", `too many candidate searches; retry in ${wait}s`);
+    }
     const limit = Math.min(Math.max(Number(c.req.query("limit") ?? 5) || 5, 1), 20);
-    const all = await deps.predictionRouter.candidates(q, limit);
+    const router = deps.predictionRouter;
+    const all = await candidateCache.get(`${limit}|${q.toLowerCase()}`, () => router.candidates(q, limit));
     const includeSearchOnly = c.req.query("includeSearchOnly") === "true";
     return c.json({ candidates: includeSearchOnly ? all : all.filter((x) => x.executable) });
   });

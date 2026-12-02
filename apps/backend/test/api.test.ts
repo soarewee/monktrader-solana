@@ -320,6 +320,33 @@ describe("GET /v1/prediction/candidates", () => {
     expect((await withRouter().request("/v1/prediction/candidates")).status).toBe(400);
     expect((await app().request("/v1/prediction/candidates?q=x")).status).toBe(501);
   });
+
+  // Public and fans out to several venues per call: cache briefly and cap calls per client IP.
+  it("serves a repeated query from a short cache instead of hitting the venues again", async () => {
+    let searches = 0;
+    const v = { ...venue("polymarket"), search: async (...a: unknown[]) => { searches++; return venue("polymarket").search(...(a as [])); } };
+    const a = createApp({
+      adapters: [fakeAdapter("hyperliquid")], auth: tokenAuth, ledgerFor: (u) => new PaperLedger(join(mkdtempSync(join(tmpdir(), "api-")), `${u}.json`)), now: () => NOW,
+      predictionRouter: new PredictionRouter({ venues: [v] as any, now: () => NOW }),
+    });
+    for (let i = 0; i < 3; i++) expect((await a.request("/v1/prediction/candidates?q=Fed")).status).toBe(200);
+    expect(searches).toBe(1);
+    await a.request("/v1/prediction/candidates?q=other");
+    expect(searches).toBe(2);
+  });
+
+  it("429s a client IP over its per-minute budget, other IPs unaffected", async () => {
+    const a = withRouter();
+    const from = (ip: string, q: string) => a.request(`/v1/prediction/candidates?q=${q}`, { headers: { "x-real-ip": ip, "x-forwarded-for": `9.9.9.9, ${ip}` } });
+    const codes: number[] = [];
+    for (let i = 0; i < 31; i++) codes.push((await from("1.2.3.4", `q${i}`)).status);
+    expect(codes.slice(0, 30).every((c) => c === 200)).toBe(true);
+    const last = await from("1.2.3.4", "again");
+    expect(last.status).toBe(429);
+    expect(last.headers.get("retry-after")).toBeTruthy();
+    expect((await last.json()).error.code).toBe("rate_limited");
+    expect((await from("5.6.7.8", "x")).status).toBe(200);
+  });
 });
 
 describe("Polymarket onboarding API", () => {

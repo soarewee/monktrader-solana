@@ -121,6 +121,8 @@ The same question on two venues shares a `matchKeys` entry (Limitless declares i
 venues (Opinion) are omitted unless `includeSearchOnly=true`. The model picks market + venue before approval; the
 backend executes exactly that. Sponsored venues (`PREDICTION_SPONSORED_VENUES`) are marked `sponsored` in quotes and
 may only win at equal-or-better all-in cost (`PREDICTION_MAX_SPONSOR_PREMIUM_BPS`, default 0).
+Polymarket markets past or within 1 hour of their `closesAt` are left out (and rejected at quote). Answers are cached
+for 30 s per query, and each client IP gets 30 calls per minute (`429 rate_limited` with `Retry-After` beyond that).
 
 ### Product catalog (no auth)
 
@@ -268,7 +270,9 @@ Paper needs none of this. Live prediction legs need the venue onboarded once per
 - `POST /v1/funding/polymarket` `{ amountUsd }` (live servers only, ≤ $1,000) → `{ status: "done"|"pending"|"failed",
   signature, bridgeAddress, expectedUsd, reason? }`. Burns the user's Solana USDC via CCTP to their own Polymarket
   bridge address on Polygon; Polymarket credits it as pUSD to their Deposit Wallet in 1–2 minutes. At least ~$2.6 must
-  arrive after fees (`409 funding_refused` otherwise).
+  arrive after fees. `409 funding_refused` only when nothing was sent (amount too small, wallet not set up, the RPC
+  rejected the burn before broadcasting). Any error after the burn may have been sent comes back as `200`
+  `status: "pending"` with the `signature`: show it and **do not offer a retry** until it is checked.
 
 ### `POST /v1/onboarding/deposit`
 Live mode **or** `ALLOW_ONBOARDING_DEPOSITS=true` (lets new users onboard while trading stays off), and only when the server reads Hyperliquid **mainnet** (CCTP forwarding always credits mainnet).

@@ -2,7 +2,7 @@ import type { SolanaTxSigner } from "../rails/RailAdapter.js";
 import { CCTP } from "./cctp/constants.js";
 import { computeMaxFee, type CctpFees } from "./cctp/iris.js";
 import { buildSolanaToEvmTx } from "./cctp/solanaBurn.js";
-import type { SolanaSender } from "./transfers.js";
+import { feePayerSignature, isPreBroadcastFailure, type SolanaSender } from "./transfers.js";
 
 /** Polymarket's bridge ignores deposits under $2; keep headroom for the CCTP fees taken on the way. */
 const BRIDGE_MIN_USD = 2;
@@ -20,6 +20,8 @@ export interface FundPolymarketDeps {
   /** Iris status by Solana signature; complete = Circle minted on Polygon (forwarded). */
   transferStatus(signature: string): Promise<{ complete: boolean }>;
   sleep?: (ms: number) => Promise<void>;
+  /** Tx id of a signed tx (fee payer's signature); known before sending. Injected in tests. */
+  signatureOf?: (signedTxBase64: string) => string;
 }
 
 export interface FundPolymarketResult {
@@ -51,19 +53,33 @@ export async function fundPolymarket(
   const { txBase64 } = await buildSolanaToEvmTx({ owner: p.owner, amount, maxFee, destinationDomain: CCTP.domains.polygon, recipient: bridgeAddress }, bh);
   const signer = deps.signerFor([{ domain: CCTP.domains.polygon, recipient: bridgeAddress }]);
   const signed = await signer.signBase64(txBase64);
-  const signature = await deps.sender.send(signed);
-
-  let landed: "confirmed" | "failed" | "pending" = "pending";
-  for (let i = 0; i < LAND_TRIES && landed === "pending"; i++) {
-    landed = await deps.sender.status(signature);
-    if (landed === "pending") await sleep(LAND_POLL_MS);
+  // From here on the burn may be on chain. Only a send the RPC rejected before broadcasting may throw (= refused);
+  // anything else comes back as pending with the signature, so the user checks it instead of paying twice.
+  const expected = (deps.signatureOf ?? ((s: string) => feePayerSignature(s, p.owner)))(signed);
+  const pending = (signature: string, reason: string): FundPolymarketResult => ({ status: "pending", signature, bridgeAddress, expectedUsd, reason });
+  let signature: string;
+  try {
+    signature = await deps.sender.send(signed);
+  } catch (e) {
+    if (isPreBroadcastFailure(e)) throw e;
+    return pending(expected, `send outcome unknown (${e instanceof Error ? e.message : String(e)}) — check the signature before retrying`);
   }
-  if (landed === "failed") return { status: "failed", signature, bridgeAddress, expectedUsd, reason: "burn transaction failed on Solana" };
-  if (landed === "pending") return { status: "pending", signature, bridgeAddress, expectedUsd, reason: "burn not confirmed yet — check the signature before retrying" };
 
-  for (let i = 0; i < FORWARD_TRIES; i++) {
-    if ((await deps.transferStatus(signature)).complete) return { status: "done", signature, bridgeAddress, expectedUsd };
-    await sleep(LAND_POLL_MS);
+  try {
+    let landed: "confirmed" | "failed" | "pending" = "pending";
+    for (let i = 0; i < LAND_TRIES && landed === "pending"; i++) {
+      landed = await deps.sender.status(signature);
+      if (landed === "pending") await sleep(LAND_POLL_MS);
+    }
+    if (landed === "failed") return { status: "failed", signature, bridgeAddress, expectedUsd, reason: "burn transaction failed on Solana" };
+    if (landed === "pending") return pending(signature, "burn not confirmed yet — check the signature before retrying");
+
+    for (let i = 0; i < FORWARD_TRIES; i++) {
+      if ((await deps.transferStatus(signature)).complete) return { status: "done", signature, bridgeAddress, expectedUsd };
+      await sleep(LAND_POLL_MS);
+    }
+    return pending(signature, "burn confirmed; Circle hasn't minted on Polygon yet");
+  } catch (e) {
+    return pending(signature, `status check failed (${e instanceof Error ? e.message : String(e)}) — check the signature before retrying`);
   }
-  return { status: "pending", signature, bridgeAddress, expectedUsd, reason: "burn confirmed; Circle hasn't minted on Polygon yet" };
 }

@@ -47,7 +47,11 @@ export interface PolymarketVenueOptions {
   submit?: PredictionVenue["submit"];
   positions?: PredictionVenue["positions"];
   closeAll?: PredictionVenue["closeAll"];
+  now?: () => number;
 }
+
+/** Gamma keeps markets active past their endDate until resolution; don't offer or buy one closing within this window. */
+const MIN_TIME_TO_CLOSE_MS = 60 * 60 * 1000;
 
 const tokens = (m: GammaMarket): [string, string] => {
   const ids = JSON.parse(m.clobTokenIds) as string[];
@@ -60,9 +64,11 @@ export class PolymarketVenue implements PredictionVenue {
   readonly venue = "polymarket" as const;
   readonly executable = true;
   private readonly get: (url: string) => Promise<unknown>;
+  private readonly now: () => number;
 
   constructor(private readonly opts: PolymarketVenueOptions = {}) {
     this.get = opts.get ?? ((u) => getJson(u, { headers: { accept: "application/json" } }));
+    this.now = opts.now ?? Date.now;
     if (opts.submit) this.submit = opts.submit;
     if (opts.positions) this.positions = opts.positions;
     if (opts.closeAll) this.closeAll = opts.closeAll;
@@ -77,7 +83,7 @@ export class PolymarketVenue implements PredictionVenue {
     const out: PredictionCandidate[] = [];
     for (const e of r.events ?? []) {
       for (const m of e.markets ?? []) {
-        if (m.closed || m.active === false) continue;
+        if (m.closed || m.active === false || this.closingSoon(m)) continue;
         const single = (e.markets?.length ?? 0) <= 1;
         out.push({
           venue: this.venue,
@@ -98,6 +104,11 @@ export class PolymarketVenue implements PredictionVenue {
     return out.slice(0, limit * 4);
   }
 
+  private closingSoon(m: GammaMarket): boolean {
+    const end = m.endDate ? Date.parse(m.endDate) : NaN;
+    return Number.isFinite(end) && end < this.now() + MIN_TIME_TO_CLOSE_MS;
+  }
+
   private async market(conditionId: string): Promise<GammaMarket> {
     const r = (await this.get(`${GAMMA}/markets?condition_ids=${encodeURIComponent(conditionId)}`)) as GammaMarket[];
     const m = r[0];
@@ -114,6 +125,7 @@ export class PolymarketVenue implements PredictionVenue {
 
   async quote(marketId: string, outcome: Outcome, usd: number): Promise<VenueQuote> {
     const m = await this.market(marketId);
+    if (this.closingSoon(m)) throw new QuoteRejected(`polymarket market ${marketId} closes at ${m.endDate} (ended or under 1h left)`);
     const [yes, no] = tokens(m);
     const tokenId = outcome === "yes" ? yes : no;
     const rate = m.feeSchedule ? Number(m.feeSchedule.rate) : 0;

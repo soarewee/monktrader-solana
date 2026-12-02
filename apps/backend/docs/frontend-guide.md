@@ -185,7 +185,7 @@ POST /v1/baskets/execute { approvalId }  →  레그별 결과
   - **`unknown` = 보냈는데 결과 확인 못 함.** "재시도" 버튼을 띄우지 말고 포지션을 새로고침해서 확인시킬 것.
 - 자금이 레일 사이에 부족하면: `POST /v1/funding/plan`(조회만) → 필요 시 `POST /v1/funding/rebalance`. HL→Solana 방향은
   `outcome.status: "needs_user_signature"`로 오고, `exchange.sendToEvmWithData(outcome.action.params)`를 유저가 서명한다.
-- Polymarket 레그 자금: `POST /v1/funding/polymarket {amountUsd}` — 유저 Solana USDC를 Polymarket 입금 지갑(pUSD)으로 보낸다(서버 서명, 1~2분). 도착분이 약 $2.6 미만이면 `409 funding_refused`.
+- Polymarket 레그 자금: `POST /v1/funding/polymarket {amountUsd}` — 유저 Solana USDC를 Polymarket 입금 지갑(pUSD)으로 보낸다(서버 서명, 1~2분). 도착분이 약 $2.6 미만이면 `409 funding_refused`(아무것도 안 보냄). 보낸 뒤 생긴 문제는 `200 status: "pending"` + `signature`로 온다 — 이때는 **다시 보내기 버튼을 주지 말고** signature를 보여 준다.
 
 ## 8. 라이브 포지션 · 전체 청산
 
@@ -215,7 +215,8 @@ POST /v1/baskets/execute { approvalId }  →  레그별 결과
 | `rebalance_in_progress` | 409 | 진행 중인 전송 있음, 잠시 후 |
 | `close_in_progress` | 409 | 전체 청산이 이미 진행 중 — 끝날 때까지 대기 |
 | `upstream_unavailable` | 503 | 외부(Privy/HL/RPC) 일시 장애, 재시도 |
-| `funding_refused` | 409 | Polymarket 입금 금액이 너무 작거나 거절됨 — `message` 표시 |
+| `funding_refused` | 409 | Polymarket 입금을 보내지 않았음(금액이 너무 작거나 지갑 미설정) — `message` 표시, 다시 시도 가능 |
+| `rate_limited` | 429 | 예측시장 후보 검색을 너무 자주 함(IP당 분당 30회) — `Retry-After`초 뒤에 |
 
 ## 10. 서버 모드 (중요)
 
