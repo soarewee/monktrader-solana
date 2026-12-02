@@ -16,12 +16,17 @@ export function scriptedModel(script: {
   queries?: string[];
   /** What the model answers when asked to fit its ideas to the menu. Defaults to nothing new. */
   refit?: (user: string) => unknown[];
+  /** Entities whose quote the model says does not show they fit the take. Defaults to none. */
+  misfits?: string[];
+  /** How the model reads the take. Defaults to "needs no reading". */
+  reading?: string;
 }): Model & { calls: string[] } {
   const calls: string[] = [];
   return {
     calls,
     async complete({ system, user }) {
       calls.push(user);
+      if (system.includes("Before any research")) return JSON.stringify({ slang: null, reading: script.reading ?? null });
       if (system.includes("structure it")) return JSON.stringify(script.intent(user));
       if (system.includes("find prediction markets")) return JSON.stringify({ queries: script.queries ?? [] });
       if (system.includes("fitting an investing basket")) return JSON.stringify({ links: script.refit?.(user) ?? [] });
@@ -29,6 +34,10 @@ export function scriptedModel(script: {
       if (system.includes("check one claimed relationship")) {
         const entity = Object.keys(script.citations).find((name) => user.includes(`→ ${name}.`));
         return JSON.stringify(entity ? script.citations[entity] : { doc: null, quote: null });
+      }
+      if (system.includes("last check before an asset")) {
+        const misfit = (script.misfits ?? []).some((name) => user.includes(`→ ${name}\n`));
+        return JSON.stringify({ shows: "what the sentence says", holds: !misfit });
       }
       if (system.includes("at most one prediction market")) {
         return JSON.stringify(script.pick ?? { marketId: null, outcome: null, why: null });

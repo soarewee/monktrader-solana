@@ -48,12 +48,13 @@ export async function takeTurn(deps: AgentDeps, message: string, state?: TakeSta
 }
 
 export async function propose(deps: AgentDeps, intent: ReadyIntent): Promise<Proposal> {
-  const { sourced, dropped } = await research(deps, intent);
+  const { sourced, dropped, reading } = await research(deps, intent);
   const mapped = await mapToProducts(deps.catalog, sourced);
   // A take can be about an event with no company behind it, so this runs even when no link was sourced.
   const prediction = await pickPrediction(deps, intent, sourced).catch(() => undefined);
   const candidates = prediction ? [...mapped.legs, prediction] : mapped.legs;
-  return compose(intent, candidates, [...dropped, ...mapped.dropped]);
+  const proposal = compose(intent, candidates, [...dropped, ...mapped.dropped]);
+  return reading ? { ...proposal, reading } : proposal;
 }
 
 // --- the quote screen: real prices, and the venue that sponsors each leg ---

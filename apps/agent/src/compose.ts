@@ -35,6 +35,8 @@ export interface Proposal {
   legs: ProposedLeg[];
   /** What we left out and why; the user sees this too. */
   dropped: DroppedLink[];
+  /** How we read a take that used slang or set a condition; the user sees it, so a wrong reading is theirs to correct. */
+  reading?: string;
 }
 
 export const MAX_LEGS = 6;
@@ -259,6 +261,9 @@ function build(intent: ReadyIntent, legs: ProposedLeg[], dropped: DroppedLink[],
   };
 }
 
+/** An edit keeps how the take was read. */
+const carry = (from: Proposal, to: Proposal): Proposal => (from.reading ? { ...to, reading: from.reading } : to);
+
 function toBasketLeg(leg: ProposedLeg): BasketLeg {
   const { id, entity, productId, rail, venue, assetClass, side, outcome, weight, sources } = leg;
   return { id, entity, productId, rail, ...(venue ? { venue } : {}), assetClass, side, ...(outcome ? { outcome } : {}), weight, sources };
@@ -272,7 +277,7 @@ export function removeLeg(proposal: Proposal, legId: string): Proposal {
   const scale = 1 - leg.weight;
   const legs = scale > 0 ? normalize(rest.map((l) => ({ ...l, weight: l.weight / scale }))) : [];
   const dropped = [...proposal.dropped, { entity: leg.entity, side: leg.side, reason: "removed by you" }];
-  return build(proposal.intent, legs, dropped, proposal.basket.id);
+  return carry(proposal, build(proposal.intent, legs, dropped, proposal.basket.id));
 }
 
 /** Sets one leg's weight and scales the others to fill the rest. */
@@ -285,7 +290,7 @@ export function setWeight(proposal: Proposal, legId: string, weight: number): Pr
   const legs = normalize(
     proposal.legs.map((l) => (l.id === legId ? { ...l, weight } : { ...l, weight: (l.weight / others) * (1 - weight) })),
   );
-  return build(proposal.intent, legs, proposal.dropped, proposal.basket.id);
+  return carry(proposal, build(proposal.intent, legs, proposal.dropped, proposal.basket.id));
 }
 
 /** Takes the other side of one leg. A long can only become a short where a perp is listed. */
@@ -308,7 +313,7 @@ export function flipLeg(proposal: Proposal, legId: string): Proposal {
     flipped = { ...next, side, alternatives, id: next.id.replace(/^(long|short)-/, `${side}-`) };
   }
   const legs = proposal.legs.map((l) => (l.id === legId ? flipped : l));
-  return build(proposal.intent, legs, proposal.dropped, proposal.basket.id);
+  return carry(proposal, build(proposal.intent, legs, proposal.dropped, proposal.basket.id));
 }
 
 function find(proposal: Proposal, legId: string): ProposedLeg {

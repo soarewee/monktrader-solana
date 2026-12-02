@@ -17,6 +17,7 @@ function action(leg: ProposedLeg): string {
 export function renderProposal(proposal: Proposal, notes: string[] = []): string {
   const { intent, basket } = proposal;
   const lines = [`YOUR ${intent.mode.toUpperCase()} BASKET · ${usd(basket.notionalUsd)} · "${intent.theme}"`];
+  if (proposal.reading) lines.push(`Read as: ${proposal.reading}`);
   if (proposal.legs.length === 0) {
     lines.push("Nothing made it into the basket: every link needs a source and a venue that lists it.");
   }

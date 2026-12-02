@@ -39,6 +39,32 @@ export type Link = z.infer<typeof LinkSchema>;
 
 const ExpansionSchema = z.object({ links: z.array(LinkSchema).max(12) });
 
+const ReadingSchema = z.object({
+  /** What the slang, meme or nickname in the take means, as people use it. Null when there is none. */
+  slang: z.string().nullable(),
+  /** The take as a plain test a page could confirm. Null when the take needs no reading. */
+  reading: z.string().nullable(),
+});
+
+const READ_SYSTEM = `A user of a vibe investing app wrote a "take" in internet language. Before any research, say what it means.
+
+1. "slang": if the take uses slang, a meme, an acronym or a nickname, what it means as people actually use it
+   (US internet and finance-Twitter usage first). Think of the common meaning; do not invent an expansion.
+2. "reading": if the take sets a condition on who or what belongs (a trait, a habit, who someone is married to,
+   a kind of person), restate the whole take as one plain sentence whose condition an encyclopedia or news page
+   could confirm. Keep what the user meant and decode the slang into facts a page would state: where someone was
+   born or their descent, what they do, who they married. Drop the parts no page could confirm (a look, a vibe).
+
+A take that just names a person, a company, an asset or an event needs no reading: both null.
+
+Return JSON: { "slang": string or null, "reading": string or null }`;
+
+/** How we read a take that uses slang or sets a condition. Asked on its own: inside the larger prompt models guessed. */
+export async function readTake(model: Model, theme: string): Promise<string | undefined> {
+  const { reading } = await askJson(model, ReadingSchema, { system: READ_SYSTEM, user: `Take: ${theme}` });
+  return reading?.trim() || undefined;
+}
+
 const EXPAND_SYSTEM = `You are the research step of Monktrader, a vibe investing app. A user gives a "take": a person, a meme,
 a company, an event or a joke. Expand it into things that can be traded: public companies, crypto tokens, commodities.
 Follow the chain person → company → asset. Unusual takes are the point of the product; interpret them, don't refuse.
@@ -57,13 +83,16 @@ Rules:
 - Most important links first, 4 to 10 of them. Prefer large, widely traded names: the next step keeps only
   what our venues list, and small or mid-cap companies usually are not listed.
 - Only relationships you expect a public page to state plainly. Each one is checked against a source and dropped without one.
+- When a "Read as" line is given, it is the test for who belongs: include only names you know meet it, and never
+  guess from a name. Write "path" and "query" in its plain words, never the slang, and point "query" at the page
+  that states the condition (the person's own page), not the company's page.
 - "side" follows the user's stance: a short take shorts what the theme stands for and may go long what benefits.
 - Leave out anything the user excluded.`;
 
-export async function expandTheme(model: Model, intent: Intent): Promise<Link[]> {
+export async function expandTheme(model: Model, intent: Intent, reading?: string): Promise<Link[]> {
   const { links } = await askJson(model, ExpansionSchema, {
     system: EXPAND_SYSTEM,
-    user: `Take: ${intent.theme}\nStance: ${intent.stance}\nExclude: ${intent.exclude.join(", ") || "nothing"}`,
+    user: `Take: ${intent.theme}\n${reading ? `Read as: ${reading}\n` : ""}Stance: ${intent.stance}\nExclude: ${intent.exclude.join(", ") || "nothing"}`,
   });
   const excluded = intent.exclude.map(normalize);
   return links.filter((link) => !excluded.some((name) => name && normalize(link.entity).includes(name)));
@@ -91,33 +120,76 @@ const CitationSchema = z.object({
   doc: z.number().int().nullable(),
   /** A sentence copied character for character from that page. */
   quote: z.string().nullable(),
+  /** A second sentence from the same page, when one sentence cannot show both the relationship and the take's condition. */
+  also: z.string().nullish(),
 });
 
 const CITE_SYSTEM = `You check one claimed relationship against pages we fetched. Pick the page that states it and copy the one
 sentence that does, character for character. If no page states it, say so; a wrong citation costs the user money.
+When the user's take sets a condition on who or what belongs (a trait, a habit, a kind of person), copy the sentence
+that shows this link meets that condition: that is the part most likely to be wrong. When no single sentence shows
+both the relationship and the condition (one says who he married, another says where she is from), give the second
+sentence from the same page as "also".
 
-Return JSON: { "doc": index of the page, or null, "quote": the sentence copied exactly from that page, or null }`;
+Return JSON: { "doc": index of the page, or null, "quote": the sentence copied exactly from that page, or null,
+  "also": a second sentence copied exactly from the same page, or null }`;
 
 /** Finds a page that states the link and a verbatim quote from it. Undefined when we could not verify one. */
-export async function cite(model: Model, searcher: Searcher, link: Link): Promise<Evidence | undefined> {
+export async function cite(model: Model, searcher: Searcher, link: Link, take?: string): Promise<Evidence | undefined> {
   const docs = await searcher.search(link.query, 3);
   if (docs.length === 0) return undefined;
   const terms = [link.entity, ...link.tickers, ...link.path];
-  const pages = docs.map((doc, i) => `[${i}] ${doc.title} (${doc.url})\n${passages(doc.text, terms)}`).join("\n\n");
+  // A condition on a person (descent, upbringing, habits) is stated in the first paragraphs of their page, which
+  // rarely repeat the names in the claim, so with a take to check the opening is shown more generously.
+  const pages = docs.map((doc, i) => `[${i}] ${doc.title} (${doc.url})\n${passages(doc.text, terms, 3000, take ? 6 : 1)}`).join("\n\n");
   const citation = await askJson(model, CitationSchema, {
     system: CITE_SYSTEM,
-    user: `Claim: ${link.path.join(" → ")}. ${link.why}\n\nPages:\n${pages}`,
+    user: `${take ? `Take: ${take}\n` : ""}Claim: ${link.path.join(" → ")}. ${link.why}\n\nPages:\n${pages}`,
   });
   const doc = citation.doc === null ? undefined : docs[citation.doc];
   if (!doc || !citation.quote || !supports(doc, citation.quote, link)) return undefined;
-  return { url: doc.url, title: doc.title, quote: citation.quote.trim() };
+  // The second sentence is held to the same rule: on the page, word for word. One that is not is left out.
+  const also = citation.also?.trim();
+  const second = also && also.length >= 20 && normalize(doc.text).includes(normalize(also)) && normalize(also) !== normalize(citation.quote);
+  return { url: doc.url, title: doc.title, quote: second ? `${citation.quote.trim()} […] ${also}` : citation.quote.trim() };
+}
+
+const HoldsSchema = z.object({
+  /** What the sentence itself says, in a few words. Asked first so the verdict follows from the sentence. */
+  shows: z.string(),
+  holds: z.boolean(),
+});
+
+const HOLDS_SYSTEM = `You are the last check before an asset goes into a user's basket. The user's take says who or what belongs
+in it. You get the take, the chain that is claimed to connect it to one asset, and one sentence quoted from a page.
+
+Decide whether the quoted text (one sentence, or two joined by […]) shows that this chain meets the take. Use only
+what it says. What plainly follows from the words counts (parents who were Chinese immigrants: of Asian descent);
+a guess does not (from a surname, a look, a job), and neither does something only you know. Slang in the take
+means what people use it to mean; when a "Read as" line is given, that is the test, and the sentence has to state
+it in its own plain words. The sentence does not have
+to mention the asset when the chain's subject is a person; it has to show the part of the take that singles them out.
+
+Return JSON: { "shows": what the sentence states, in a few words, "holds": true or false }`;
+
+/**
+ * Whether the quote shows the link belongs in this take. `supports` proves the sentence is on the page; this asks
+ * whether the sentence says the thing. Without it "Short companies whose CEO has X" kept any CEO whose page had a
+ * sentence in it.
+ */
+export async function holds(model: Model, take: string, link: Link, evidence: Evidence): Promise<boolean> {
+  const verdict = await askJson(model, HoldsSchema, {
+    system: HOLDS_SYSTEM,
+    user: `Take: ${take}\nChain: ${link.path.join(" → ")} → ${link.entity}\nSentence (from "${evidence.title}"): ${evidence.quote}`,
+  });
+  return verdict.holds;
 }
 
 /**
  * The parts of a page worth showing the model: the opening, then the paragraphs that mention the most of the
  * names in the claim. A relationship is often stated deep in a long article.
  */
-export function passages(text: string, terms: string[], budget = 3000): string {
+export function passages(text: string, terms: string[], budget = 3000, lead = 1): string {
   const paragraphs = text.split(/\n+/).filter((p) => p.trim().length > 0);
   const wanted = terms.map(normalize).filter((term) => term.length > 1);
   const ranked = paragraphs
@@ -125,11 +197,11 @@ export function passages(text: string, terms: string[], budget = 3000): string {
       const lower = normalize(paragraph);
       return { paragraph, index, hits: wanted.filter((term) => lower.includes(term)).length };
     })
-    .sort((a, b) => Number(b.index === 0) - Number(a.index === 0) || b.hits - a.hits || a.index - b.index);
+    .sort((a, b) => Number(b.index < lead) - Number(a.index < lead) || (a.index < lead && b.index < lead ? a.index - b.index : 0) || b.hits - a.hits || a.index - b.index);
   const kept: typeof ranked = [];
   let used = 0;
   for (const item of ranked) {
-    if (item.index !== 0 && item.hits === 0) break;
+    if (item.index >= lead && item.hits === 0) break;
     const room = budget - used;
     if (room < 200) break;
     kept.push({ ...item, paragraph: item.paragraph.slice(0, room) });
@@ -237,6 +309,20 @@ export async function fitToMenu(
   return { links: fitted.length > 0 ? fitted : listed, dropped };
 }
 
+/**
+ * Several sources as one: each is asked, the pages come back in the order the sources are given. One source being
+ * down does not hide the others; all of them down is an error.
+ */
+export function anySource(...sources: Searcher[]): Searcher {
+  return {
+    async search(query, limit) {
+      const results = await Promise.allSettled(sources.map((source) => source.search(query, limit)));
+      if (results.length > 0 && results.every((r) => r.status === "rejected")) throw (results[0] as PromiseRejectedResult).reason;
+      return results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
+    },
+  };
+}
+
 class SourceUnreachable extends Error {}
 
 /** Below this many sourced links we ask the model once more for replacements from the menu. */
@@ -245,8 +331,12 @@ export const ENOUGH_LINKS = 3;
 export async function research(
   deps: { model: Model; searcher: Searcher; catalog?: Catalog },
   intent: Intent,
-): Promise<{ sourced: SourcedLink[]; dropped: DroppedLink[] }> {
-  const ideas = await expandTheme(deps.model, intent);
+): Promise<{ sourced: SourcedLink[]; dropped: DroppedLink[]; reading?: string }> {
+  // A reading we could not get is not a reason to stop: the take is then checked in its own words.
+  const reading = await readTake(deps.model, intent.theme).catch(() => undefined);
+  const ideas = await expandTheme(deps.model, intent, reading);
+  // What the source has to show: the take, and how we read it when it needed reading.
+  const take = reading ? `${intent.theme}\nRead as: ${reading}` : intent.theme;
   // Without a menu (venue data unreachable) the ideas go through as they are and product mapping drops what is not listed.
   const menu = deps.catalog ? await deps.catalog.listed().catch(() => undefined) : undefined;
   const fitted = menu ? await fitToMenu(deps.model, menu, intent, ideas) : { links: ideas, dropped: [] };
@@ -275,9 +365,11 @@ export async function research(
       if (sourced.some((done) => done.entity === link.entity)) continue;
       const drop = (reason: string) => dropped.push({ entity: link.entity, side: link.side, reason });
       try {
-        const evidence = await cite(deps.model, searcher, link);
-        if (evidence) sourced.push({ ...link, evidence });
-        else drop("no source we could verify for this link");
+        const evidence = await cite(deps.model, searcher, link, take);
+        if (!evidence) drop("no source we could verify for this link");
+        // Only a take that sets a condition has something more to show than the relationship itself.
+        else if (reading && !(await holds(deps.model, take, link, evidence))) drop("the source we found does not show it fits your take");
+        else sourced.push({ ...link, evidence });
       } catch (err) {
         // A search that failed is not the same as "no source": the link may be true, we just could not check it.
         // A model that could not produce a citation counts as no source. Either way, no leg.
@@ -293,7 +385,7 @@ export async function research(
     const again = await fitToMenu(deps.model, menu, intent, sourced, tried.map((d) => ({ entity: d.entity, reason: d.reason })));
     await check(again.links);
   }
-  return { sourced, dropped };
+  return { sourced, dropped, ...(reading ? { reading } : {}) };
 }
 
 function normalize(text: string): string {
@@ -311,7 +403,7 @@ function escapeRegExp(text: string): string {
 
 /**
  * A keyless searcher over English Wikipedia, enough to run the pipeline today: founders, executives, "X mafia"
- * alumni and company facts are there. News and social posts are not, so recent events need another searcher.
+ * alumni and company facts are there. News and what people said are not; `tavily.ts` searches the web for those.
  */
 export function wikipediaSearcher(
   fetchFn: typeof fetch = fetch,

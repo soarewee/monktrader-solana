@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { askJson } from "../src/model.js";
-import { passages, research, supports, wikipediaSearcher } from "../src/research.js";
+import { type Link, cite, passages, research, supports, wikipediaSearcher } from "../src/research.js";
 import { ELON_CITATIONS, ELON_LINKS, ELON_SEARCH, TESLA_PAGE, scriptedModel } from "./fixture.js";
 
 const tesla = { entity: "Tesla", tickers: ["TSLA"] };
@@ -34,6 +34,40 @@ describe("source check", () => {
     expect(sourced.map((l) => l.entity)).toEqual(["Tesla", "Dogecoin"]);
     expect(sourced[0].evidence).toEqual({ url: TESLA_PAGE.url, title: "Tesla, Inc.", quote: ELON_CITATIONS.Tesla.quote });
     expect(dropped.map((l) => l.entity)).toEqual(["McDonald's"]);
+  });
+});
+
+describe("fit check", () => {
+  it("drops a link whose quote is real but does not show it fits the take", async () => {
+    // The sentence is on the page and the page names the asset, yet it says nothing about what the take asks for.
+    const model = scriptedModel({ intent: () => ({}), links: ELON_LINKS, citations: ELON_CITATIONS, misfits: ["Dogecoin"], reading: "Companies whose chief executive is reported to sleep at work." });
+    const intent = { theme: "companies whose CEO sleeps at the factory", stance: "long" as const, amountUsd: 100, horizon: null, mode: "paper" as const, exclude: ["Boring"] };
+    const { sourced, dropped, reading } = await research({ model, searcher: ELON_SEARCH }, intent);
+    expect(reading).toBe("Companies whose chief executive is reported to sleep at work.");
+    expect(sourced.map((l) => l.entity)).toEqual(["Tesla"]);
+    expect(dropped).toContainEqual({ entity: "Dogecoin", side: "long", reason: "the source we found does not show it fits your take" });
+    // The citation step is told the take, so it looks for the sentence that shows the condition.
+    expect(model.calls.some((user) => user.includes("Read as: Companies whose chief executive is reported to sleep at work.\nClaim:"))).toBe(true);
+  });
+});
+
+describe("two-sentence citation", () => {
+  const link = ELON_LINKS[0] as Link;
+  const twoPart = (also: string) =>
+    scriptedModel({ intent: () => ({}), links: [link], citations: { Tesla: { doc: 0, quote: "Elon Musk has served as CEO of Tesla since 2008", also } as never } });
+
+  it("keeps a second sentence only when it is on the page too", async () => {
+    const search = { search: async () => [TESLA_PAGE] };
+    const real = await cite(twoPart("Tesla, Inc. is an American multinational automotive and clean energy company."), search, link, "a take");
+    expect(real?.quote).toBe("Elon Musk has served as CEO of Tesla since 2008 […] Tesla, Inc. is an American multinational automotive and clean energy company.");
+    const invented = await cite(twoPart("Tesla is secretly owned by a rival carmaker in Germany."), search, link, "a take");
+    expect(invented?.quote).toBe("Elon Musk has served as CEO of Tesla since 2008");
+  });
+
+  it("shows the opening paragraphs of a page when there is a take to check", () => {
+    const text = ["Opening line.", "Born to parents who came from elsewhere.", "Unrelated third paragraph.", "Tesla is mentioned here."].join("\n");
+    expect(passages(text, ["Tesla"])).toBe("Opening line.\nTesla is mentioned here.");
+    expect(passages(text, ["Tesla"], 3000, 2)).toBe("Opening line.\nBorn to parents who came from elsewhere.\nTesla is mentioned here.");
   });
 });
 
