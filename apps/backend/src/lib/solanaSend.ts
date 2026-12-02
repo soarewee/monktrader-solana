@@ -31,7 +31,14 @@ export async function sendAndConfirm(rpcUrl: string, signedBase64: string, o: Se
     params: [signedBase64, { encoding: "base64", preflightCommitment: "confirmed", maxRetries: 5 }],
   })) as { result?: string; error?: { message?: string } };
   if (!sent.result) return { status: "rejected", error: sent.error?.message ?? "sendTransaction returned no signature" };
-  const signature = sent.result;
+  return waitForConfirmation(rpcUrl, sent.result, o);
+}
+
+/** Polls a sent signature until `confirmed`, an on-chain error, or the timeout. */
+export async function waitForConfirmation(rpcUrl: string, signature: string, o: SendOptions = {}): Promise<Exclude<SendOutcome, { status: "rejected" }>> {
+  const post: Post = o.post ?? ((url, body) => postJson(url, body));
+  const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const now = o.now ?? Date.now;
   const deadline = now() + (o.timeoutMs ?? 75_000);
   while (now() <= deadline) {
     const r = (await post(rpcUrl, {

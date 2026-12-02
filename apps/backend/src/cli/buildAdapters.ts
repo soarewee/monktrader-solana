@@ -29,7 +29,7 @@ export function buildVenues(env: Env, owner: string): Record<Rail, Venue[]> {
   return {
     spot: [jupiter, raydium],
     prediction: [new JupiterPredictionVenue({ client, owner })],
-    perp: [new PhoenixPerpVenue({ owner })],
+    perp: [new PhoenixPerpVenue({ owner, rpcUrl: env.HELIUS_RPC_URL })],
     earn: [],
   };
 }
