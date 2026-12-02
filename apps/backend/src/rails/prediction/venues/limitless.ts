@@ -47,6 +47,7 @@ export function limitlessFeePerContract(p: number, newVenue: boolean): number {
 }
 
 export interface LimitlessVenueOptions {
+  executable?: boolean;
   get?: (url: string) => Promise<unknown>;
   submit?: PredictionVenue["submit"];
   positions?: PredictionVenue["positions"];
@@ -56,7 +57,8 @@ export interface LimitlessVenueOptions {
 /** Limitless (Base). Order-book markets only; reads are public. Live submit is wired separately (partner API). */
 export class LimitlessVenue implements PredictionVenue {
   readonly venue = "limitless" as const;
-  readonly executable = true;
+  /** False until the partner token is configured: without it no Limitless order can go live, so it's search-only. */
+  readonly executable: boolean;
   private readonly get: (url: string) => Promise<unknown>;
   submit?: (quote: VenueQuote, ctx: VenueExecContext) => ReturnType<NonNullable<PredictionVenue["submit"]>>;
   positions?: PredictionVenue["positions"];
@@ -64,6 +66,7 @@ export class LimitlessVenue implements PredictionVenue {
 
   constructor(opts: LimitlessVenueOptions = {}) {
     this.get = opts.get ?? ((u) => getJson(u));
+    this.executable = opts.executable ?? true;
     if (opts.submit) this.submit = opts.submit;
     if (opts.positions) this.positions = opts.positions;
     if (opts.closeAll) this.closeAll = opts.closeAll;
@@ -77,7 +80,7 @@ export class LimitlessVenue implements PredictionVenue {
     const r = (await this.get(`${API}/markets/search?query=${encodeURIComponent(query)}&limit=${limit * 2}`)) as { markets?: LmMarket[] };
     return (r.markets ?? [])
       .filter(LimitlessVenue.open)
-      .slice(0, limit * 2)
+      .slice(0, limit)
       .map((m) => ({
         venue: this.venue,
         marketId: m.slug,

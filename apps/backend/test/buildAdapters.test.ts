@@ -23,6 +23,14 @@ describe("buildAdapters", () => {
     expect(router({ PREDICTION_SPONSORED_VENUES: "limitless", PREDICTION_MAX_SPONSOR_PREMIUM_BPS: "25" }).policy).toEqual({ sponsoredVenues: ["limitless"], maxSponsorPremiumBps: 25 });
   });
 
+  // Limitless can't trade live without the partner token, so until it arrives it is search-only (like Opinion): the
+  // agent must not build takes on a venue the user can never take to real money.
+  it("Limitless is executable only when the partner token is configured", () => {
+    const lm = (env: Record<string, string>) => (buildAdapters(loadEnv({ ...base, ...env })).find((a) => a.rail === "prediction") as any).venues.get("limitless");
+    expect(lm({}).executable).toBe(false);
+    expect(lm({ LIMITLESS_TOKEN_ID: "id", LIMITLESS_TOKEN_SECRET: "secret" }).executable).toBe(true);
+  });
+
   it("paper mode prices HL off mainnet even when HL_NETWORK=testnet", () => {
     const a = hl(buildAdapters(loadEnv({ ...base, HL_NETWORK: "testnet", EXECUTION_MODE: "paper" })));
     expect(a.opts.paperMarkets.network).toBe("mainnet");

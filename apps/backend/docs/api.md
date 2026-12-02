@@ -55,7 +55,8 @@ back at the record ([`docs/adfi-order-domain.md`](../../../docs/adfi-order-domai
 
 Prediction legs come in two rails:
 - `prediction` — the cross-venue router. `venue` is `polymarket` (`productId` = market conditionId) or `limitless`
-  (`productId` = market slug). Pick from `GET /v1/prediction/candidates`. Opinion is search-only and always rejected.
+  (`productId` = market slug). Pick from `GET /v1/prediction/candidates`. Opinion is search-only and always rejected. Limitless is search-only too
+  until the server has its partner token (`LIMITLESS_TOKEN_ID`/`_SECRET`).
 - `jupiter-prediction` — Polymarket via Jupiter (`productId` = Jupiter `POLY-…` id), kept as the fallback path.
 
 Rules enforced: weights sum to 1; notional ≤ $1,000 (MVP cap); no shorts on Jupiter; prediction legs need `outcome`;
@@ -118,7 +119,10 @@ Cross-venue prediction search for the agent: live best asks, venue liquidity/vol
   "matchKeys": ["pm:will-no-fed-rate-cuts-happen-in-2026", "t:will no fed rate cuts happen in 2026"], "executable": true } ] }
 ```
 The same question on two venues shares a `matchKeys` entry (Limitless declares its Polymarket source). Search-only
-venues (Opinion) are omitted unless `includeSearchOnly=true`. The model picks market + venue before approval; the
+venues (Opinion, and Limitless until its partner token is set) are omitted unless `includeSearchOnly=true`. `limit`
+(1–20, default 5) is per venue; Polymarket fills it across events (each event's busiest market first) so one event
+with many brackets can't take every slot. A sponsored leg is rejected at quote if the server can't compare it with the
+same market elsewhere (e.g. right after a restart): search candidates again, then quote. The model picks market + venue before approval; the
 backend executes exactly that. Sponsored venues (`PREDICTION_SPONSORED_VENUES`) are marked `sponsored` in quotes and
 may only win at equal-or-better all-in cost (`PREDICTION_MAX_SPONSOR_PREMIUM_BPS`, default 0).
 Polymarket markets past or within 1 hour of their `closesAt` are left out (and rejected at quote). Answers are cached

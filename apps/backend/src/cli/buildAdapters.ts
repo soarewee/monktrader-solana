@@ -49,7 +49,7 @@ export function buildAdapters(env: Env, opts: { solOwner?: string; prediction?: 
     }),
     new JupiterPredictionAdapter({ client, owner }),
     new PredictionRouter({
-      venues: [new PolymarketVenue({ builderFeeBps: env.POLYMARKET_BUILDER_FEE_BPS, ...(opts.prediction?.polymarket ?? {}) }), new LimitlessVenue(opts.prediction?.limitless ?? {}), ...(env.OPINION_API_KEY ? [new OpinionVenue({ apiKey: env.OPINION_API_KEY })] : [])],
+      venues: [new PolymarketVenue({ builderFeeBps: env.POLYMARKET_BUILDER_FEE_BPS, ...(opts.prediction?.polymarket ?? {}) }), new LimitlessVenue({ executable: Boolean(env.LIMITLESS_TOKEN_ID && env.LIMITLESS_TOKEN_SECRET), ...(opts.prediction?.limitless ?? {}) }), ...(env.OPINION_API_KEY ? [new OpinionVenue({ apiKey: env.OPINION_API_KEY })] : [])],
       sponsoredVenues: env.PREDICTION_SPONSORED_VENUES,
       maxSponsorPremiumBps: env.PREDICTION_MAX_SPONSOR_PREMIUM_BPS,
       ...(opts.prediction ? { execContext: (signer: Signer) => ({ userId: opts.prediction!.userId, owner: {}, signers: { [signer.kind]: signer } }) } : {}),

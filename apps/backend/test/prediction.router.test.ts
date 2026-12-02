@@ -117,4 +117,16 @@ describe("review fixes — sponsor rule enforced at quote time", () => {
     await equal.candidates("q", 5);
     expect((await equal.quote(leg({ venue: "limitless", productId: "limitless-1" }))).sponsored).toBe(true);
   });
+
+  // The same-market map lives in memory: after a restart it's empty until the agent searches again.
+  it("rejects a sponsored leg it can't compare (no candidate search since restart) when another executable venue exists", async () => {
+    const r = new PredictionRouter({ venues: [venueWith("polymarket", 0.4), venueWith("limitless", 0.4)], sponsoredVenues: ["limitless"], maxSponsorPremiumBps: 0, now: () => NOW });
+    await expect(r.quote(leg({ venue: "limitless", productId: "limitless-1" }))).rejects.toThrow(/search candidates again/);
+    await r.candidates("q", 5);
+    expect((await r.quote(leg({ venue: "limitless", productId: "limitless-1" }))).sponsored).toBe(true);
+  });
+  it("a sponsored venue that is the only executable venue has nothing to lose to", async () => {
+    const r = new PredictionRouter({ venues: [venueWith("limitless", 0.4), fakeVenue("polymarket", { executable: false })], sponsoredVenues: ["limitless"], maxSponsorPremiumBps: 0, now: () => NOW });
+    expect((await r.quote(leg({ venue: "limitless", productId: "limitless-1" }))).sponsored).toBe(true);
+  });
 });

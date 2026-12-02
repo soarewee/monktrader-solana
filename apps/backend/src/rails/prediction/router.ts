@@ -90,8 +90,12 @@ export class PredictionRouter implements RailAdapter {
    * dropped. Compares against the same market on other executable venues known from candidate searches.
    */
   private async enforceBestExecution(q: VenueQuote, outcome: Outcome, usd: number): Promise<void> {
+    const rivals = [...this.venues.values()].some((v) => v.venue !== q.venue && v.executable);
+    if (!rivals) return; // the only executable venue: there is no better route to lose to
     const me = this.seen.get(`${q.venue}:${q.marketId}`);
-    if (!me?.matchKeys.length) return;
+    // The map is in memory and empty after a restart: fail closed rather than let a sponsored leg through unchecked.
+    if (!me) throw new QuoteRejected(`can't confirm sponsored ${q.venue} is the best route for ${q.marketId}; search candidates again`);
+    if (!me.matchKeys.length) return;
     const twins = [...this.seen.values()].filter(
       (o) => o.venue !== q.venue && this.venues.get(o.venue)?.executable && o.matchKeys.some((k) => me.matchKeys.includes(k)),
     );

@@ -80,12 +80,16 @@ export class PolymarketVenue implements PredictionVenue {
 
   async search(query: string, limit: number): Promise<PredictionCandidate[]> {
     const r = (await this.get(`${GAMMA}/public-search?q=${encodeURIComponent(query)}&limit_per_type=${limit}&events_status=active`)) as { events?: GammaEvent[] };
-    const out: PredictionCandidate[] = [];
+    // Per event: open markets, busiest first. Then take round-robin across events (in search order) up to `limit`,
+    // so one event with dozens of brackets can't fill every slot.
+    const perEvent: PredictionCandidate[][] = [];
     for (const e of r.events ?? []) {
-      for (const m of e.markets ?? []) {
-        if (m.closed || m.active === false || this.closingSoon(m)) continue;
-        const single = (e.markets?.length ?? 0) <= 1;
-        out.push({
+      const single = (e.markets?.length ?? 0) <= 1;
+      const open = (e.markets ?? [])
+        .filter((m) => !(m.closed || m.active === false || this.closingSoon(m)))
+        .sort((a, b) => (b.volume24hr ?? 0) - (a.volume24hr ?? 0));
+      perEvent.push(
+        open.map((m) => ({
           venue: this.venue,
           marketId: m.conditionId,
           title: single ? e.title : `${e.title} — ${m.question}`,
@@ -98,10 +102,14 @@ export class PolymarketVenue implements PredictionVenue {
           url: `https://polymarket.com/event/${e.slug}`,
           matchKeys: [...(m.slug ? [`pm:${m.slug}`] : []), `pm:${e.slug}`, titleKey(m.question)],
           executable: true,
-        });
-      }
+        })),
+      );
     }
-    return out.slice(0, limit * 4);
+    const out: PredictionCandidate[] = [];
+    for (let i = 0; out.length < limit && perEvent.some((ms) => i < ms.length); i++) {
+      for (const ms of perEvent) if (i < ms.length && out.length < limit) out.push(ms[i]!);
+    }
+    return out;
   }
 
   private closingSoon(m: GammaMarket): boolean {

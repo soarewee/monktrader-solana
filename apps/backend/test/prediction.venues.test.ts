@@ -57,6 +57,17 @@ describe("PolymarketVenue", () => {
     expect(c[0]!.rules).toBe("Resolves Yes if the Fed makes no cuts in 2026.");
   });
 
+  // `limit` is per venue. Gamma returns events with many markets each (one "What price will Bitcoin hit" event has
+  // dozens of brackets), so take the busiest market of each event first, then the next, until `limit`.
+  it("search returns at most `limit` markets, spread across events (busiest first within each)", async () => {
+    const mk = (id: string, vol: number) => ({ ...pmMarket, conditionId: id, slug: id, volume24hr: vol });
+    const big = { slug: "btc", title: "Bitcoin price", markets: [mk("b1", 10), mk("b2", 500), mk("b3", 50), mk("b4", 5)] };
+    const small = { slug: "fed", title: "Fed", markets: [mk("f1", 1), mk("f2", 7)] };
+    const v = new PolymarketVenue({ now: () => Date.parse("2026-12-02T00:00:00Z"), get: router({ "public-search": { events: [big, small] } }) });
+    expect((await v.search("x", 3)).map((c) => c.marketId)).toEqual(["b2", "f2", "b3"]);
+    expect(await v.search("x", 20)).toHaveLength(6);
+  });
+
   it("quote walks the outcome token's asks and applies the market fee schedule", async () => {
     const q = await venue().quote("0xd4e7", "yes", 10);
     // per-contract fee at p: 0.01·p(1−p) → 0.0024 @0.4, 0.0025 @0.5
