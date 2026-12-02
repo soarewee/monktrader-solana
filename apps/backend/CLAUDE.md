@@ -69,7 +69,7 @@ Opinion, CCTP 자금 이동, EVM 서명은 모두 뺐다. 무엇을 뺐는지는
 - 고른 베뉴는 견적에 고정된다(`quote.venue`, 나머지는 `quote.alternatives`). 승인 후 실행은 **그 베뉴에서만** 다시 견적을
   받는다(`Executor.executeApproved`가 레그에 `venue`를 박아 재견적). 승인 뒤 라우터가 베뉴를 바꾸지 않는다.
 - perp 점수에는 일회성 담보 비용이 들어간다: 그 베뉴에 쉬고 있는 증거금이 레그 금액보다 적으면 나중에 출금할 때 드는
-  수수료(Phoenix $0.50, Pacifica $1)를 단위당 비용으로 더한다. 이미 증거금이 있는 베뉴가 소액 주문에서 이긴다.
+  수수료(Phoenix $0 실측 2026-12-03, Pacifica $1)를 단위당 비용으로 더한다. 이미 증거금이 있는 베뉴가 소액 주문에서 이긴다.
 
 ### Perp: Phoenix · Pacifica
 

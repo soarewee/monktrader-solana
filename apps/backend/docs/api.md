@@ -97,7 +97,7 @@ Pacifica its market's minimum order, Phoenix one lot.
   couldn't quote. Scores: perp/spot = USD per unit incl. fees and one-off costs (short perp: negated net proceeds),
   earn = −APY in bps, prediction = all-in USD per contract.
 - A perp score includes a one-off cost when the user has less idle margin at that venue than the leg: the venue's
-  withdrawal fee (Phoenix $0.50, Pacifica $1).
+  withdrawal fee (Phoenix $0, measured 2026-12-03; Pacifica $1).
 - `sponsored: true` when the picked venue is in `SPONSORED_VENUES`. A sponsor only wins within
   `MAX_SPONSOR_PREMIUM_BPS` of the best score (default 0 = equal or better).
 - `venueData` is opaque; don't read it.

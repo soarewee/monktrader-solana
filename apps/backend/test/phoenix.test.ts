@@ -80,17 +80,18 @@ describe("PhoenixPerpVenue quotes", () => {
     expect(q.score).toBeCloseTo(-q.expectedPrice * (1 - 0.00035), 9);
   });
 
-  it("withdraw fee counted only without idle collateral", async () => {
+  it("withdrawing from Phoenix costs nothing (measured live 2026-12-03), so idle collateral doesn't change the score", async () => {
     const funded = await venue({ idle: 1_000 }).v.quote(leg());
     const fresh = await venue({ idle: 0 }).v.quote(leg());
-    expect((fresh.venueData as { oneOffUsd: number }).oneOffUsd).toBe(PHOENIX_WITHDRAW_FEE_USD);
+    expect(PHOENIX_WITHDRAW_FEE_USD).toBe(0);
+    expect((fresh.venueData as { oneOffUsd: number }).oneOffUsd).toBe(0);
     expect((funded.venueData as { oneOffUsd: number }).oneOffUsd).toBe(0);
-    expect(fresh.score - funded.score).toBeCloseTo(PHOENIX_WITHDRAW_FEE_USD / fresh.expectedSize, 9);
+    expect(fresh.score).toBeCloseTo(funded.score, 9);
   });
 
-  it("an uninitialized trader account has no idle collateral (default reader)", async () => {
+  it("an uninitialized trader account has no idle collateral and no one-off cost (default reader)", async () => {
     const q = await venue().v.quote(leg());
-    expect((q.venueData as { oneOffUsd: number }).oneOffUsd).toBe(PHOENIX_WITHDRAW_FEE_USD);
+    expect((q.venueData as { oneOffUsd: number }).oneOffUsd).toBe(0);
   });
 
   it("refuses a book too thin for the order", async () => {

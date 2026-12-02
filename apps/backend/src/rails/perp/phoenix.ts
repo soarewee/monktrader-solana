@@ -19,8 +19,11 @@ const LIMIT_BPS = 50;
 const MARGIN_BUFFER = 0.02;
 /** Positions a new trader account can hold (32–128); rent grows with it and a basket needs few. */
 const MAX_POSITIONS = 32;
-/** Immediate USDC withdrawal fee (mainnet parameters as of 2026-11-12). */
-export const PHOENIX_WITHDRAW_FEE_USD = 0.5;
+/**
+ * USDC withdrawal fee counted against a Phoenix route when the order needs a fresh deposit. Docs listed $0.50
+ * (2026-11-12), but two live withdrawals on 2026-12-03 arrived in full ($9.534486 and $11.097946), so it is 0.
+ */
+export const PHOENIX_WITHDRAW_FEE_USD = 0;
 const MARKETS_TTL_MS = 5 * 60_000;
 const QUOTE_TTL_MS = 15_000;
 
