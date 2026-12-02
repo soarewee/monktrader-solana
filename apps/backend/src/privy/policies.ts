@@ -52,13 +52,18 @@ export function buildSolanaServerPolicy(extraPrograms: string[] = []): PolicyCre
         action: "DENY",
         conditions: [{ field_source: "solana_token_program_instruction", field: "instructionName", operator: "in", value: ["Transfer", "TransferChecked", "Approve", "ApproveChecked", "SetAuthority", "CloseAccount"] }],
       },
-      // Pacifica orders are signed messages: allow only canonical messages whose last key is an allowed order type
-      // (keys are sorted, so "type" always ends the message). Withdrawals and account control stay denied.
+      // Pacifica orders are signed messages. Both ends are pinned (conditions in a rule are ANDed): the message must
+      // start like a canonical Pacifica message — so its bytes can never be a Solana transaction message (legacy would
+      // need 123 signers, v0 starts with 0x80) — and end with an allowed order type (keys are sorted, "type" is last).
+      // An ends_with-only rule let a legacy tx with a Memo suffix be signed as a "message".
       ...PACIFICA_ALLOWED_TYPES.map((t) => ({
         name: `Allow Pacifica ${t} messages`,
         method: "signMessage" as const,
         action: "ALLOW" as const,
-        conditions: [{ field_source: "message" as const, field: "content" as const, operator: "ends_with" as const, value: `"type":"${t}"}` }],
+        conditions: [
+          { field_source: "message" as const, field: "content" as const, operator: "starts_with" as const, value: '{"data":{' },
+          { field_source: "message" as const, field: "content" as const, operator: "ends_with" as const, value: `"type":"${t}"}` },
+        ],
       })),
       {
         name: "Allow allowlisted programs",

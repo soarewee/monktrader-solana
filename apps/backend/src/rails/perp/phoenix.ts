@@ -76,6 +76,9 @@ export interface PhoenixTxDeps {
 
 export interface PhoenixPerpOptions {
   owner: string;
+  /** Live build: isolated-only markets (not supported live yet) are refused at quote time, so the router picks
+   *  another venue or approval fails, instead of a leg failing after other legs were sent. */
+  live?: boolean;
   /** Solana RPC (Helius) for blockhashes and landing transactions. */
   rpcUrl?: string;
   tx?: PhoenixTxDeps;
@@ -95,6 +98,8 @@ export class PhoenixPerpVenue implements Venue {
   readonly executable = true;
   private readonly now: () => number;
   private markets?: { at: number; list: Promise<PhoenixMarket[]> };
+  /** Idle margin already counted on by legs built earlier on this instance (adapters are built per request). */
+  private claimed = 0;
 
   constructor(private readonly opts: PhoenixPerpOptions) {
     this.now = opts.now ?? Date.now;
@@ -148,6 +153,7 @@ export class PhoenixPerpVenue implements Venue {
   async quote(leg: ExecutableLeg): Promise<VenueQuote> {
     const m = await this.market(leg.productId);
     if (!m) throw new QuoteRejected(`phoenix does not list ${leg.productId}`);
+    if (this.opts.live && m.isolatedOnly) throw new QuoteRejected(`phoenix ${m.symbol} is isolated-margin only; live orders for it are not supported yet`);
     const [book, idle] = await Promise.all([this.book(m.symbol), this.idle()]);
     const levels = leg.side === "long" ? book.asks : book.bids;
     const lot = 10 ** -m.baseLotsDecimals;
@@ -207,7 +213,10 @@ export class PhoenixPerpVenue implements Venue {
     const tx = this.txDeps();
     const [register, idle, latest] = await Promise.all([tx.registerIxs(this.opts.owner), this.idle(), tx.blockhash()]);
     const margin = (q.expectedPrice * q.expectedSize + q.feeUsd) * (1 + MARGIN_BUFFER);
-    const depositUsd = register ? margin : Math.max(0, margin - idle);
+    // Margin earlier legs of this execution already counted on is not free for this one.
+    const free = register ? 0 : Math.max(0, idle - this.claimed);
+    const depositUsd = Math.max(0, margin - free);
+    this.claimed += Math.min(margin, free);
     const deposit = depositUsd > 0 ? await tx.depositIxs(this.opts.owner, BigInt(Math.ceil(depositUsd * 1e6))) : [];
     const order = await tx.orderIx({
       owner: this.opts.owner, symbol: m.symbol, side: leg.side, reduceOnly: false,

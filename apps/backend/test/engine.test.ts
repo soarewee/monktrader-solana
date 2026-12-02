@@ -229,3 +229,26 @@ describe("executeApproved with a category router", () => {
     expect(r!.quote?.venue).toBe("jupiter");
   });
 });
+
+describe("executeApproved: build everything, then submit (no half-executed baskets)", () => {
+  it("a leg that can't be built aborts the basket before anything is submitted", async () => {
+    const ok = fakeAdapter();
+    const broken = fakeAdapter({ rail: "prediction", buildTx: vi.fn(async () => { throw new Error("isolated-margin only"); }) });
+    const ex = new Executor([ok, broken], { mode: "live", allowLive: true, signers: { solana: { kind: "solana", address: "Owner", sign: async () => null } }, now: () => NOW });
+    const legs = [leg, { ...leg, id: "l2", rail: "prediction" as const, outcome: "yes" as const }];
+    const rs = await ex.executeApproved(legs, new Map(legs.map((l) => [l.id, { expectedPrice: 100 }])), { maxDriftBps: 100 });
+    expect(ok.submit).not.toHaveBeenCalled();
+    expect(broken.submit).not.toHaveBeenCalled();
+    expect(rs.every((r) => r.error)).toBe(true);
+    expect(rs.find((r) => r.leg.id === "l1")!.error).toMatch(/basket aborted.*isolated-margin only/);
+  });
+
+  it("legs are built one after another, so a venue sees the margin earlier legs already claimed", async () => {
+    const order: string[] = [];
+    const a = fakeAdapter({ buildTx: vi.fn(async (l, q) => { order.push(`build-start:${l.id}`); await new Promise((r) => setTimeout(r, 5)); order.push(`build-end:${l.id}`); return { legId: l.id, rail: l.rail, signer: "solana" as const, quote: q, payload: {} }; }) });
+    const ex = new Executor([a], { mode: "live", allowLive: true, signers: { solana: { kind: "solana", address: "Owner", sign: async () => null } }, now: () => NOW });
+    const legs = [leg, { ...leg, id: "l2" }];
+    await ex.executeApproved(legs, new Map(legs.map((l) => [l.id, { expectedPrice: 100 }])), { maxDriftBps: 100 });
+    expect(order).toEqual(["build-start:l1", "build-end:l1", "build-start:l2", "build-end:l2"]);
+  });
+});

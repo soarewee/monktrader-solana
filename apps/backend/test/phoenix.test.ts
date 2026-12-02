@@ -253,3 +253,26 @@ describe("PhoenixPerpVenue positions and close", () => {
     expect(await v.closeAll!({ owner: OWNER, signer })).toEqual([{ rail: "perp", productId: "SOL", status: "unknown", ref: "c?", reason: expect.any(String) }]);
   });
 });
+
+describe("Phoenix idle margin claimed within one execution", () => {
+  it("two Phoenix legs don't both count the same idle margin", async () => {
+    const { v, tx } = live({ registered: true, idle: 250 });
+    const a = leg({ id: "a" }); // ~$202 notional
+    await v.buildTx(a, await v.quote(a));
+    expect(tx.depositIxs).not.toHaveBeenCalled();
+    const b = leg({ id: "b" });
+    await v.buildTx(b, await v.quote(b));
+    expect(tx.depositIxs).toHaveBeenCalledTimes(1); // only ~$44 idle left for the second
+  });
+});
+
+describe("isolated-only markets in a live build", () => {
+  it("a live Phoenix venue refuses to quote an isolated-only market, so the router can pick another venue", async () => {
+    const isoMarkets = markets.map((m) => (m.symbol === "SOL" ? { ...m, isolatedOnly: true } : m));
+    const get = async (url: string) => (url.endsWith("/markets") ? isoMarkets : url.includes("/orderbook/") ? book : fixture("trader-state-uninitialized.json"));
+    const liveVenue = new PhoenixPerpVenue({ owner: OWNER, get, now: () => NOW, live: true });
+    await expect(liveVenue.quote(leg())).rejects.toThrow(/isolated/);
+    const paperVenue = new PhoenixPerpVenue({ owner: OWNER, get, now: () => NOW });
+    await expect(paperVenue.quote(leg())).resolves.toBeDefined(); // paper still prices it
+  });
+});

@@ -36,7 +36,10 @@ export function buildVenues(env: Env, owner: string): Record<Rail, Venue[]> {
   return {
     spot: [jupiter, raydium],
     prediction: [new JupiterPredictionVenue({ client, owner })],
-    perp: [new PhoenixPerpVenue({ owner, rpcUrl: env.HELIUS_RPC_URL }), new PacificaPerpVenue({ owner, rpcUrl: env.HELIUS_RPC_URL })],
+    perp: [
+      new PhoenixPerpVenue({ owner, rpcUrl: env.HELIUS_RPC_URL, live: env.EXECUTION_MODE === "live" }),
+      new PacificaPerpVenue({ owner, rpcUrl: env.HELIUS_RPC_URL, live: env.EXECUTION_MODE === "live" }),
+    ],
     earn: [jupiterLend, kamino],
   };
 }

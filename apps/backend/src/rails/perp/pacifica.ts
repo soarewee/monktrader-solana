@@ -75,6 +75,9 @@ export interface PacificaOrder {
 
 export interface PacificaPerpOptions {
   owner: string;
+  /** Live build: isolated-only markets (not supported live yet) are refused at quote time, so the router picks
+   *  another venue or approval fails, instead of a leg failing after other legs were sent. */
+  live?: boolean;
   rpcUrl?: string;
   get?: (path: string) => Promise<unknown>;
   post?: (path: string, body: unknown) => Promise<unknown>;
@@ -95,6 +98,8 @@ export class PacificaPerpVenue implements Venue {
   readonly executable = true;
   private readonly now: () => number;
   private markets?: { at: number; list: Promise<PacificaMarket[]> };
+  /** Idle margin already counted on by legs built earlier on this instance (adapters are built per request). */
+  private claimed = 0;
 
   constructor(private readonly opts: PacificaPerpOptions) {
     this.now = opts.now ?? Date.now;
@@ -144,6 +149,7 @@ export class PacificaPerpVenue implements Venue {
     const m = await this.market(leg.productId);
     if (!m) throw new QuoteRejected(`pacifica does not list ${leg.productId}`);
     if (leg.notionalUsd < Number(m.min_order_size)) throw new QuoteRejected(`pacifica minimum order is $${m.min_order_size}`);
+    if (this.opts.live && m.isolated_only) throw new QuoteRejected(`pacifica ${m.symbol} is isolated-margin only; live orders for it are not supported yet`);
     const [book, idle] = await Promise.all([this.book(m.symbol), this.idle()]);
     const levels = leg.side === "long" ? book.asks : book.bids;
     const lot = Number(m.lot_size);
@@ -158,6 +164,7 @@ export class PacificaPerpVenue implements Venue {
     // The REST book shows 10 levels a side; an order deeper than that isn't quoted.
     if (remaining > 1e-6) throw new QuoteRejected(`insufficient visible depth on pacifica ${m.symbol} for $${leg.notionalUsd}`);
     const size = Math.floor(raw / lot + 1e-9) * lot;
+    if (!(size > 0)) throw new QuoteRejected(`$${leg.notionalUsd} is below one lot of ${m.symbol}`);
     let left = size;
     let cost = 0;
     for (const [px, qty] of levels) {
@@ -167,6 +174,8 @@ export class PacificaPerpVenue implements Venue {
       left -= take;
     }
     const price = cost / size;
+    // The minimum applies to the order Pacifica receives, after rounding down to whole lots.
+    if (price * size < Number(m.min_order_size)) throw new QuoteRejected(`pacifica minimum order is $${m.min_order_size}; $${leg.notionalUsd} rounds to $${(price * size).toFixed(2)}`);
     const best = levels[0]![0];
     const oneOffUsd = idle >= leg.notionalUsd ? 0 : PACIFICA_WITHDRAW_FEE_USD;
     const extra = oneOffUsd / size;
@@ -210,8 +219,11 @@ export class PacificaPerpVenue implements Venue {
     const d = q.venueData as { symbol: string; lotDecimals: number; isolatedOnly: boolean };
     if (d.isolatedOnly) throw new QuoteRejected(`pacifica ${d.symbol} is isolated-margin only; live orders for it are not supported yet`);
     const margin = (q.expectedPrice * q.expectedSize + q.feeUsd) * (1 + MARGIN_BUFFER);
-    const short = margin - (await this.idle());
+    // Margin earlier legs of this execution already counted on is not free for this one.
+    const free = Math.max(0, (await this.idle()) - this.claimed);
+    const short = margin - free;
     const depositUsd = short > 0 ? Math.ceil(Math.max(short, PACIFICA_MIN_DEPOSIT_USD) * 1e6) / 1e6 : 0;
+    this.claimed += Math.min(margin, free);
     const order: PacificaOrder = { symbol: d.symbol, amount: q.expectedSize.toFixed(d.lotDecimals), side: leg.side === "long" ? "bid" : "ask", reduce_only: false };
     if (!depositUsd) return { order };
     const latest = await (this.opts.blockhash ?? (() => latestBlockhash(this.opts.rpcUrl ?? "")))();
@@ -250,21 +262,33 @@ export class PacificaPerpVenue implements Venue {
     }
     const placed = await this.placeOrder(p.order, ctx.owner, ctx.signer);
     if (!placed.orderId) return { ...empty, status: "rejected" as const, ref: "", reason: `pacifica: ${placed.error}` };
+    const f = await this.waitForFill(placed.orderId);
+    if (f.status === "filled") return { status: "filled" as const, filledSize: f.filled, avgPrice: f.price, feeUsd: f.filled * f.price * TAKER_FEE, ref: placed.orderId };
+    if (f.status === "partial") {
+      return { status: "partial" as const, filledSize: f.filled, avgPrice: f.price, feeUsd: f.filled * f.price * TAKER_FEE, ref: placed.orderId, reason: `pacifica filled ${f.filled}, the rest was ${f.raw}` };
+    }
+    if (f.status === "rejected") return { ...empty, status: "rejected" as const, ref: placed.orderId, reason: `pacifica order ${f.raw}` };
+    return { ...empty, status: "pending" as const, ref: placed.orderId, reason: "pacifica order accepted; fill not confirmed yet" };
+  }
+
+  /**
+   * Follows an order to its outcome. Pacifica's history is newest event first (seen live); the highest history id wins.
+   * A cancelled order that filled in part is `partial` with that size.
+   */
+  private async waitForFill(orderId: string): Promise<{ status: "filled" | "partial" | "rejected" | "pending"; filled: number; price: number; raw: string }> {
     for (let i = 0; i < 10; i++) {
-      const h = (await this.get(`/api/v1/orders/history_by_id?order_id=${placed.orderId}`).catch(() => null)) as {
+      const h = (await this.get(`/api/v1/orders/history_by_id?order_id=${orderId}`).catch(() => null)) as {
         data?: { history_id?: number; order_status?: string; filled_amount?: string; price?: string }[];
       } | null;
-      // Newest event first (seen live); take the highest history id to be safe.
       const last = [...(h?.data ?? [])].sort((a, b) => (b.history_id ?? 0) - (a.history_id ?? 0))[0];
-      if (last?.order_status === "filled") {
-        const filledSize = Number(last.filled_amount ?? q.expectedSize);
-        const avgPrice = Number(last.price ?? q.expectedPrice);
-        return { status: "filled" as const, filledSize, avgPrice, feeUsd: filledSize * avgPrice * TAKER_FEE, ref: placed.orderId };
-      }
-      if (last?.order_status === "cancelled" || last?.order_status === "rejected") return { ...empty, status: "rejected" as const, ref: placed.orderId, reason: `pacifica order ${last.order_status}` };
+      const filled = Number(last?.filled_amount ?? 0);
+      const price = Number(last?.price ?? 0);
+      const raw = last?.order_status ?? "";
+      if (raw === "filled") return { status: "filled", filled, price, raw };
+      if (raw === "cancelled" || raw === "rejected") return { status: filled > 0 ? "partial" : "rejected", filled, price, raw };
       await this.sleep(1_000);
     }
-    return { ...empty, status: "pending" as const, ref: placed.orderId, reason: "pacifica order accepted; fill not confirmed yet" };
+    return { status: "pending", filled: 0, price: 0, raw: "pending" };
   }
 
   private async open(owner: string): Promise<{ symbol: string; side: "bid" | "ask"; amount: string; entry_price: string }[]> {
@@ -302,7 +326,18 @@ export class PacificaPerpVenue implements Venue {
       const productId = canonicalPerp(p.symbol);
       try {
         const placed = await this.placeOrder({ symbol: p.symbol, amount: p.amount, side: p.side === "bid" ? "ask" : "bid", reduce_only: true }, ctx.owner, ctx.signer);
-        out.push(placed.orderId ? { rail: this.rail, productId, status: "closed", ref: placed.orderId } : { rail: this.rail, productId, status: "rejected", reason: placed.error });
+        if (!placed.orderId) {
+          out.push({ rail: this.rail, productId, status: "rejected", reason: placed.error });
+          continue;
+        }
+        const f = await this.waitForFill(placed.orderId);
+        out.push(f.status === "filled"
+          ? { rail: this.rail, productId, status: "closed", ref: placed.orderId }
+          : f.status === "partial"
+            ? { rail: this.rail, productId, status: "partial", ref: placed.orderId, reason: `closed ${f.filled} of ${p.amount}; the rest was ${f.raw}` }
+            : f.status === "rejected"
+              ? { rail: this.rail, productId, status: "rejected", ref: placed.orderId, reason: `pacifica close ${f.raw}` }
+              : { rail: this.rail, productId, status: "unknown", ref: placed.orderId, reason: "close accepted; fill not confirmed yet" });
       } catch (e) {
         out.push({ rail: this.rail, productId, status: "unknown", reason: e instanceof Error ? e.message : String(e) });
       }

@@ -1,15 +1,9 @@
 /**
  * Off-chain messages our server key may sign. Pacifica orders are signed JSON messages, and a withdrawal is the same
- * kind of message, so the type is checked before every signature (the Privy policy checks the same message ending).
+ * kind of message, so the type is checked before every signature. Only market orders (opening, and reduce-only closes)
+ * are signable: no limit orders, builder-code approvals or account actions. The Privy policy pins the same message.
  */
-export const PACIFICA_ALLOWED_TYPES = [
-  "create_market_order",
-  "create_order",
-  "cancel_order",
-  "cancel_all_orders",
-  "set_position_tpsl",
-  "approve_builder_code",
-] as const;
+export const PACIFICA_ALLOWED_TYPES = ["create_market_order"] as const;
 
 /** Keys sorted recursively, compact separators: Pacifica's `prepare_message`. */
 export function canonicalJson(value: unknown): string {

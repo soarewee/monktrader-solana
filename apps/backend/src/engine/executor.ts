@@ -106,15 +106,31 @@ export class Executor {
       const why = failed.map((f) => `${f.leg.id}: ${f.error}`).join("; ");
       return checked.map((c) => ({ leg: c.leg, ...(c.quote ? { quote: c.quote } : {}), error: c.error ?? `basket aborted (${why})` }));
     }
-    // Phase 2: build + submit.
+    // Phase 2: build every leg, one after another, before submitting any. A leg that can't be built (isolated-only
+    // market, venue refusal) aborts the whole basket, and sequential builds let a venue count margin earlier legs
+    // already claimed. Nothing is signed until every leg is built.
+    const built: { leg: ExecutableLeg; quote: Quote; prepared?: PreparedTx; error?: string }[] = [];
+    for (const { leg, quote } of checked) {
+      try {
+        built.push({ leg, quote: quote!, prepared: await this.adapters.get(leg.rail)!.buildTx(leg, quote!) });
+      } catch (e) {
+        built.push({ leg, quote: quote!, error: e instanceof Error ? e.message : String(e) });
+        break;
+      }
+    }
+    const buildFailed = built.find((b) => b.error);
+    if (buildFailed) {
+      const why = `${buildFailed.leg.id}: ${buildFailed.error}`;
+      return checked.map((c) => ({ leg: c.leg, ...(c.quote ? { quote: c.quote } : {}), error: c.leg === buildFailed.leg ? buildFailed.error! : `basket aborted (${why})` }));
+    }
+    // Phase 3: sign + submit.
     return Promise.all(
-      checked.map(async ({ leg, quote }): Promise<LegResult> => {
+      built.map(async ({ leg, quote, prepared }): Promise<LegResult> => {
         const adapter = this.adapters.get(leg.rail)!;
         try {
-          const prepared = await adapter.buildTx(leg, quote!);
-          const signer = this.opts.signers?.[prepared.signer];
-          if (!signer) return { leg, quote, error: `no ${prepared.signer} signer configured` };
-          return { leg, quote, fill: await adapter.submit(prepared, signer), ...(quote?.venue ? { venue: quote.venue } : {}) };
+          const signer = this.opts.signers?.[prepared!.signer];
+          if (!signer) return { leg, quote, error: `no ${prepared!.signer} signer configured` };
+          return { leg, quote, fill: await adapter.submit(prepared!, signer), ...(quote?.venue ? { venue: quote.venue } : {}) };
         } catch (e) {
           return { leg, quote, error: e instanceof Error ? e.message : String(e) };
         }

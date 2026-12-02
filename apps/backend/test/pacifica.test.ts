@@ -29,11 +29,18 @@ describe("Pacifica message guard", () => {
     expect(() => assertPacificaMessageSafe(JSON.stringify({ type: "create_market_order", data: {}, timestamp: 1, expiry_window: 1 }))).toThrow(/canonical/);
     expect(() => assertPacificaMessageSafe(msg("withdraw", { type: "create_market_order" }))).toThrow(/not allowed/);
   });
-  it("the Privy policy allows signMessage only for the same types, by message ending", () => {
-    const p = buildSolanaServerPolicy([]);
-    const rules = p.rules.filter((r) => r.method === "signMessage");
-    expect(rules.map((r) => (r.conditions[0] as { value: string }).value).sort()).toEqual(PACIFICA_ALLOWED_TYPES.map((t) => `"type":"${t}"}`).sort());
-    expect(rules.every((r) => r.action === "ALLOW" && (r.conditions[0] as { operator: string }).operator === "ends_with")).toBe(true);
+  it("only market orders are signable messages (no builder-code approvals or other account actions)", () => {
+    expect([...PACIFICA_ALLOWED_TYPES]).toEqual(["create_market_order"]);
+  });
+
+  it("the Privy signMessage rule pins both ends: a Pacifica JSON message that is an allowed order", () => {
+    const rules = buildSolanaServerPolicy([]).rules.filter((r) => r.method === "signMessage");
+    expect(rules).toHaveLength(1);
+    const conds = rules[0]!.conditions as { field_source: string; field: string; operator: string; value: string }[];
+    // A message must START with the canonical Pacifica prefix, so its bytes can never be a Solana transaction message
+    // (legacy would need 123 signers; v0 starts with 0x80) — ends_with alone let a Memo-suffixed tx through.
+    expect(conds).toContainEqual({ field_source: "message", field: "content", operator: "starts_with", value: '{"data":{' });
+    expect(conds).toContainEqual({ field_source: "message", field: "content", operator: "ends_with", value: '"type":"create_market_order"}' });
   });
 });
 
@@ -178,5 +185,43 @@ describe("Pacifica signing path", () => {
     expect(await verifySignature(pair.publicKey, sig as never, order)).toBe(true);
     const withdraw = new TextEncoder().encode(pacificaMessage({ type: "withdraw", timestamp: 1, expiry_window: 30_000 }, { amount: "5" }));
     await expect(g.signMessage(withdraw)).rejects.toThrow(/not allowed/);
+  });
+});
+
+describe("idle margin claimed within one execution", () => {
+  it("two Pacifica legs don't both count the same idle margin", async () => {
+    const { v } = venue({ idle: 15 });
+    const l1 = leg({ id: "a", notionalUsd: 12 });
+    const l2 = leg({ id: "b", notionalUsd: 12 });
+    const p1 = (await v.buildTx(l1, await v.quote(l1))) as { deposit?: string };
+    const p2 = (await v.buildTx(l2, await v.quote(l2))) as { deposit?: string; depositUsd?: number };
+    expect(p1.deposit).toBeUndefined(); // $15 idle covers the first ~$12 margin
+    expect(p2.deposit).toBeTypeOf("string"); // only ~$3 left for the second
+    expect(p2.depositUsd).toBe(10); // Pacifica minimum
+  });
+});
+
+describe("Pacifica minimum after lot rounding", () => {
+  it("refuses a leg whose lot-rounded size falls under the $10 minimum", async () => {
+    const { v } = venue({ idle: 1_000 });
+    // $10.05 at $101: 0.0995 SOL floors to 0.09 lots → $9.09 < $10
+    await expect(v.quote(leg({ notionalUsd: 10.05 }))).rejects.toThrow(/minimum/);
+  });
+});
+
+describe("Pacifica fills are confirmed, not assumed", () => {
+  const hist = (status: string, filled: string) => ({ success: true, data: [{ history_id: 9, order_status: status, filled_amount: filled, initial_amount: "0.16", price: "72.2" }] });
+  it("a partly filled then cancelled order reports the part that filled", async () => {
+    const { v } = venue({ idle: 1_000, history: hist("cancelled", "0.08") });
+    const q = await v.quote(leg());
+    expect(await v.submit(await v.buildTx(leg(), q), q, { owner: OWNER, signer })).toMatchObject({ status: "partial", filledSize: 0.08, avgPrice: 72.2 });
+  });
+  it("close-all waits for the reduce-only fill: cancelled with nothing filled is rejected, not closed", async () => {
+    const { v } = venue({ idle: 5, positions: [{ symbol: "SOL", side: "bid", amount: "0.14", entry_price: "72.1" }], history: hist("cancelled", "0") });
+    expect(await v.closeAll!({ owner: OWNER, signer })).toEqual([{ rail: "perp", productId: "SOL", status: "rejected", ref: "42", reason: expect.stringMatching(/cancelled/) }]);
+  });
+  it("close-all reports partial when only part of the position closed", async () => {
+    const { v } = venue({ idle: 5, positions: [{ symbol: "SOL", side: "bid", amount: "0.14", entry_price: "72.1" }], history: hist("cancelled", "0.05") });
+    expect(await v.closeAll!({ owner: OWNER, signer })).toEqual([{ rail: "perp", productId: "SOL", status: "partial", ref: "42", reason: expect.stringMatching(/0\.05/) }]);
   });
 });
