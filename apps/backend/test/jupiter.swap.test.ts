@@ -206,3 +206,17 @@ describe("I4: live Jupiter routes restricted to Metis (policy-allowlisted progra
     expect(new URL(urls.find((u) => u.includes("/swap/v2/order"))!).searchParams.get("excludeRouters")).toBe("jupiterz,dflow,okx");
   });
 });
+
+describe("Jupiter gasless routes", () => {
+  it("jupiter rejects a sponsored fee payer in live build", async () => {
+    const { adapter } = setup({ ...orderOk, signatureFeePayer: "gasTzr94Pmp4Gf8vknQnqxeYxdgwFjbgdJa4msYRpnB" });
+    const l = leg();
+    const q = await adapter.quote(l); // the price is still real (paper fills from it)
+    await expect(adapter.buildTx(l, q)).rejects.toThrow(/gas sponsorship.*0\.01 SOL/);
+  });
+  it("a fee payer equal to the taker builds normally", async () => {
+    const { adapter } = setup({ ...orderOk, signatureFeePayer: OWNER });
+    const l = leg();
+    await expect(adapter.buildTx(l, await adapter.quote(l))).resolves.toBeDefined();
+  });
+});

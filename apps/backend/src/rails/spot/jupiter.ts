@@ -19,6 +19,8 @@ interface OrderResponse {
   transaction?: string | null;
   errorCode?: number;
   errorMessage?: string;
+  /** Set when Jupiter pays the gas itself (taker < 0.01 SOL); our guard only signs txs the user pays for. */
+  signatureFeePayer?: string;
 }
 
 interface ExecuteResponse {
@@ -37,6 +39,7 @@ interface SwapVenueData {
   errorCode?: number;
   errorMessage?: string;
   outDecimals: number;
+  signatureFeePayer?: string;
 }
 
 export interface JupiterSpotOptions {
@@ -106,6 +109,7 @@ export class JupiterSpotVenue implements Venue {
       errorCode: r.errorCode,
       errorMessage: r.errorMessage,
       outDecimals: token.decimals,
+      ...(r.signatureFeePayer ? { signatureFeePayer: r.signatureFeePayer } : {}),
     };
     return {
       venue: this.id,
@@ -129,6 +133,9 @@ export class JupiterSpotVenue implements Venue {
 
   async buildTx(_leg: ExecutableLeg, q: VenueQuote): Promise<SwapPayload> {
     const v = q.venueData as SwapVenueData;
+    if (v.signatureFeePayer && v.signatureFeePayer !== this.opts.owner) {
+      throw new QuoteRejected("jupiter route needs gas sponsorship; fund the wallet with at least 0.01 SOL");
+    }
     if (!v.transaction) {
       throw new QuoteRejected(`jupiter cannot build tx (${v.router ?? "?"} code ${v.errorCode ?? "?"}): ${v.errorMessage ?? "no transaction"}`);
     }

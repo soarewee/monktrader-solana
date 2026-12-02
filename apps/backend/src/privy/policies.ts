@@ -18,6 +18,7 @@ export const SOLANA_BASE_PROGRAMS = [
   ATA_PROGRAM,
   "ComputeBudget111111111111111111111111111111",
   "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4", // Jupiter aggregator v6 (Metis routes)
+  "routeUGWgWzqBWFcrCfv8tritsqukccJPu3q5GPP3xS", // Raydium AMM routing (Trade API swaps; pools are reached by CPI)
   "3ZZuTbwC6aJbvteyVxXUS7gtFYdf7AuXeitx6VyvjvUp", // Jupiter prediction markets (CreateOrder2; observed in a real POST /orders tx 2026-11-22)
 ];
 

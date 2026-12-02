@@ -8,9 +8,10 @@ describe("buildAdapters", () => {
   it("builds one category router per rail", () => {
     expect(buildAdapters(loadEnv(base)).map((a) => a.rail).sort()).toEqual(["earn", "perp", "prediction", "spot"]);
   });
-  it("the spot and prediction routers carry Jupiter", () => {
+  it("the spot router carries Jupiter and Raydium; prediction carries Jupiter", () => {
     const routers = buildAdapters(loadEnv(base));
     expect(routers.find((r) => r.rail === "spot")!.venue("jupiter")).toBeDefined();
+    expect(routers.find((r) => r.rail === "spot")!.venue("raydium")).toBeDefined();
     expect(routers.find((r) => r.rail === "prediction")!.venue("jupiter")).toBeDefined();
   });
   it("takes the sponsor policy from env", () => {

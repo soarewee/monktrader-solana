@@ -6,23 +6,27 @@ import { JupiterPredictionVenue } from "../rails/prediction/jupiter.js";
 import { CategoryRouter } from "../rails/router/router.js";
 import type { Venue } from "../rails/router/venue.js";
 import { JupiterSpotVenue } from "../rails/spot/jupiter.js";
+import { RaydiumSpotVenue } from "../rails/spot/raydium.js";
 
 /** Every venue for one wallet, by category. Quotes always come from mainnet; paper and live share the same venues. */
 export function buildVenues(env: Env, owner: string): Record<Rail, Venue[]> {
   const client = new JupiterClient(env.JUPITER_API_KEY);
+  const tokens = new TokenRegistry(client);
+  const jupiter = new JupiterSpotVenue({
+    client,
+    tokens,
+    owner,
+    quoteMint: env.QUOTE_MINT_USDC,
+    rpcUrl: env.HELIUS_RPC_URL,
+    referral: env.JUPITER_REFERRAL_ACCOUNT ? { account: env.JUPITER_REFERRAL_ACCOUNT, feeBps: 50 } : undefined,
+    // Live: only Metis routes, whose program is in the Privy Solana allowlist (RFQ/DFlow/OKX use others).
+    excludeRouters: env.EXECUTION_MODE === "live" ? "jupiterz,dflow,okx" : undefined,
+  });
+  const raydium = new RaydiumSpotVenue({
+    owner, quoteMint: env.QUOTE_MINT_USDC, tokens, rpcUrl: env.HELIUS_RPC_URL, mark: (mint) => jupiter.markPrice({ productId: mint }),
+  });
   return {
-    spot: [
-      new JupiterSpotVenue({
-        client,
-        tokens: new TokenRegistry(client),
-        owner,
-        quoteMint: env.QUOTE_MINT_USDC,
-        rpcUrl: env.HELIUS_RPC_URL,
-        referral: env.JUPITER_REFERRAL_ACCOUNT ? { account: env.JUPITER_REFERRAL_ACCOUNT, feeBps: 50 } : undefined,
-        // Live: only Metis routes, whose program is in the Privy Solana allowlist (RFQ/DFlow/OKX use others).
-        excludeRouters: env.EXECUTION_MODE === "live" ? "jupiterz,dflow,okx" : undefined,
-      }),
-    ],
+    spot: [jupiter, raydium],
     prediction: [new JupiterPredictionVenue({ client, owner })],
     perp: [],
     earn: [],
