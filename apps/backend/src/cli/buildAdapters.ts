@@ -3,6 +3,7 @@ import type { Rail } from "../domain/types.js";
 import { JupiterClient } from "../rails/jupiter/client.js";
 import { TokenRegistry } from "../rails/jupiter/tokens.js";
 import { JupiterLendVenue } from "../rails/earn/jupiterLend.js";
+import { KaminoEarnVenue } from "../rails/earn/kamino.js";
 import { PhoenixPerpVenue } from "../rails/perp/phoenix.js";
 import { JupiterPredictionVenue } from "../rails/prediction/jupiter.js";
 import { CategoryRouter } from "../rails/router/router.js";
@@ -15,8 +16,10 @@ export function buildVenues(env: Env, owner: string): Record<Rail, Venue[]> {
   const client = new JupiterClient(env.JUPITER_API_KEY);
   const tokens = new TokenRegistry(client);
   const jupiterLend = new JupiterLendVenue({ owner, client, rpcUrl: env.HELIUS_RPC_URL });
+  const kamino = new KaminoEarnVenue({ owner, vaults: env.KAMINO_VAULTS, rpcUrl: env.HELIUS_RPC_URL });
   const jupiter = new JupiterSpotVenue({
-    excludeMints: () => jupiterLend.shareMints(),
+    // Earn receipt tokens belong to their earn venue, not to spot.
+    excludeMints: async () => new Set([...(await jupiterLend.shareMints()), ...(await kamino.shareMints())]),
     client,
     tokens,
     owner,
@@ -33,7 +36,7 @@ export function buildVenues(env: Env, owner: string): Record<Rail, Venue[]> {
     spot: [jupiter, raydium],
     prediction: [new JupiterPredictionVenue({ client, owner })],
     perp: [new PhoenixPerpVenue({ owner, rpcUrl: env.HELIUS_RPC_URL })],
-    earn: [jupiterLend],
+    earn: [jupiterLend, kamino],
   };
 }
 

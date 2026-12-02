@@ -45,7 +45,7 @@ const catalogDb = env.DATABASE_URL ? connectDb(env.DATABASE_URL, { max: 3, idleT
 const catalogStore = catalogDb ? new PgCatalogStore(catalogDb) : new MemoryCatalogStore();
 const catalogSyncer = new CatalogSyncer({
   store: catalogStore,
-  sources: () => defaultSources({ jupiterApiKey: env.JUPITER_API_KEY }),
+  sources: () => defaultSources({ jupiterApiKey: env.JUPITER_API_KEY, kaminoVaults: env.KAMINO_VAULTS }),
   ...(catalogDb ? { lock: pgCatalogLock(catalogDb) } : {}),
   log: (m) => console.log(`[catalog] ${m}`),
 });

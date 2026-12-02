@@ -15,7 +15,7 @@ if (db) await migrate(db);
 const store = db ? new PgCatalogStore(db) : new MemoryCatalogStore();
 const syncer = new CatalogSyncer({
   store,
-  sources: () => defaultSources({ jupiterApiKey: env.JUPITER_API_KEY }),
+  sources: () => defaultSources({ jupiterApiKey: env.JUPITER_API_KEY, kaminoVaults: env.KAMINO_VAULTS }),
   ...(db ? { lock: pgCatalogLock(db) } : {}),
   log: (m) => console.log(m),
 });

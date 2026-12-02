@@ -21,6 +21,14 @@ const EnvSchema = z.object({
     .pipe(z.array(VenueIdSchema)),
   /** How much worse (bps of the best score) a sponsored venue may be and still win. 0 = best execution first. */
   MAX_SPONSOR_PREMIUM_BPS: z.coerce.number().int().min(0).max(500).default(0),
+  /**
+   * Curated Kamino vaults (comma-separated addresses): liquid, open, non-test stablecoin vaults only. Default: Steakhouse
+   * USDC (the docs' example, ~$16M, instant-exit buffer ~$100k).
+   */
+  KAMINO_VAULTS: z
+    .string()
+    .default("HDsayqAsDWy3QvANGqh2yNraqcD8Fnjgh73Mhb3WRS5E")
+    .transform((v) => v.split(",").map((d) => d.trim()).filter(Boolean)),
   /** Product catalog: sync when the last one is older than this many hours (0 = never on a timer). */
   CATALOG_SYNC_HOURS: z.coerce.number().min(0).default(24),
   /** Bearer token for POST /v1/catalog/sync (manual sync). Unset = no manual trigger route. */

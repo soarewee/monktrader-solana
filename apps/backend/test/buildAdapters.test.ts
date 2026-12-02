@@ -14,6 +14,7 @@ describe("buildAdapters", () => {
     expect(routers.find((r) => r.rail === "spot")!.venue("raydium")).toBeDefined();
     expect(routers.find((r) => r.rail === "perp")!.venue("phoenix")).toBeDefined();
     expect(routers.find((r) => r.rail === "earn")!.venue("jupiter-lend")).toBeDefined();
+    expect(routers.find((r) => r.rail === "earn")!.venue("kamino")).toBeDefined();
     expect(routers.find((r) => r.rail === "prediction")!.venue("jupiter")).toBeDefined();
   });
   it("takes the sponsor policy from env", () => {

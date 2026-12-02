@@ -27,3 +27,60 @@ export async function latestBlockhash(rpcUrl: string): Promise<LatestBlockhash> 
   if (!r.result) throw new Error("getLatestBlockhash returned nothing");
   return { blockhash: r.result.value.blockhash, lastValidBlockHeight: BigInt(r.result.value.lastValidBlockHeight) };
 }
+
+import {
+  compressTransactionMessageUsingAddressLookupTables, createSolanaRpc, decompileTransactionMessage, fetchAddressesForLookupTables,
+  getBase64Encoder, getCompiledTransactionMessageDecoder, getTransactionDecoder, prependTransactionMessageInstructions,
+  type AddressesByLookupTableAddress,
+} from "@solana/kit";
+
+const COMPUTE_BUDGET = "ComputeBudget111111111111111111111111111111";
+const TOKEN_PROGRAMS = new Set(["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"]);
+
+export const computeUnitLimitIx = (units: number): Instruction => {
+  const data = new Uint8Array(5);
+  data[0] = 2;
+  new DataView(data.buffer).setUint32(1, units, true);
+  return { programAddress: COMPUTE_BUDGET as Address, accounts: [], data };
+};
+export const computeUnitPriceIx = (microLamports: number): Instruction => {
+  const data = new Uint8Array(9);
+  data[0] = 3;
+  new DataView(data.buffer).setBigUint64(1, BigInt(microLamports), true);
+  return { programAddress: COMPUTE_BUDGET as Address, accounts: [], data };
+};
+
+export interface RebuildOptions {
+  latest: LatestBlockhash;
+  /** Resolves the lookup tables the message uses (RPC in production). */
+  lookupTables: (addresses: Address[]) => Promise<AddressesByLookupTableAddress>;
+  microLamports: number;
+  computeUnits: number;
+  /** Drop top-level SPL Token CloseAccount (our signing policy refuses it). */
+  dropCloseAccount?: boolean;
+}
+
+/**
+ * Re-issues a venue's prebuilt transaction the way the venue's docs recommend (decompile, fresh blockhash): with our
+ * priority fee and compute limit in front, any existing ComputeBudget instructions replaced, same lookup tables.
+ */
+export async function rebuildTransaction(txBase64: string, o: RebuildOptions): Promise<string> {
+  const compiled = getCompiledTransactionMessageDecoder().decode(getTransactionDecoder().decode(getBase64Encoder().encode(txBase64)).messageBytes);
+  const altAddresses = ((compiled as { addressTableLookups?: { lookupTableAddress: Address }[] }).addressTableLookups ?? []).map((l) => l.lookupTableAddress);
+  const tables = altAddresses.length ? await o.lookupTables(altAddresses) : {};
+  const msg = decompileTransactionMessage(compiled, { addressesByLookupTableAddress: tables });
+  const kept = msg.instructions.filter(
+    (i) => i.programAddress !== COMPUTE_BUDGET && !(o.dropCloseAccount && TOKEN_PROGRAMS.has(i.programAddress) && i.data?.[0] === 9),
+  );
+  const feePayer = (msg as unknown as { feePayer: { address: Address } }).feePayer.address;
+  const rebuilt = pipe(
+    createTransactionMessage({ version: 0 }),
+    (m) => setTransactionMessageFeePayer(feePayer, m),
+    (m) => setTransactionMessageLifetimeUsingBlockhash({ blockhash: o.latest.blockhash as Blockhash, lastValidBlockHeight: o.latest.lastValidBlockHeight }, m),
+    (m) => appendTransactionMessageInstructions(kept, m),
+    (m) => prependTransactionMessageInstructions([computeUnitLimitIx(o.computeUnits), computeUnitPriceIx(o.microLamports)], m),
+  );
+  return getBase64EncodedWireTransaction(compileTransaction(compressTransactionMessageUsingAddressLookupTables(rebuilt, tables)));
+}
+
+export const rpcLookupTables = (rpcUrl: string) => (addresses: Address[]) => fetchAddressesForLookupTables(addresses, createSolanaRpc(rpcUrl));

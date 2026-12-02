@@ -22,6 +22,8 @@ export const SOLANA_BASE_PROGRAMS = [
   "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih", // Phoenix (Eternal) perps: register, deposit, orders
   "EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy", // Ember: wallet USDC → Phoenix USDC on deposit
   "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9", // Jupiter Lend Earn: deposit / redeem (one instruction; liquidity layer by CPI)
+  "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd", // Kamino kVaults: deposit / withdraw (lending reserves by CPI)
+  "FarmsPZpWu9i7Kky8tPN37rs2TpmMrAZrC7S7vJa91Hr", // Kamino Farms: stakes vault shares on deposit, unstakes on withdraw
   "3ZZuTbwC6aJbvteyVxXUS7gtFYdf7AuXeitx6VyvjvUp", // Jupiter prediction markets (CreateOrder2; observed in a real POST /orders tx 2026-11-22)
 ];
 

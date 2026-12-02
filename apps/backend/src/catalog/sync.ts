@@ -4,6 +4,7 @@ import { backpackStockMints, jupiterPredictionMarkets, jupiterProducts, type Cat
 import type { CatalogStore, ProductSource } from "./store.js";
 import { PHOENIX_API, phoenixProducts, type PhoenixMarket } from "../rails/perp/phoenix.js";
 import { jupiterLendProducts, type LendToken } from "../rails/earn/jupiterLend.js";
+import { KaminoEarnVenue, kaminoProducts } from "../rails/earn/kamino.js";
 
 /** A venue listing, read page by page so a 40k-market venue never sits in memory at once. */
 export type CatalogSource =
@@ -62,6 +63,8 @@ type Get = (url: string) => Promise<unknown>;
 const LONG = { timeoutMs: 60_000 };
 
 export interface SourceConfig {
+  /** Curated Kamino vaults; omitted = no Kamino source. */
+  kaminoVaults?: string[];
   jupiterUrl?: string;
   jupiterApiKey?: string;
   get?: Get;
@@ -104,6 +107,17 @@ export function defaultSources(c: SourceConfig): CatalogSource[] {
         yield jupiterLendProducts((await jupGet(`${jup}/lend/v1/earn/tokens`)) as LendToken[]);
       },
     },
+    ...(c.kaminoVaults?.length
+      ? [{
+          kind: "products" as const, name: "kamino" as const,
+          pages: async function* () {
+            const lend = (await jupGet(`${jup}/lend/v1/earn/tokens`)) as LendToken[];
+            const symbols = new Map(lend.map((t) => [t.assetAddress, t.asset.symbol]));
+            const venue = new KaminoEarnVenue({ owner: "", vaults: c.kaminoVaults!, ...(c.get ? { get: (p: string) => get(`https://api.kamino.finance${p}`) } : {}) });
+            yield await kaminoProducts(venue, (mint) => symbols.get(mint));
+          },
+        }]
+      : []),
     {
       kind: "markets", name: "jupiter-prediction",
       pages: async function* () {
