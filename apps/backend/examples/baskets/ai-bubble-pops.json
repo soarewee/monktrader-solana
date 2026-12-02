@@ -1,0 +1,11 @@
+{
+  "id": "ai-bubble-pops",
+  "notionalUsd": 100,
+  "legs": [
+    { "id": "short-nvda", "entity": "NVIDIA", "productId": "xyz:NVDA", "rail": "hyperliquid", "assetClass": "equity", "side": "short", "weight": 0.35, "sources": ["example"] },
+    { "id": "short-btc", "entity": "Bitcoin", "productId": "BTC", "rail": "hyperliquid", "assetClass": "crypto", "side": "short", "weight": 0.15, "sources": ["example"] },
+    { "id": "long-gold", "entity": "Gold", "productId": "xyz:GOLD", "rail": "hyperliquid", "assetClass": "commodity", "side": "long", "weight": 0.25, "sources": ["example"] },
+    { "id": "long-tslax", "entity": "Tesla (xStocks)", "productId": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB", "rail": "jupiter-swap", "assetClass": "equity", "side": "long", "weight": 0.10, "sources": ["example"] },
+    { "id": "yes-btc-dip", "entity": "BTC dips to 50k", "productId": "POLY-1339767", "rail": "jupiter-prediction", "assetClass": "prediction", "side": "long", "outcome": "yes", "weight": 0.15, "sources": ["example"] }
+  ]
+}

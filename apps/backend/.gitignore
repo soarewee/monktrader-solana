@@ -1,0 +1,26 @@
+# secrets — never commit
+.env
+.env.*
+!.env.example
+Configuration.md
+*.key
+keys/
+
+# deps / build
+node_modules/
+dist/
+coverage/
+*.log
+
+# local tooling
+.obsidian/
+.surfpool/
+.DS_Store
+
+# plan execution scratch
+.superpowers/
+data/
+
+# demo
+demo/node_modules/
+demo/dist/

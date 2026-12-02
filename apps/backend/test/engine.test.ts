@@ -1,0 +1,215 @@
+import { describe, expect, it, vi } from "vitest";
+import type { ExecutableLeg, Fill, PreparedTx, Quote } from "../src/domain/types.js";
+import { Executor, LiveTradingDisabledError } from "../src/engine/executor.js";
+import { BasketValidationError, validateBasket } from "../src/engine/validate.js";
+import type { RailAdapter, Signer } from "../src/rails/RailAdapter.js";
+import { loadEnv } from "../src/config/env.js";
+
+const NOW = 1_700_000_000_000;
+
+function fakeAdapter(overrides: Partial<RailAdapter> = {}): RailAdapter & { calls: string[] } {
+  const calls: string[] = [];
+  const quote = (leg: ExecutableLeg): Quote => ({
+    legId: leg.id,
+    rail: leg.rail,
+    productId: leg.productId,
+    side: leg.side,
+    notionalUsd: leg.notionalUsd,
+    expectedPrice: 100,
+    expectedSize: leg.notionalUsd / 100,
+    feeUsd: 0.05,
+    slippageBps: 3,
+    sponsored: false,
+    quotedAt: NOW,
+    expiresAt: NOW + 30_000,
+  });
+  const fill = (p: PreparedTx, mode: Fill["mode"]): Fill => ({
+    legId: p.legId,
+    rail: p.rail,
+    mode,
+    status: "filled",
+    filledSize: p.quote.expectedSize,
+    avgPrice: p.quote.expectedPrice,
+    feeUsd: p.quote.feeUsd,
+    ref: `${mode}-${p.legId}`,
+    at: NOW,
+  });
+  return {
+    rail: "hyperliquid",
+    calls,
+    quote: vi.fn(async (l) => (calls.push("quote"), quote(l))),
+    buildTx: vi.fn(async (l, q) => (calls.push("buildTx"), { legId: l.id, rail: l.rail, signer: "evm" as const, quote: q, payload: {} })),
+    simulateFill: vi.fn(async (p) => (calls.push("simulateFill"), fill(p, "paper"))),
+    submit: vi.fn(async (p) => (calls.push("submit"), fill(p, "live"))),
+    status: vi.fn(async (f) => f),
+    positions: vi.fn(async () => []),
+    markPrice: vi.fn(async () => 100),
+    ...overrides,
+  };
+}
+
+const leg: ExecutableLeg = {
+  id: "l1",
+  entity: "Bitcoin",
+  productId: "BTC",
+  rail: "hyperliquid",
+  assetClass: "crypto",
+  side: "long",
+  weight: 1,
+  sources: [],
+  notionalUsd: 50,
+};
+
+const signer: Signer = { kind: "evm", address: "0xabc", sign: vi.fn(async () => ({})) };
+
+describe("Executor", () => {
+  it("paper mode runs quote → buildTx → simulateFill and never submits", async () => {
+    const a = fakeAdapter();
+    const ex = new Executor([a], { mode: "paper", allowLive: false, now: () => NOW });
+    const r = await ex.executeLeg(leg);
+    expect(a.calls).toEqual(["quote", "buildTx", "simulateFill"]);
+    expect(r.fill?.mode).toBe("paper");
+    expect(a.submit).not.toHaveBeenCalled();
+  });
+
+  it("refuses to construct in live mode without the kill switch", () => {
+    expect(() => new Executor([fakeAdapter()], { mode: "live", allowLive: false })).toThrow(LiveTradingDisabledError);
+  });
+
+  it("live mode with switch uses the same quote/build path then submits", async () => {
+    const a = fakeAdapter();
+    const ex = new Executor([a], { mode: "live", allowLive: true, signers: { evm: signer }, now: () => NOW });
+    const r = await ex.executeLeg(leg);
+    expect(a.calls).toEqual(["quote", "buildTx", "submit"]);
+    expect(r.fill?.mode).toBe("live");
+  });
+
+  it("live mode without a matching signer errors instead of submitting", async () => {
+    const a = fakeAdapter();
+    const ex = new Executor([a], { mode: "live", allowLive: true, now: () => NOW });
+    const r = await ex.executeLeg(leg);
+    expect(r.error).toMatch(/no evm signer/);
+    expect(a.submit).not.toHaveBeenCalled();
+  });
+
+  it("rejects an expired quote before building", async () => {
+    const a = fakeAdapter();
+    const ex = new Executor([a], { mode: "paper", allowLive: false, now: () => NOW + 60_000 });
+    const r = await ex.executeLeg(leg);
+    expect(r.error).toMatch(/expired/);
+    expect(a.buildTx).not.toHaveBeenCalled();
+  });
+
+  it("one failing leg does not abort the basket", async () => {
+    const bad = fakeAdapter({ rail: "jupiter-swap", quote: vi.fn(async () => { throw new Error("no route"); }) });
+    const ex = new Executor([fakeAdapter(), bad], { mode: "paper", allowLive: false, now: () => NOW });
+    const rs = await ex.executeBasket([leg, { ...leg, id: "l2", rail: "jupiter-swap" }]);
+    expect(rs[0]?.fill?.status).toBe("filled");
+    expect(rs[1]?.error).toBe("no route");
+  });
+
+  it("paper mode still fills from the quote when buildTx fails (unfunded wallet / region block), with a warning", async () => {
+    const a = fakeAdapter({ buildTx: vi.fn(async () => { throw new Error("Insufficient funds"); }) });
+    const ex = new Executor([a], { mode: "paper", allowLive: false, now: () => NOW });
+    const r = await ex.executeLeg(leg);
+    expect(r.fill?.status).toBe("filled");
+    expect(r.fill?.mode).toBe("paper");
+    expect(r.warning).toMatch(/tx not built: Insufficient funds/);
+  });
+
+  it("live mode does NOT fall back when buildTx fails", async () => {
+    const a = fakeAdapter({ buildTx: vi.fn(async () => { throw new Error("Insufficient funds"); }) });
+    const ex = new Executor([a], { mode: "live", allowLive: true, signers: { evm: signer }, now: () => NOW });
+    const r = await ex.executeLeg(leg);
+    expect(r.fill).toBeUndefined();
+    expect(r.error).toMatch(/Insufficient funds/);
+    expect(a.submit).not.toHaveBeenCalled();
+  });
+
+  it("missing adapter is reported per leg", async () => {
+    const ex = new Executor([fakeAdapter()], { mode: "paper", allowLive: false });
+    const r = await ex.executeLeg({ ...leg, rail: "jupiter-prediction", outcome: "yes" });
+    expect(r.error).toMatch(/no adapter/);
+  });
+});
+
+const baseLeg = { entity: "X", productId: "BTC", rail: "hyperliquid", assetClass: "crypto", side: "long" } as const;
+
+describe("validateBasket", () => {
+  it("sizes legs from weights", () => {
+    const v = validateBasket({
+      id: "b",
+      notionalUsd: 100,
+      legs: [
+        { ...baseLeg, id: "a", weight: 0.6 },
+        { ...baseLeg, id: "b", side: "short", weight: 0.4 },
+      ],
+    });
+    expect(v.legs.map((l) => l.notionalUsd)).toEqual([60, 40]);
+  });
+
+  it("rejects shorts on Jupiter", () => {
+    expect(() =>
+      validateBasket({ id: "b", notionalUsd: 10, legs: [{ ...baseLeg, id: "a", rail: "jupiter-swap", side: "short", weight: 1 }] }),
+    ).toThrow(/cannot short/);
+  });
+
+  it("requires outcome on prediction legs", () => {
+    expect(() =>
+      validateBasket({ id: "b", notionalUsd: 10, legs: [{ ...baseLeg, id: "a", rail: "jupiter-prediction", assetClass: "prediction", weight: 1 }] }),
+    ).toThrow(/requires outcome/);
+  });
+
+  it("rejects weights not summing to 1 and oversized notional", () => {
+    try {
+      validateBasket({ id: "b", notionalUsd: 5_000, legs: [{ ...baseLeg, id: "a", weight: 0.5 }] });
+      expect.unreachable();
+    } catch (e) {
+      expect(e).toBeInstanceOf(BasketValidationError);
+      const issues = (e as BasketValidationError).issues.join(" ");
+      expect(issues).toMatch(/weights sum/);
+      expect(issues).toMatch(/exceeds max/);
+    }
+  });
+
+  it("caps private legs and warns", () => {
+    expect(() =>
+      validateBasket({
+        id: "b",
+        notionalUsd: 100,
+        legs: [
+          { ...baseLeg, id: "a", weight: 0.7 },
+          { ...baseLeg, id: "p", rail: "jupiter-swap", assetClass: "private", weight: 0.3 },
+        ],
+      }),
+    ).toThrow(/private leg p/);
+    const ok = validateBasket({
+      id: "b",
+      notionalUsd: 100,
+      legs: [
+        { ...baseLeg, id: "a", weight: 0.95 },
+        { ...baseLeg, id: "p", entity: "SpaceX", rail: "jupiter-swap", assetClass: "private", weight: 0.05 },
+      ],
+    });
+    expect(ok.warnings[0]).toMatch(/SpaceX/);
+  });
+
+  it("rejects duplicate leg ids", () => {
+    expect(() =>
+      validateBasket({ id: "b", notionalUsd: 10, legs: [{ ...baseLeg, id: "a", weight: 0.5 }, { ...baseLeg, id: "a", weight: 0.5 }] }),
+    ).toThrow(/duplicate/);
+  });
+});
+
+describe("loadEnv", () => {
+  const min = { PRIVY_APP_ID: "x", PRIVY_APP_SECRET: "x", JUPITER_API_KEY: "x", HELIUS_RPC_URL: "https://h", ALCHEMY_API_KEY: "x" };
+  it("defaults to testnet, paper, live disabled", () => {
+    const e = loadEnv(min);
+    expect(e.HL_NETWORK).toBe("testnet");
+    expect(e.EXECUTION_MODE).toBe("paper");
+    expect(e.ALLOW_LIVE_TRADING).toBe(false);
+  });
+  it("strips inline comments", () => {
+    expect(loadEnv({ ...min, HL_NETWORK: "mainnet   # careful" }).HL_NETWORK).toBe("mainnet");
+  });
+});

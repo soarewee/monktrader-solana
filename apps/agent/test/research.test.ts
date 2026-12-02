@@ -1,0 +1,113 @@
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { askJson } from "../src/model.js";
+import { passages, research, supports, wikipediaSearcher } from "../src/research.js";
+import { ELON_CITATIONS, ELON_LINKS, ELON_SEARCH, TESLA_PAGE, scriptedModel } from "./fixture.js";
+
+const tesla = { entity: "Tesla", tickers: ["TSLA"] };
+
+describe("source check", () => {
+  it("accepts a quote that is in the page, whatever the spacing or quote marks", () => {
+    expect(supports(TESLA_PAGE, "Elon Musk has served  as CEO of Tesla since 2008", tesla)).toBe(true);
+    expect(supports({ ...TESLA_PAGE, text: "Musk said “Tesla is my life’s work” in 2020." }, 'Musk said "Tesla is my life\'s work" in 2020.', tesla)).toBe(true);
+  });
+
+  it("rejects a quote the page does not contain, or one too short to say anything", () => {
+    expect(supports(TESLA_PAGE, "Elon Musk is the secret majority owner of McDonald's Corporation.", tesla)).toBe(false);
+    expect(supports(TESLA_PAGE, "CEO of Tesla", tesla)).toBe(false);
+  });
+
+  it("rejects a real quote from a page that never names the entity", () => {
+    const quote = "Elon Musk has served as CEO of Tesla since 2008 and is its largest shareholder.";
+    expect(supports(TESLA_PAGE, quote, { entity: "McDonald's", tickers: ["MCD"] })).toBe(false);
+    // A ticker counts, but only as a whole word.
+    const page = { url: "https://x.example", title: "Holdings", text: "The fund's largest position is TSLA, held since 2019 by the trust." };
+    expect(supports(page, "The fund's largest position is TSLA, held since 2019", tesla)).toBe(true);
+    expect(supports(page, "The fund's largest position is TSLA, held since 2019", { entity: "Tessellate", tickers: ["TSL"] })).toBe(false);
+  });
+
+  it("drops links without a verified source and keeps the rest", async () => {
+    const model = scriptedModel({ intent: () => ({}), links: ELON_LINKS, citations: ELON_CITATIONS });
+    const intent = { theme: "bullish on Elon Musk", stance: "long" as const, amountUsd: 100, horizon: null, mode: "paper" as const, exclude: ["Boring"] };
+    const { sourced, dropped } = await research({ model, searcher: ELON_SEARCH }, intent);
+    // "Boring" was excluded by the user, so it is not even looked up.
+    expect(sourced.map((l) => l.entity)).toEqual(["Tesla", "Dogecoin"]);
+    expect(sourced[0].evidence).toEqual({ url: TESLA_PAGE.url, title: "Tesla, Inc.", quote: ELON_CITATIONS.Tesla.quote });
+    expect(dropped.map((l) => l.entity)).toEqual(["McDonald's"]);
+  });
+});
+
+describe("source lookup", () => {
+  it("says so when the source could not be reached, and searches a shared page once", async () => {
+    const model = scriptedModel({ intent: () => ({}), links: ELON_LINKS.slice(0, 2).map((l) => ({ ...l, query: "same page" })), citations: ELON_CITATIONS });
+    const intent = { theme: "t", stance: "long" as const, amountUsd: 100, horizon: null, mode: "paper" as const, exclude: [] };
+    let searches = 0;
+    const down = { search: async () => (searches++, Promise.reject(new Error("503"))) };
+    const { sourced, dropped } = await research({ model, searcher: down }, intent);
+    expect(sourced).toEqual([]);
+    expect(dropped.map((d) => d.reason)).toEqual(Array(2).fill("could not reach a source to check this link"));
+    expect(searches).toBe(1);
+  });
+});
+
+describe("passages", () => {
+  it("keeps the opening and the paragraphs that name the claim, within the budget", () => {
+    const filler = Array.from({ length: 30 }, (_, i) => `Paragraph ${i} is about factories and batteries and nothing else at all.`);
+    const text = ["Tesla, Inc. is a company.", ...filler, "In 2008 Elon Musk became CEO of Tesla.", ...filler].join("\n");
+    const shown = passages(text, ["Tesla", "Elon Musk", "CEO of"], 400);
+    expect(shown.split("\n")).toEqual(["Tesla, Inc. is a company.", "In 2008 Elon Musk became CEO of Tesla."]);
+  });
+});
+
+describe("wikipedia searcher", () => {
+  it("searches, then fetches each page's text", async () => {
+    const asked: string[] = [];
+    const fake = (async (input: URL | RequestInfo) => {
+      const url = new URL(String(input));
+      asked.push(url.searchParams.get("list") ?? url.searchParams.get("titles") ?? "");
+      const body = url.searchParams.has("list")
+        ? { query: { search: [{ title: "PayPal Mafia" }, { title: "Empty" }] } }
+        : url.searchParams.get("titles") === "PayPal Mafia"
+          ? { query: { pages: { "1": { title: "PayPal Mafia", extract: "The PayPal Mafia is a group.", fullurl: "https://en.wikipedia.org/wiki/PayPal_Mafia" } } } }
+          : { query: { pages: { "-1": { title: "Empty" } } } };
+      return new Response(JSON.stringify(body));
+    }) as typeof fetch;
+    const searcher = wikipediaSearcher(fake);
+    const docs = await searcher.search("PayPal mafia members", 2);
+    expect(asked).toEqual(["search", "PayPal Mafia", "Empty"]);
+    // A second search that lands on the same pages fetches none of them again.
+    await searcher.search("PayPal mafia founders", 2);
+    expect(asked).toEqual(["search", "PayPal Mafia", "Empty", "search"]);
+    expect(docs).toEqual([{ url: "https://en.wikipedia.org/wiki/PayPal_Mafia", title: "PayPal Mafia", text: "The PayPal Mafia is a group." }]);
+  });
+});
+
+describe("wikipedia rate limit", () => {
+  it("waits as long as it is told and tries again", async () => {
+    let calls = 0;
+    const fake = (async () => {
+      calls++;
+      if (calls === 1) return new Response("slow down", { status: 429, headers: { "retry-after": "3" } });
+      if (calls === 2) return new Response("slow down", { status: 429 });
+      return new Response(JSON.stringify({ query: { search: [] } }));
+    }) as typeof fetch;
+    const slept: number[] = [];
+    expect(await wikipediaSearcher(fake, async (ms) => void slept.push(ms)).search("anything")).toEqual([]);
+    expect(slept).toEqual([3000, 4000]);
+  });
+});
+
+describe("askJson", () => {
+  const schema = z.object({ n: z.number() });
+  it("reads JSON out of a chatty reply and retries once on the wrong shape", async () => {
+    const replies = ['Sure! {"n": "seven"}', '```json\n{"n": 7}\n```'];
+    const seen: string[] = [];
+    const model = { complete: async ({ user }: { user: string }) => (seen.push(user), replies.shift()!) };
+    expect(await askJson(model, schema, { system: "s", user: "u" })).toEqual({ n: 7 });
+    expect(seen[1]).toContain("Your previous answer was rejected: n: Expected number, received string");
+  });
+  it("gives up after the second bad answer", async () => {
+    const model = { complete: async () => "no json here" };
+    await expect(askJson(model, schema, { system: "s", user: "u" })).rejects.toThrow("did not return the expected JSON");
+  });
+});

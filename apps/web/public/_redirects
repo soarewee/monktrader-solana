@@ -1,0 +1,6 @@
+/app        /             301
+/app/*      /:splat       301
+/about      /             301
+/about.html /             301
+/partners   /partners.html  200
+/*          /index.html   200

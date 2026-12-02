@@ -1,0 +1,12 @@
+.env
+.env.*
+keys/
+data/
+node_modules/
+.superpowers/
+.claude/
+.git/
+test/
+scripts/
+docs/
+examples/
