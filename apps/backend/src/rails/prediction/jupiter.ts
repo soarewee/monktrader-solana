@@ -1,8 +1,9 @@
-import type { ExecutableLeg, Fill, Position, PreparedTx, Quote } from "../../domain/types.js";
+import type { ExecutableLeg, Position } from "../../domain/types.js";
 import { HttpError } from "../../lib/http.js";
 import { QuoteRejected, RegionBlockedError } from "../errors.js";
-import { isSolanaTxSigner, type CloseResult, type RailAdapter, type Signer } from "../RailAdapter.js";
-import type { JupiterClient } from "./client.js";
+import { isSolanaTxSigner, type CloseResult } from "../RailAdapter.js";
+import type { Venue, VenueExecCtx, VenueQuote } from "../router/venue.js";
+import type { JupiterClient } from "../jupiter/client.js";
 import {
   PredEventsSchema,
   PredMarketSchema,
@@ -10,7 +11,7 @@ import {
   PredOrderResponseSchema,
   PredPositionSchema,
   type PredMarket,
-} from "./predictionSchemas.js";
+} from "../jupiter/predictionSchemas.js";
 
 const BASE = "/prediction/v1";
 const MIN_ORDER_USD = 5;
@@ -49,7 +50,7 @@ interface PredPayload {
   orderPubkey?: string;
 }
 
-export interface JupiterPredictionOptions {
+export interface JupiterPredictionVenueOptions {
   client: JupiterClient;
   owner: string;
   now?: () => number;
@@ -59,13 +60,15 @@ export interface JupiterPredictionOptions {
   sleep?: (ms: number) => Promise<void>;
 }
 
-/** Jupiter Prediction (beta). Buys YES/NO outcome contracts priced $0.01–$0.99. */
-export class JupiterPredictionAdapter implements RailAdapter {
-  readonly rail = "jupiter-prediction" as const;
+/** Jupiter Prediction (beta) as a prediction venue. Buys YES/NO outcome contracts priced $0.01–$0.99. */
+export class JupiterPredictionVenue implements Venue {
+  readonly id = "jupiter" as const;
+  readonly rail = "prediction" as const;
+  readonly executable = true;
   private readonly now: () => number;
   private marketsCache = new Map<string, { at: number; markets: PredMarket[] }>();
 
-  constructor(private readonly opts: JupiterPredictionOptions) {
+  constructor(private readonly opts: JupiterPredictionVenueOptions) {
     this.now = opts.now ?? Date.now;
   }
 
@@ -73,7 +76,12 @@ export class JupiterPredictionAdapter implements RailAdapter {
     return PredMarketSchema.parse(await this.opts.client.get(`${BASE}/markets/${encodeURIComponent(marketId)}`));
   }
 
-  async quote(leg: ExecutableLeg): Promise<Quote> {
+  /** The prediction product key is Jupiter's market id; whether it is open is checked at quote time. */
+  async lists(_marketId: string): Promise<boolean> {
+    return true;
+  }
+
+  async quote(leg: ExecutableLeg): Promise<VenueQuote> {
     if (!leg.outcome) throw new QuoteRejected("prediction leg requires outcome");
     if (leg.notionalUsd < MIN_ORDER_USD) throw new QuoteRejected(`prediction minimum is $${MIN_ORDER_USD}`);
     const m = await this.market(leg.productId);
@@ -81,12 +89,10 @@ export class JupiterPredictionAdapter implements RailAdapter {
 
     const quotedAt = this.now();
     const base = {
-      legId: leg.id,
-      rail: this.rail,
+      venue: this.id,
       productId: leg.productId,
       side: leg.side,
       notionalUsd: leg.notionalUsd,
-      sponsored: false,
       quotedAt,
       expiresAt: quotedAt + QUOTE_TTL_MS,
     };
@@ -99,6 +105,7 @@ export class JupiterPredictionAdapter implements RailAdapter {
       const venueData: PredVenueData = { source: "orders", transaction: r.transaction, execution: r.execution, orderPubkey: (r.order as { orderPubkey?: string }).orderPubkey };
       return {
         ...base,
+        score: leg.notionalUsd / contracts,
         expectedPrice: avg,
         expectedSize: contracts,
         feeUsd: micro(r.order.estimatedTotalFeeUsd ?? 0),
@@ -134,6 +141,7 @@ export class JupiterPredictionAdapter implements RailAdapter {
     const venueData: PredVenueData = { source: "estimate" };
     return {
       ...base,
+      score: (leg.notionalUsd + predictionFeeUsd(contracts, avg)) / contracts,
       expectedPrice: avg,
       expectedSize: contracts,
       feeUsd: predictionFeeUsd(contracts, avg),
@@ -152,40 +160,26 @@ export class JupiterPredictionAdapter implements RailAdapter {
     });
   }
 
-  async buildTx(leg: ExecutableLeg, quote: Quote): Promise<PreparedTx> {
-    let v = quote.venueData as PredVenueData;
+  async buildTx(leg: ExecutableLeg, q: VenueQuote): Promise<PredPayload> {
+    let v = q.venueData as PredVenueData;
     if (v.source !== "orders") {
       const r = PredOrderResponseSchema.parse(await this.postOrder(leg)); // throws RegionBlockedError from KR
       v = { source: "orders", transaction: r.transaction, execution: r.execution, orderPubkey: (r.order as { orderPubkey?: string }).orderPubkey };
     }
     if (!v.transaction) throw new QuoteRejected("prediction order returned no transaction");
-    const payload: PredPayload = { transaction: v.transaction, execution: v.execution as PredPayload["execution"], orderPubkey: v.orderPubkey };
-    return { legId: leg.id, rail: this.rail, signer: "solana", quote, payload };
-  }
-
-  async simulateFill(prepared: PreparedTx): Promise<Fill> {
-    const q = prepared.quote;
-    return {
-      legId: prepared.legId,
-      rail: this.rail,
-      mode: "paper",
-      status: "filled",
-      filledSize: q.expectedSize,
-      avgPrice: q.expectedPrice,
-      feeUsd: q.feeUsd,
-      ref: `paper-pred-${prepared.legId}-${q.quotedAt}`,
-      at: this.now(),
-    };
+    return { transaction: v.transaction, execution: v.execution as PredPayload["execution"], orderPubkey: v.orderPubkey };
   }
 
   /**
    * Live: user signs the built order tx (Jupiter pre-signed its co-signer), submit via /execute with the build's
    * context unchanged, then poll the keeper fill. Ambiguous submit errors → "unknown" (never blindly retried).
    */
-  async submit(prepared: PreparedTx, signer: Signer): Promise<Fill> {
+  async submit(payload: unknown, q: VenueQuote, ctx: VenueExecCtx) {
+    const { signer } = ctx;
     if (!isSolanaTxSigner(signer)) throw new Error("prediction submit requires a Solana signer");
-    const p = prepared.payload as PredPayload;
-    const base = { legId: prepared.legId, rail: this.rail, mode: "live" as const, at: this.now() };
+    const p = payload as PredPayload;
+    const startedAt = this.now();
+    const base = {};
     const empty = { filledSize: 0, avgPrice: 0, feeUsd: 0 };
     const signedTransaction = await signer.signBase64(p.transaction);
     let r: { status?: string; signature?: string | null; error?: string | null };
@@ -193,12 +187,12 @@ export class JupiterPredictionAdapter implements RailAdapter {
       r = await this.opts.client.post(`${BASE}/execute`, { signedTransaction, context: p.execution?.context });
     } catch (e) {
       const reason = e instanceof Error ? e.message : String(e);
-      if (e instanceof HttpError && e.status >= 400 && e.status < 500) return { ...base, ...empty, status: "rejected", ref: "", reason };
-      return { ...base, ...empty, status: "unknown", ref: p.orderPubkey ?? "", reason };
+      if (e instanceof HttpError && e.status >= 400 && e.status < 500) return { ...base, ...empty, status: "rejected" as const, ref: "", reason };
+      return { ...base, ...empty, status: "unknown" as const, ref: p.orderPubkey ?? "", reason };
     }
     // Beta API: only an explicit "Failed" is a safe rejection; any other non-Success shape is ambiguous.
-    if (r.status === "Failed") return { ...base, ...empty, status: "rejected", ref: r.signature ?? "", reason: r.error ?? "execute failed" };
-    if (r.status !== "Success") return { ...base, ...empty, status: "unknown", ref: p.orderPubkey ?? r.signature ?? "", reason: `unexpected execute status ${String(r.status)}` };
+    if (r.status === "Failed") return { ...base, ...empty, status: "rejected" as const, ref: r.signature ?? "", reason: r.error ?? "execute failed" };
+    if (r.status !== "Success") return { ...base, ...empty, status: "unknown" as const, ref: p.orderPubkey ?? r.signature ?? "", reason: `unexpected execute status ${String(r.status)}` };
     const ref = r.signature ?? "";
 
     // Keeper fill: poll the order status.
@@ -216,17 +210,12 @@ export class JupiterPredictionAdapter implements RailAdapter {
           /* "no order history found" right after submit — keep polling */
         }
         await sleep(pollMs);
-        if (pollMs <= 1 && this.now() === base.at) break; // test clocks that don't advance
+        if (pollMs <= 1 && this.now() === startedAt) break; // test clocks that don't advance
       }
     }
-    const q = prepared.quote;
-    if (status === "filled") return { ...base, status: "filled", filledSize: q.expectedSize, avgPrice: q.expectedPrice, feeUsd: q.feeUsd, ref };
-    if (status === "failed") return { ...base, ...empty, status: "rejected", ref, reason: "keeper failed to fill the order" };
-    return { ...base, ...empty, status: "pending", ref, reason: `order ${status}; keeper fill not confirmed yet` };
-  }
-
-  async status(fill: Fill): Promise<Fill> {
-    return fill;
+    if (status === "filled") return { ...base, status: "filled" as const, filledSize: q.expectedSize, avgPrice: q.expectedPrice, feeUsd: q.feeUsd, ref };
+    if (status === "failed") return { ...base, ...empty, status: "rejected" as const, ref, reason: "keeper failed to fill the order" };
+    return { ...base, ...empty, status: "pending" as const, ref, reason: `order ${status}; keeper fill not confirmed yet` };
   }
 
   async positions(owner: string): Promise<Position[]> {
@@ -246,7 +235,7 @@ export class JupiterPredictionAdapter implements RailAdapter {
   }
 
   /** Live exit: sell every open position (DELETE /positions/{pubkey} → sign → /execute; keeper fills async). */
-  async closeAll(ctx: { owner: string; signer: Signer }): Promise<CloseResult[]> {
+  async closeAll(ctx: VenueExecCtx): Promise<CloseResult[]> {
     if (!isSolanaTxSigner(ctx.signer)) throw new Error("prediction close requires a Solana signer");
     const r = await this.opts.client.get<{ data?: unknown[] }>(`${BASE}/positions`, { ownerPubkey: ctx.owner });
     const open = this.parsePositions(r.data).filter((p) => p.pubkey && Number(p.contractsDecimal) > 0 && !p.claimed && p.markPriceUsd != null);
@@ -256,7 +245,7 @@ export class JupiterPredictionAdapter implements RailAdapter {
       try {
         const built = await this.opts.client.delete<{ transaction?: string; execution?: { context?: unknown } }>(`${BASE}/positions/${encodeURIComponent(p.pubkey!)}`, { ownerPubkey: ctx.owner });
         if (!built.transaction) {
-          out.push({ rail: this.rail, productId, status: "rejected", reason: "no sell transaction returned" });
+          out.push({ rail: this.rail, productId, status: "rejected" as const, reason: "no sell transaction returned" });
           continue;
         }
         const ex = await this.opts.client.post<{ status?: string; signature?: string | null; error?: string | null }>(`${BASE}/execute`, {
@@ -266,8 +255,8 @@ export class JupiterPredictionAdapter implements RailAdapter {
         out.push(ex.status === "Success"
           ? { rail: this.rail, productId, status: "submitted", ref: ex.signature ?? "" }
           : ex.status === "Failed"
-            ? { rail: this.rail, productId, status: "rejected", ref: ex.signature ?? "", reason: ex.error ?? "execute failed" }
-            : { rail: this.rail, productId, status: "unknown", ref: ex.signature ?? p.pubkey ?? "", reason: `unexpected execute status ${String(ex.status)}` });
+            ? { rail: this.rail, productId, status: "rejected" as const, ref: ex.signature ?? "", reason: ex.error ?? "execute failed" }
+            : { rail: this.rail, productId, status: "unknown" as const, ref: ex.signature ?? p.pubkey ?? "", reason: `unexpected execute status ${String(ex.status)}` });
       } catch (e) {
         const reason = e instanceof Error ? e.message : String(e);
         out.push({ rail: this.rail, productId, status: e instanceof HttpError && e.status < 500 ? "rejected" : "unknown", reason });
@@ -290,6 +279,13 @@ export class JupiterPredictionAdapter implements RailAdapter {
     const px = micro(leg.outcome === "yes" ? m.pricing.sellYesPriceUsd : m.pricing.sellNoPriceUsd);
     if (!Number.isFinite(px)) throw new QuoteRejected(`no sell price for ${leg.productId} ${leg.outcome}`);
     return px;
+  }
+
+  /** Market search for the agent: open markets whose title has every word of the query (most traded first). */
+  async search(query: string, limit: number): Promise<PredMarket[]> {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const all = await this.listOpenMarkets("all", 200);
+    return all.filter((m) => words.every((w) => (m.title ?? "").toLowerCase().includes(w))).slice(0, limit);
   }
 
   /** Open markets for the catalog team (events include markets; cached 60 s). */

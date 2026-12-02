@@ -8,7 +8,7 @@ import { buildAdapters } from "./cli/buildAdapters.js";
 import { loadEnv } from "./config/env.js";
 import { privyFromEnv } from "./privy/client.js";
 import { JupiterClient } from "./rails/jupiter/client.js";
-import { JupiterPredictionAdapter } from "./rails/jupiter/prediction.js";
+import type { JupiterPredictionVenue } from "./rails/prediction/jupiter.js";
 import { TokenRegistry } from "./rails/jupiter/tokens.js";
 import { walletSol, walletTokenBalance } from "./funding/balances.js";
 import { QuoteStore, type ApprovalStore } from "./engine/quoteStore.js";
@@ -60,7 +60,7 @@ const app = createApp({
   corsOrigins: corsOriginsFromEnv(env),
   stableSweepMints: [JUPUSD_MINT],
   healthCheck: db ? async () => (await db`SELECT 1 AS ok`).length === 1 : undefined,
-  prediction: adapters.find((a): a is JupiterPredictionAdapter => a.rail === "jupiter-prediction"),
+  prediction: adapters.find((a) => a.rail === "prediction")?.venue("jupiter") as JupiterPredictionVenue | undefined,
   catalog: { store: catalogStore, syncer: catalogSyncer, ...(env.CATALOG_SYNC_TOKEN ? { syncToken: env.CATALOG_SYNC_TOKEN } : {}) },
   tokens: new TokenRegistry(jup),
   funding: {

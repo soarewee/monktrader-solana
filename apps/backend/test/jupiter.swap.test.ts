@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ExecutableLeg } from "../src/domain/types.js";
 import { JupiterClient, type JupiterHttp } from "../src/rails/jupiter/client.js";
 import { TokenRegistry } from "../src/rails/jupiter/tokens.js";
-import { JupiterSwapAdapter } from "../src/rails/jupiter/swap.js";
+import { jupiterSpot } from "./_venue.js";
 import { HttpError } from "../src/lib/http.js";
 import { QuoteRejected, RegionBlockedError, UnverifiedTokenError } from "../src/rails/errors.js";
 
@@ -49,15 +49,21 @@ function setup(orderResponse: unknown = orderOk, extra: Route = () => undefined)
     return extra(url, body);
   });
   const client = new JupiterClient("k", "https://api.jup.ag", h);
-  const adapter = new JupiterSwapAdapter({ client, tokens: new TokenRegistry(client), owner: OWNER, quoteMint: USDC, now: () => NOW });
+  const adapter = jupiterSpot({ client, tokens: new TokenRegistry(client), owner: OWNER, quoteMint: USDC, now: () => NOW });
   return { h, adapter };
 }
 
 const leg = (productId = REAL): ExecutableLeg => ({
-  id: "j1", entity: "Tesla", productId, rail: "jupiter-swap", assetClass: "equity", side: "long", weight: 1, sources: [], notionalUsd: 20,
+  id: "j1", entity: "Tesla", productId, rail: "spot", assetClass: "equity", side: "long", weight: 1, sources: [], notionalUsd: 20,
 });
 
 describe("JupiterSwapAdapter.quote", () => {
+  it("spot score is USD per token incl. fees, and the quote names the venue", async () => {
+    const q = await setup().adapter.quote(leg());
+    expect(q.venue).toBe("jupiter");
+    expect(((q.venueData as any).vq.score)).toBeCloseTo(20 / 0.04975, 8);
+  });
+
   it("maps /order amounts to size, price, slippage and fee", async () => {
     const { h, adapter } = setup();
     const q = await adapter.quote(leg());
@@ -116,7 +122,7 @@ describe("JupiterSwapAdapter build/paper/mark", () => {
     const l = leg();
     const tx = await adapter.buildTx(l, await adapter.quote(l));
     expect(tx.signer).toBe("solana");
-    expect(tx.payload).toEqual({ transaction: "BASE64TX", requestId: "req-1" });
+    expect((tx.payload as any).tx).toEqual({ transaction: "BASE64TX", requestId: "req-1" });
   });
 
   it("simulateFill fills at the quote", async () => {
@@ -195,7 +201,7 @@ describe("I4: live Jupiter routes restricted to Metis (policy-allowlisted progra
       get: async (u: string) => (urls.push(u), u.includes("/tokens/") ? tokens.filter((x) => x.id === REAL) : orderOk),
       post: async () => ({}),
     });
-    const a = new JupiterSwapAdapter({ client, tokens: new TokenRegistry(client), owner: OWNER, quoteMint: USDC, now: () => NOW, excludeRouters: "jupiterz,dflow,okx" });
+    const a = jupiterSpot({ client, tokens: new TokenRegistry(client), owner: OWNER, quoteMint: USDC, now: () => NOW, excludeRouters: "jupiterz,dflow,okx" });
     await a.quote(leg());
     expect(new URL(urls.find((u) => u.includes("/swap/v2/order"))!).searchParams.get("excludeRouters")).toBe("jupiterz,dflow,okx");
   });

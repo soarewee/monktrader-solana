@@ -1,26 +1,36 @@
 import { describe, expect, it } from "vitest";
-import { buildAdapters } from "../src/cli/buildAdapters.js";
+import { buildAdapters, buildVenues } from "../src/cli/buildAdapters.js";
 import { loadEnv } from "../src/config/env.js";
 
 const base = { PRIVY_APP_ID: "x", PRIVY_APP_SECRET: "x", JUPITER_API_KEY: "x", HELIUS_RPC_URL: "https://h", DEV_SOL_ADDRESS: "SolOwner" };
 
 describe("buildAdapters", () => {
-  it("builds one adapter per rail", () => {
-    expect(buildAdapters(loadEnv(base)).map((a) => a.rail).sort()).toEqual(["jupiter-prediction", "jupiter-swap"]);
+  it("builds one category router per rail", () => {
+    expect(buildAdapters(loadEnv(base)).map((a) => a.rail).sort()).toEqual(["earn", "perp", "prediction", "spot"]);
   });
-  it("requires a Solana owner for Jupiter rails", () => {
+  it("the spot and prediction routers carry Jupiter", () => {
+    const routers = buildAdapters(loadEnv(base));
+    expect(routers.find((r) => r.rail === "spot")!.venue("jupiter")).toBeDefined();
+    expect(routers.find((r) => r.rail === "prediction")!.venue("jupiter")).toBeDefined();
+  });
+  it("takes the sponsor policy from env", () => {
+    const r = buildAdapters(loadEnv({ ...base, SPONSORED_VENUES: "raydium", MAX_SPONSOR_PREMIUM_BPS: "25" }))[0]!;
+    expect(r.policy).toEqual({ sponsoredVenues: ["raydium"], maxSponsorPremiumBps: 25 });
+    expect(() => loadEnv({ ...base, SPONSORED_VENUES: "binance" })).toThrow();
+  });
+  it("requires a Solana owner", () => {
     const { DEV_SOL_ADDRESS: _, ...noOwner } = base;
     expect(() => buildAdapters(loadEnv(noOwner))).toThrow(/DEV_SOL_ADDRESS/);
   });
 });
 
-describe("buildAdapters per-user + live routing", () => {
-  const jup = (a: ReturnType<typeof buildAdapters>) => a.find((x) => x.rail === "jupiter-swap") as any;
-  it("solOwner overrides the Jupiter taker", () => {
-    expect(jup(buildAdapters(loadEnv(base), { solOwner: "UserSol" })).opts.owner).toBe("UserSol");
+describe("buildVenues per-user + live routing", () => {
+  const jup = (env: Record<string, string>, owner = "SolOwner") => buildVenues(loadEnv({ ...base, ...env }), owner).spot[0] as any;
+  it("the wallet owner is the Jupiter taker", () => {
+    expect(jup({}, "UserSol").opts.owner).toBe("UserSol");
   });
   it("live mode restricts Jupiter to Metis routes; paper doesn't", () => {
-    expect(jup(buildAdapters(loadEnv({ ...base, EXECUTION_MODE: "live" }))).opts.excludeRouters).toBe("jupiterz,dflow,okx");
-    expect(jup(buildAdapters(loadEnv(base))).opts.excludeRouters).toBeUndefined();
+    expect(jup({ EXECUTION_MODE: "live" }).opts.excludeRouters).toBe("jupiterz,dflow,okx");
+    expect(jup({}).opts.excludeRouters).toBeUndefined();
   });
 });

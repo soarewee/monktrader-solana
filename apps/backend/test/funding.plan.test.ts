@@ -3,7 +3,7 @@ import type { ExecutableLeg, Quote } from "../src/domain/types.js";
 import { planFunding } from "../src/funding/plan.js";
 
 const leg = (id: string, notionalUsd: number): ExecutableLeg => ({
-  id, entity: id, productId: id, rail: "jupiter-swap", assetClass: "crypto", side: "long", weight: 0.5, sources: [], notionalUsd,
+  id, entity: id, productId: id, rail: "spot", assetClass: "crypto", side: "long", weight: 0.5, sources: [], notionalUsd,
 });
 const q = (legId: string, feeUsd: number) => ({ legId, feeUsd }) as Quote;
 

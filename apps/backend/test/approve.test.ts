@@ -19,7 +19,7 @@ function adapter(price: { v: number }): RailAdapter & { submit: ReturnType<typeo
     quotedAt: NOW, expiresAt: NOW + 10_000,
   });
   return {
-    rail: "jupiter-swap",
+    rail: "spot",
     quote: async (l) => q(l),
     buildTx: async (l, qq) => ({ legId: l.id, rail: l.rail, signer: "solana", quote: qq, payload: {} }),
     simulateFill: async () => { throw new Error("not paper"); },
@@ -31,7 +31,7 @@ function adapter(price: { v: number }): RailAdapter & { submit: ReturnType<typeo
 }
 
 const leg = (side: "long" | "short", id = "l"): ExecutableLeg => ({
-  id, entity: "BTC", productId: "BTC", rail: "jupiter-swap", assetClass: "crypto", side, weight: 1, sources: [], notionalUsd: 50,
+  id, entity: "BTC", productId: "BTC", rail: "spot", assetClass: "crypto", side, weight: 1, sources: [], notionalUsd: 50,
 });
 const signer: Signer = { kind: "solana", address: "0x1", sign: async () => ({}) };
 
@@ -84,7 +84,7 @@ describe("Executor.executeApproved drift guard", () => {
 });
 
 describe("approve / execute routes", () => {
-  const basket = { id: "b1", notionalUsd: 50, legs: [{ id: "l", entity: "BTC", productId: "BTC", rail: "jupiter-swap", assetClass: "crypto", side: "long", weight: 1 }] };
+  const basket = { id: "b1", notionalUsd: 50, legs: [{ id: "l", entity: "BTC", productId: "BTC", rail: "spot", assetClass: "crypto", side: "long", weight: 1 }] };
   const auth = async (req: Request) => {
     const h = req.headers.get("authorization");
     return h === "Bearer alice" ? { userId: "alice" } : h === "Bearer bob" ? { userId: "bob" } : null;
@@ -144,11 +144,11 @@ describe("approve / execute routes", () => {
 
   it("I5: approve refuses a basket where any leg failed to quote (no silent partial hedge)", async () => {
     const a = adapter({ v: 100 });
-    const bad: RailAdapter = { ...adapter({ v: 100 }), rail: "jupiter-prediction", quote: async () => { throw new Error("no route"); } };
+    const bad: RailAdapter = { ...adapter({ v: 100 }), rail: "prediction", quote: async () => { throw new Error("no route"); } };
     const dir = mkdtempSync(join(tmpdir(), "ap-"));
     const app = createApp({ adapters: [a, bad], auth, ledgerFor: (u) => new PaperLedger(join(dir, `${u}.json`)), now,
       live: { enabled: true, quoteStore: new QuoteStore({ now }), signersFor: async () => ({ solana: signer }), maxDriftBps: 100 } });
-    const two = { ...basket, legs: [{ ...basket.legs[0], weight: 0.5 }, { id: "j", entity: "T", productId: "M", rail: "jupiter-prediction", assetClass: "prediction", side: "long", outcome: "yes", weight: 0.5 }] };
+    const two = { ...basket, legs: [{ ...basket.legs[0], weight: 0.5 }, { id: "j", entity: "T", productId: "M", rail: "prediction", assetClass: "prediction", side: "long", outcome: "yes", weight: 0.5 }] };
     const r = await post(app, "/v1/baskets/approve", two);
     expect(r.status).toBe(409);
     const j = await r.json();
@@ -189,11 +189,11 @@ describe("I5: executeApproved is all-or-nothing on re-quote", () => {
   it("one leg drifting refuses every leg; nothing submitted", async () => {
     const pa = { v: 100 };
     const a = adapter(pa);
-    const b: any = { ...adapter({ v: 200 }), rail: "jupiter-prediction" };
+    const b: any = { ...adapter({ v: 200 }), rail: "prediction" };
     b.submit = vi.fn();
     const ex = new Executor([a, b], { mode: "live", allowLive: true, signers: { solana: signer }, now });
     const l1 = leg("long", "a");
-    const l2 = { ...leg("long", "b"), rail: "jupiter-prediction" as const, outcome: "yes" as const };
+    const l2 = { ...leg("long", "b"), rail: "prediction" as const, outcome: "yes" as const };
     const rs = await ex.executeApproved([l1, l2], new Map([["a", { expectedPrice: 100 } as Quote], ["b", { expectedPrice: 150 } as Quote]]), { maxDriftBps: 100 });
     expect(rs.every((r) => r.error)).toBe(true);
     expect(rs.find((r) => r.leg.id === "a")!.error).toMatch(/basket aborted/);

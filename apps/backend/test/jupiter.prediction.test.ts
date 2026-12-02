@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ExecutableLeg } from "../src/domain/types.js";
 import { JupiterClient, type JupiterHttp } from "../src/rails/jupiter/client.js";
-import { JupiterPredictionAdapter, predictionFeeUsd } from "../src/rails/jupiter/prediction.js";
+import { predictionFeeUsd } from "../src/rails/prediction/jupiter.js";
+import { jupiterPrediction } from "./_venue.js";
 import { HttpError } from "../src/lib/http.js";
 import { QuoteRejected, RegionBlockedError } from "../src/rails/errors.js";
 
@@ -54,11 +55,11 @@ function setup(opts: { status?: string; orders?: () => unknown; book?: unknown; 
     },
   };
   const client = new JupiterClient("k", "https://api.jup.ag", http);
-  return { posts, executed, adapter: new JupiterPredictionAdapter({ client, owner: OWNER, now: () => NOW, sleep: async () => {}, pollMs: 1, pollTimeoutMs: 10 }) };
+  return { posts, executed, adapter: jupiterPrediction({ client, owner: OWNER, now: () => NOW, sleep: async () => {}, pollMs: 1, pollTimeoutMs: 10 }) };
 }
 
 const leg = (o: Partial<ExecutableLeg> = {}): ExecutableLeg => ({
-  id: "p1", entity: "BTC 100k", productId: "POLY-1", rail: "jupiter-prediction", assetClass: "prediction",
+  id: "p1", entity: "BTC 100k", productId: "POLY-1", rail: "prediction", assetClass: "prediction",
   side: "long", outcome: "yes", weight: 1, sources: [], notionalUsd: 5,
   ...o,
 });
@@ -75,7 +76,7 @@ describe("JupiterPredictionAdapter.quote", () => {
     expect(q.expectedSize).toBeCloseTo(15.384615, 6);
     expect(q.expectedPrice).toBeCloseTo(0.65, 6);
     expect(q.feeUsd).toBeCloseTo(0.25, 10);
-    expect((q.venueData as any).source).toBe("orders");
+    expect((q.venueData as any).vq.venueData.source).toBe("orders");
     expect(posts[0]).toEqual({ ownerPubkey: OWNER, marketId: "POLY-1", isYes: true, isBuy: true, depositAmount: "10000000" });
   });
 
@@ -86,13 +87,13 @@ describe("JupiterPredictionAdapter.quote", () => {
     expect(q.expectedPrice).toBeCloseTo(0.65, 10);
     expect(q.expectedSize).toBeCloseTo(5 / 0.65, 8);
     expect(q.feeUsd).toBe(predictionFeeUsd(5 / 0.65, 0.65));
-    expect((q.venueData as any).source).toBe("estimate");
+    expect((q.venueData as any).vq.venueData.source).toBe("estimate");
   });
 
   it("falls back to the orderbook estimate when the quoting wallet is unfunded (INSUFFICIENT_FUNDS)", async () => {
     const { adapter } = setup({ orders: () => { throw new HttpError(400, { type: "invalid_request_error", code: "INSUFFICIENT_FUNDS", message: "Insufficient funds" }, "u"); } });
     const q = await adapter.quote(leg({ notionalUsd: 5 }));
-    expect((q.venueData as any).source).toBe("estimate");
+    expect((q.venueData as any).vq.venueData.source).toBe("estimate");
     expect(q.expectedPrice).toBeCloseTo(0.65, 10);
   });
 
@@ -150,7 +151,7 @@ describe("JupiterPredictionAdapter build / paper / submit / positions / mark", (
     const l = leg({ notionalUsd: 10 });
     const tx = await adapter.buildTx(l, await adapter.quote(l));
     expect(tx.signer).toBe("solana");
-    expect(tx.payload).toEqual({ transaction: "BASE64TX", execution: ordersOk.execution, orderPubkey: "ORDER1" });
+    expect((tx.payload as any).tx).toEqual({ transaction: "BASE64TX", execution: ordersOk.execution, orderPubkey: "ORDER1" });
   });
 
   it("simulateFill fills at the quote", async () => {
@@ -165,7 +166,7 @@ describe("JupiterPredictionAdapter build / paper / submit / positions / mark", (
     const { adapter } = setup();
     const l = leg();
     const q = await adapter.quote(l);
-    const f = await adapter.simulateFill({ legId: l.id, rail: "jupiter-prediction", signer: "solana", quote: q, payload: null });
+    const f = await adapter.simulateFill({ legId: l.id, rail: "prediction", signer: "solana", quote: q, payload: null });
     expect(f.status).toBe("filled");
   });
 
@@ -212,7 +213,7 @@ describe("JupiterPredictionAdapter build / paper / submit / positions / mark", (
   it("positions map micro-USD to dollars", async () => {
     const { adapter } = setup();
     expect(await adapter.positions(OWNER)).toEqual([
-      { rail: "jupiter-prediction", productId: "POLY-1:yes", side: "long", size: 10, entryPrice: 0.6, markPrice: 0.64, unrealizedPnlUsd: 0.4 },
+      { rail: "prediction", venue: "jupiter", productId: "POLY-1:yes", side: "long", size: 10, entryPrice: 0.6, markPrice: 0.64, unrealizedPnlUsd: 0.4 },
     ]);
   });
 

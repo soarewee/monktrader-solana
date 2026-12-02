@@ -19,12 +19,12 @@ const PRODUCTS: CatalogProduct[] = [
   p({ productId: "BTC", venue: "hyperliquid", entityKey: "BTC", assetClass: "crypto" }),
   p({ productId: "xyz:GOLD", entityKey: "GOLD", assetClass: "commodity" }),
   p({ productId: "xyz:CL", entityKey: "CL", assetClass: "commodity" }),
-  p({ productId: "mint-GLDx", rail: "jupiter-swap", venue: "jupiter", symbol: "GLDx", entityKey: "GLD", assetClass: "equity", kind: "spot", shortable: false, issuer: "xstocks", liquidityUsd: 400_000 }),
+  p({ productId: "mint-GLDx", rail: "spot", venue: "jupiter", symbol: "GLDx", entityKey: "GLD", assetClass: "equity", kind: "spot", shortable: false, issuer: "xstocks", liquidityUsd: 400_000 }),
   p({ productId: "para:10Y", venue: "para", entityKey: "10Y", assetClass: "rates" }),
-  p({ productId: "mint-NVDAx", rail: "jupiter-swap", venue: "jupiter", symbol: "NVDAx", entityKey: "NVDA", assetClass: "equity", kind: "spot", shortable: false, issuer: "xstocks", liquidityUsd: 300_000 }),
-  p({ productId: "mint-thinNVDAon", rail: "jupiter-swap", venue: "jupiter", symbol: "NVDAon", entityKey: "NVDA", assetClass: "equity", kind: "spot", shortable: false, issuer: "ondo", liquidityUsd: 1_000 }),
-  p({ productId: "mint-OPENAI", rail: "jupiter-swap", venue: "jupiter", symbol: "OPENAI", entityKey: "OPENAI", assetClass: "private", kind: "spot", shortable: false, issuer: "prestocks", liquidityUsd: 20_000 }),
-  p({ productId: "mint-BTC", rail: "jupiter-swap", venue: "jupiter", symbol: "BTC", entityKey: "BTC", assetClass: "crypto", kind: "spot", shortable: false, liquidityUsd: 500_000 }),
+  p({ productId: "mint-NVDAx", rail: "spot", venue: "jupiter", symbol: "NVDAx", entityKey: "NVDA", assetClass: "equity", kind: "spot", shortable: false, issuer: "xstocks", liquidityUsd: 300_000 }),
+  p({ productId: "mint-thinNVDAon", rail: "spot", venue: "jupiter", symbol: "NVDAon", entityKey: "NVDA", assetClass: "equity", kind: "spot", shortable: false, issuer: "ondo", liquidityUsd: 1_000 }),
+  p({ productId: "mint-OPENAI", rail: "spot", venue: "jupiter", symbol: "OPENAI", entityKey: "OPENAI", assetClass: "private", kind: "spot", shortable: false, issuer: "prestocks", liquidityUsd: 20_000 }),
+  p({ productId: "mint-BTC", rail: "spot", venue: "jupiter", symbol: "BTC", entityKey: "BTC", assetClass: "crypto", kind: "spot", shortable: false, liquidityUsd: 500_000 }),
 ];
 const MARKETS: CatalogMarket[] = [
   m({ marketId: "0xfed", title: "Fed cuts rates in December?", tags: ["Economy"], matchKeys: ["pm:fed"] }),
@@ -41,7 +41,7 @@ export function catalogStoreContract(name: string, make: () => Promise<CatalogSt
     beforeEach(async () => {
       s = await make();
       await s.upsertProducts("phoenix", PRODUCTS.filter((x) => x.rail === "perp"), T1);
-      await s.upsertProducts("jupiter", PRODUCTS.filter((x) => x.rail === "jupiter-swap"), T1);
+      await s.upsertProducts("jupiter", PRODUCTS.filter((x) => x.rail === "spot"), T1);
       await s.upsertMarkets("jupiter-prediction", MARKETS.filter((x) => x.venue === "jupiter"), T1);
       await s.upsertMarkets("second-source", MARKETS.filter((x) => x.venue === "phoenix"), T1);
     });

@@ -4,7 +4,6 @@ import { Executor } from "../engine/executor.js";
 import type { Ledger } from "../engine/paper/ledger.js";
 import { markToMarket } from "../engine/paper/pnl.js";
 import { BasketValidationError, validateBasket } from "../engine/validate.js";
-import type { JupiterPredictionAdapter } from "../rails/jupiter/prediction.js";
 import type { TokenRegistry } from "../rails/jupiter/tokens.js";
 import type { CloseResult, RailAdapter, Signer } from "../rails/RailAdapter.js";
 import type { ApprovalStore } from "../engine/quoteStore.js";
@@ -18,7 +17,8 @@ export interface AppDeps {
   adapters: RailAdapter[];
   auth: Authenticator;
   ledgerFor: (userId: string) => Ledger;
-  prediction?: JupiterPredictionAdapter;
+  /** Open prediction markets to browse (the prediction router's Jupiter venue). */
+  prediction?: { listOpenMarkets(category: string, limit: number): Promise<unknown[]> };
   /** Synced product catalog (public read API + token-guarded sync trigger). */
   catalog?: CatalogDeps;
   tokens?: TokenRegistry;
@@ -256,9 +256,9 @@ export function createApp(deps: AppDeps) {
 
       // Prediction sells fill asynchronously and pay out in JupUSD: wait (≤60 s) for the positions to clear,
       // then convert the proceeds to USDC so the user ends up in the currency every buy path spends.
-      const submitted = results.filter((r) => r.rail === "jupiter-prediction" && r.status === "submitted").map((r) => r.productId);
-      const pred = adapters.find((a) => a.rail === "jupiter-prediction");
-      const swap = adapters.find((a) => a.rail === "jupiter-swap");
+      const submitted = results.filter((r) => r.rail === "prediction" && r.status === "submitted").map((r) => r.productId);
+      const pred = adapters.find((a) => a.rail === "prediction");
+      const swap = adapters.find((a) => a.rail === "spot");
       const sweepMints = deps.stableSweepMints ?? [];
       if (submitted.length && pred && swap?.closeAll && sweepMints.length && signers.solana) {
         const sleep = deps.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
@@ -273,10 +273,10 @@ export function createApp(deps: AppDeps) {
           try {
             results.push(...(await swap.closeAll({ owner: addresses.sol, signer: signers.solana }, { onlyMints: sweepMints })));
           } catch (e) {
-            results.push({ rail: "jupiter-swap", productId: sweepMints.join(","), status: "unknown", reason: `JupUSD conversion failed: ${e instanceof Error ? e.message : String(e)}` });
+            results.push({ rail: "spot", productId: sweepMints.join(","), status: "unknown", reason: `JupUSD conversion failed: ${e instanceof Error ? e.message : String(e)}` });
           }
         } else {
-          results.push({ rail: "jupiter-swap", productId: sweepMints.join(","), status: "unknown", reason: "prediction sell still filling; JupUSD proceeds will be converted on the next close" });
+          results.push({ rail: "spot", productId: sweepMints.join(","), status: "unknown", reason: "prediction sell still filling; JupUSD proceeds will be converted on the next close" });
         }
       }
       return c.json({ results });

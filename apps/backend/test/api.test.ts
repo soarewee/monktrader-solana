@@ -38,7 +38,7 @@ const tokenAuth: Authenticator = async (req) => {
 function app(opts: { failSwap?: boolean; auth?: Authenticator } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "api-"));
   return createApp({
-    adapters: [fakeAdapter("jupiter-prediction"), fakeAdapter("jupiter-swap", opts.failSwap)],
+    adapters: [fakeAdapter("prediction"), fakeAdapter("spot", opts.failSwap)],
     auth: opts.auth ?? tokenAuth,
     ledgerFor: (u) => new PaperLedger(join(dir, `${u.replace(/\W/g, "_")}.json`)),
     now: () => NOW,
@@ -49,8 +49,8 @@ const basket = {
   id: "b1",
   notionalUsd: 100,
   legs: [
-    { id: "pm", entity: "Fed cut", productId: "MKT1", rail: "jupiter-prediction", assetClass: "prediction", side: "long", outcome: "no", weight: 0.6 },
-    { id: "jup", entity: "TSLA", productId: "MINT", rail: "jupiter-swap", assetClass: "equity", side: "long", weight: 0.4 },
+    { id: "pm", entity: "Fed cut", productId: "MKT1", rail: "prediction", assetClass: "prediction", side: "long", outcome: "no", weight: 0.6 },
+    { id: "jup", entity: "TSLA", productId: "MINT", rail: "spot", assetClass: "equity", side: "long", weight: 0.4 },
   ],
 };
 
@@ -92,7 +92,7 @@ describe("baskets", () => {
     expect(r.status).toBe(200);
     const j = await r.json();
     expect(j.basketId).toBe("b1");
-    expect(j.legs[0]).toMatchObject({ legId: "pm", rail: "jupiter-prediction", quote: { expectedPrice: 100 } });
+    expect(j.legs[0]).toMatchObject({ legId: "pm", rail: "prediction", quote: { expectedPrice: 100 } });
     expect(j.legs[1]).toMatchObject({ legId: "jup", error: "no route" });
     expect(j.totals).toEqual({ notionalUsd: 60, feeUsd: 0.05 });
   });
@@ -159,7 +159,7 @@ describe("POST /v1/funding/plan", () => {
   it("compares what the basket needs with the wallet's USDC (read-only)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "api-"));
     const a = createApp({
-      adapters: [fakeAdapter("jupiter-prediction"), fakeAdapter("jupiter-swap")],
+      adapters: [fakeAdapter("prediction"), fakeAdapter("spot")],
       auth: tokenAuth,
       ledgerFor: (u) => new PaperLedger(join(dir, `${u.replace(/\W/g, "_")}.json`)),
       now: () => NOW,

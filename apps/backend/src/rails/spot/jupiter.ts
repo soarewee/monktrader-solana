@@ -1,9 +1,10 @@
-import type { ExecutableLeg, Fill, Position, PreparedTx, Quote } from "../../domain/types.js";
+import type { ExecutableLeg, Position } from "../../domain/types.js";
 import { HttpError, postJson } from "../../lib/http.js";
 import { QuoteRejected, UnverifiedTokenError } from "../errors.js";
-import { isSolanaTxSigner, type CloseResult, type RailAdapter, type Signer } from "../RailAdapter.js";
-import type { JupiterClient } from "./client.js";
-import { assertAssetClassMatchesTags, type TokenRegistry } from "./tokens.js";
+import { isSolanaTxSigner, type CloseResult } from "../RailAdapter.js";
+import type { Venue, VenueExecCtx, VenueQuote } from "../router/venue.js";
+import type { JupiterClient } from "../jupiter/client.js";
+import { assertAssetClassMatchesTags, type TokenRegistry } from "../jupiter/tokens.js";
 
 const QUOTE_TTL_MS = 20_000;
 const USDC_DECIMALS = 6;
@@ -38,7 +39,7 @@ interface SwapVenueData {
   outDecimals: number;
 }
 
-export interface JupiterSwapOptions {
+export interface JupiterSpotOptions {
   client: JupiterClient;
   tokens: TokenRegistry;
   /** Taker wallet (Solana pubkey). /order needs it to build a transaction. */
@@ -55,17 +56,32 @@ export interface JupiterSwapOptions {
   now?: () => number;
 }
 
-/** Jupiter Swap V2 (meta-aggregator). Long-only: buying the product with USDC. */
-export class JupiterSwapAdapter implements RailAdapter {
-  readonly rail = "jupiter-swap" as const;
+export interface SwapPayload {
+  transaction: string;
+  requestId: string;
+}
+
+/** Jupiter Swap V2 (meta-aggregator) as a spot venue. Long-only: buying the product with USDC. */
+export class JupiterSpotVenue implements Venue {
+  readonly id = "jupiter" as const;
+  readonly rail = "spot" as const;
+  readonly executable = true;
   private readonly now: () => number;
 
-  constructor(private readonly opts: JupiterSwapOptions) {
+  constructor(private readonly opts: JupiterSpotOptions) {
     this.now = opts.now ?? Date.now;
   }
 
-  async quote(leg: ExecutableLeg): Promise<Quote> {
-    if (leg.side !== "long") throw new QuoteRejected("jupiter-swap is long-only");
+  /**
+   * Product key on the spot rail is the token mint. Jupiter routes any token, so it always takes part; whether the
+   * mint is a verified token of the leg's asset class is checked in `quote`, so the user sees that reason.
+   */
+  async lists(_mint: string): Promise<boolean> {
+    return true;
+  }
+
+  async quote(leg: ExecutableLeg): Promise<VenueQuote> {
+    if (leg.side !== "long") throw new QuoteRejected("spot is long-only");
     const token = await this.opts.tokens.get(leg.productId);
     assertAssetClassMatchesTags(leg.assetClass, token.tags, token.symbol);
     const amount = Math.round(leg.notionalUsd * 10 ** USDC_DECIMALS);
@@ -92,8 +108,9 @@ export class JupiterSwapAdapter implements RailAdapter {
       outDecimals: token.decimals,
     };
     return {
-      legId: leg.id,
-      rail: this.rail,
+      venue: this.id,
+      // USD per token received, fees included: the same measure every spot venue reports.
+      score: leg.notionalUsd / size,
       productId: token.mint,
       side: "long",
       notionalUsd: leg.notionalUsd,
@@ -104,70 +121,50 @@ export class JupiterSwapAdapter implements RailAdapter {
       feeUsd,
       // priceImpact is in percentage points (-0.12 = -0.12%) and includes fees → strip the fee.
       slippageBps: Math.max(0, Math.abs(r.priceImpact ?? 0) * 100 - feeBps),
-      sponsored: false,
       quotedAt,
       expiresAt: quotedAt + QUOTE_TTL_MS,
       venueData,
     };
   }
 
-  async buildTx(leg: ExecutableLeg, quote: Quote): Promise<PreparedTx> {
-    const v = quote.venueData as SwapVenueData;
+  async buildTx(_leg: ExecutableLeg, q: VenueQuote): Promise<SwapPayload> {
+    const v = q.venueData as SwapVenueData;
     if (!v.transaction) {
       throw new QuoteRejected(`jupiter cannot build tx (${v.router ?? "?"} code ${v.errorCode ?? "?"}): ${v.errorMessage ?? "no transaction"}`);
     }
-    return { legId: leg.id, rail: this.rail, signer: "solana", quote, payload: { transaction: v.transaction, requestId: v.requestId } };
+    return { transaction: v.transaction, requestId: v.requestId };
   }
 
-  async simulateFill(prepared: PreparedTx): Promise<Fill> {
-    const q = prepared.quote;
-    return {
-      legId: prepared.legId,
-      rail: this.rail,
-      mode: "paper",
-      status: "filled",
-      filledSize: q.expectedSize,
-      avgPrice: q.expectedPrice,
-      feeUsd: q.feeUsd,
-      ref: `paper-jup-${prepared.legId}-${q.quotedAt}`,
-      at: this.now(),
-    };
-  }
-
-  async submit(prepared: PreparedTx, signer: Signer): Promise<Fill> {
+  async submit(payload: unknown, q: VenueQuote, ctx: VenueExecCtx) {
+    const { signer } = ctx;
     if (!isSolanaTxSigner(signer)) throw new Error("jupiter submit requires a Solana signer");
-    const p = prepared.payload as { transaction: string; requestId: string };
+    const p = payload as SwapPayload;
     const signedTransaction = await signer.signBase64(p.transaction);
     let r: ExecuteResponse;
     try {
       r = await this.opts.client.post<ExecuteResponse>("/swap/v2/execute", { signedTransaction, requestId: p.requestId });
     } catch (e) {
       const reason = e instanceof Error ? e.message : String(e);
-      const at = this.now();
-      const empty = { legId: prepared.legId, rail: this.rail, mode: "live" as const, at, filledSize: 0, avgPrice: 0, feeUsd: 0, reason };
+      const empty = { filledSize: 0, avgPrice: 0, feeUsd: 0, reason };
       // 4xx: Jupiter refused the payload → nothing was broadcast. Timeout/5xx: the signed tx may still land.
-      if (e instanceof HttpError && e.status >= 400 && e.status < 500) return { ...empty, status: "rejected", ref: "" };
+      if (e instanceof HttpError && e.status >= 400 && e.status < 500) return { ...empty, status: "rejected" as const, ref: "" };
       const sig = e instanceof HttpError ? ((e.body as { signature?: string } | null)?.signature ?? "") : "";
-      return { ...empty, status: "unknown", ref: sig };
+      return { ...empty, status: "unknown" as const, ref: sig };
     }
-    const base = { legId: prepared.legId, rail: this.rail, mode: "live" as const, at: this.now(), ref: r.signature ?? "" };
+    const base = { ref: r.signature ?? "" };
     if (r.status !== "Success") {
-      return { ...base, status: "rejected", filledSize: 0, avgPrice: 0, feeUsd: 0, reason: `code ${r.code}: ${r.error ?? "failed"}` };
+      return { ...base, status: "rejected" as const, filledSize: 0, avgPrice: 0, feeUsd: 0, reason: `code ${r.code}: ${r.error ?? "failed"}` };
     }
-    const decimals = (prepared.quote.venueData as SwapVenueData).outDecimals;
+    const decimals = (q.venueData as SwapVenueData).outDecimals;
     const filledSize = Number(r.totalOutputAmount ?? 0) / 10 ** decimals;
     const spent = Number(r.totalInputAmount ?? 0) / 10 ** USDC_DECIMALS;
     // Same convention as the quote: price excludes fees (totalInputAmount includes them).
-    const feeUsd = (spent * ((prepared.quote.feeUsd / prepared.quote.notionalUsd) || 0));
-    return { ...base, status: "filled", filledSize, avgPrice: filledSize > 0 ? (spent - feeUsd) / filledSize : 0, feeUsd };
-  }
-
-  async status(fill: Fill): Promise<Fill> {
-    return fill; // /execute is synchronous: landed or failed.
+    const feeUsd = (spent * ((q.feeUsd / q.notionalUsd) || 0));
+    return { ...base, status: "filled" as const, filledSize, avgPrice: filledSize > 0 ? (spent - feeUsd) / filledSize : 0, feeUsd };
   }
 
   async positions(owner: string): Promise<Position[]> {
-    if (!this.opts.rpcUrl) throw new Error("rpcUrl required for jupiter-swap positions");
+    if (!this.opts.rpcUrl) throw new Error("rpcUrl required for jupiter spot positions");
     const out: Position[] = [];
     for (const programId of ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"]) {
       const res = await postJson<{ result: { value: { account: { data: { parsed: { info: { mint: string; tokenAmount: { uiAmount: number } } } } } }[] } }>(
@@ -190,7 +187,7 @@ export class JupiterSwapAdapter implements RailAdapter {
   }
 
   private async rpcHoldings(owner: string): Promise<{ mint: string; raw: string }[]> {
-    if (!this.opts.rpcUrl) throw new Error("rpcUrl required for jupiter-swap holdings");
+    if (!this.opts.rpcUrl) throw new Error("rpcUrl required for jupiter spot holdings");
     const out: { mint: string; raw: string }[] = [];
     for (const programId of ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"]) {
       const r = await postJson<{ result?: { value: { account: { data: { parsed: { info: { mint: string; tokenAmount: { amount: string } } } } } }[] } }>(
@@ -203,7 +200,7 @@ export class JupiterSwapAdapter implements RailAdapter {
   }
 
   /** Live exit: sell every verified non-quote token the owner holds back to USDC (Metis-only in live). */
-  async closeAll(ctx: { owner: string; signer: Signer }, opts: { onlyMints?: string[] } = {}): Promise<CloseResult[]> {
+  async closeAll(ctx: VenueExecCtx, opts: { onlyMints?: string[] } = {}): Promise<CloseResult[]> {
     if (!isSolanaTxSigner(ctx.signer)) throw new Error("jupiter close requires a Solana signer");
     const held = await (this.opts.holdings ?? ((o) => this.rpcHoldings(o)))(ctx.owner);
     const out: CloseResult[] = [];

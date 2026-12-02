@@ -8,8 +8,8 @@ let db: Db;
 beforeAll(async () => { db = await freshDb(); });
 afterAll(async () => { await db.end(); });
 
-const leg = { id: "l", entity: "BTC", productId: "BTC", rail: "jupiter-swap", assetClass: "crypto", side: "long", weight: 1, sources: [], notionalUsd: 50 } as ExecutableLeg;
-const quote = { legId: "l", rail: "jupiter-swap", productId: "BTC", side: "long", notionalUsd: 50, expectedPrice: 60744.5, expectedSize: 0.00082, feeUsd: 0.02, slippageBps: 0.4, sponsored: false, quotedAt: 1, expiresAt: 2, venueData: { size: 0.00082, worstPx: 60750, mid: 60744 } } as Quote;
+const leg = { id: "l", entity: "BTC", productId: "BTC", rail: "spot", assetClass: "crypto", side: "long", weight: 1, sources: [], notionalUsd: 50 } as ExecutableLeg;
+const quote = { legId: "l", rail: "spot", productId: "BTC", side: "long", notionalUsd: 50, expectedPrice: 60744.5, expectedSize: 0.00082, feeUsd: 0.02, slippageBps: 0.4, sponsored: false, quotedAt: 1, expiresAt: 2, venueData: { size: 0.00082, worstPx: 60750, mid: 60744 } } as Quote;
 const basket = { id: "b1", notionalUsd: 50, legs: [] } as any;
 
 describe("PgQuoteStore", () => {

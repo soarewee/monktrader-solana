@@ -9,11 +9,8 @@
  */
 import { z } from "zod";
 
-/**
- * One rail per product category; each is a router over the venues that serve it. `jupiter-swap` and
- * `jupiter-prediction` are the pre-router rails and go away once Jupiter runs as a venue.
- */
-export const RailSchema = z.enum(["perp", "spot", "earn", "prediction", "jupiter-swap", "jupiter-prediction"]);
+/** One rail per product category; each is a router over the venues that serve it. */
+export const RailSchema = z.enum(["perp", "spot", "earn", "prediction"]);
 export type Rail = z.infer<typeof RailSchema>;
 
 /** Every venue a router can send an order to. */
@@ -21,7 +18,7 @@ export const VenueIdSchema = z.enum(["jupiter", "raydium", "phoenix", "pacifica"
 export type VenueId = z.infer<typeof VenueIdSchema>;
 
 /** Prediction rails take an outcome. */
-export const isPredictionRail = (rail: Rail): boolean => rail === "jupiter-prediction" || rail === "prediction";
+export const isPredictionRail = (rail: Rail): boolean => rail === "prediction";
 
 export const SideSchema = z.enum(["long", "short"]);
 export type Side = z.infer<typeof SideSchema>;
@@ -46,7 +43,7 @@ export const BasketLegSchema = z
     entity: z.string().min(1), // human label, e.g. "Tesla"
     /**
      * Product ID from the product catalog / venue lookup. Never a hardcoded mint.
-     * Jupiter swap: mint address. Prediction: market id.
+     * perp: canonical underlying (SOL, NVDA, GOLD). spot: token mint. earn: underlying stablecoin mint. prediction: market id.
      */
     productId: z.string().min(1),
     rail: RailSchema,

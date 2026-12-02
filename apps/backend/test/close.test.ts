@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { JupiterClient, type JupiterHttp } from "../src/rails/jupiter/client.js";
-import { JupiterPredictionAdapter } from "../src/rails/jupiter/prediction.js";
-import { JupiterSwapAdapter } from "../src/rails/jupiter/swap.js";
+import { jupiterPrediction } from "./_venue.js";
+import { jupiterSpot } from "./_venue.js";
 import { TokenRegistry } from "../src/rails/jupiter/tokens.js";
 import type { RailAdapter } from "../src/rails/RailAdapter.js";
 import { createApp } from "../src/api/app.js";
@@ -29,9 +29,9 @@ describe("JupiterSwapAdapter.closeAll", () => {
     };
     const client = new JupiterClient("k", "https://api.jup.ag", http);
     const holdings = vi.fn(async () => [{ mint: "TSLAxMint", raw: "2776000" }, { mint: "USDCmint", raw: "7000000" }, { mint: "RandomMemeMint", raw: "5" }]);
-    const a = new JupiterSwapAdapter({ client, tokens: new TokenRegistry(client), owner: "SolOwner", quoteMint: "USDCmint", now: () => NOW, holdings });
+    const a = jupiterSpot({ client, tokens: new TokenRegistry(client), owner: "SolOwner", quoteMint: "USDCmint", now: () => NOW, holdings });
     const r = await a.closeAll({ owner: "SolOwner", signer: sol });
-    expect(r).toEqual([{ rail: "jupiter-swap", productId: "TSLAxMint", status: "closed", ref: "SELLSIG" }]);
+    expect(r).toEqual([{ rail: "spot", productId: "TSLAxMint", status: "closed", ref: "SELLSIG" }]);
     const order = new URL(urls.find((u) => u.includes("/swap/v2/order"))!);
     expect(Object.fromEntries(order.searchParams)).toMatchObject({ inputMint: "TSLAxMint", outputMint: "USDCmint", amount: "2776000", taker: "SolOwner" });
     expect(executed).toEqual([{ signedTransaction: "SIGNED(TX)", requestId: "r1" }]);
@@ -54,7 +54,7 @@ describe("JupiterSwapAdapter.closeAll onlyMints (stablecoin sweep)", () => {
     };
     const client = new JupiterClient("k", "https://api.jup.ag", http);
     const holdings = async () => [{ mint: "JupUSDmint", raw: "5273750" }, { mint: "TSLAxMint", raw: "389995" }];
-    const a = new JupiterSwapAdapter({ client, tokens: new TokenRegistry(client), owner: "SolOwner", quoteMint: "USDCmint", now: () => NOW, holdings });
+    const a = jupiterSpot({ client, tokens: new TokenRegistry(client), owner: "SolOwner", quoteMint: "USDCmint", now: () => NOW, holdings });
     const r = await a.closeAll({ owner: "SolOwner", signer: sol }, { onlyMints: ["JupUSDmint"] });
     expect(orders).toEqual(["JupUSDmint"]);
     expect(r.map((x) => x.productId)).toEqual(["JupUSDmint"]);
@@ -74,22 +74,22 @@ describe("JupiterPredictionAdapter.closeAll", () => {
     };
     const client = new JupiterClient("k", "https://api.jup.ag", http);
     client.delete = vi.fn(async (path: string, body: unknown) => { deleted.push({ path, body }); return { transaction: "SELLTX", execution: { context: { type: "create_order" } } }; }) as any;
-    const a = new JupiterPredictionAdapter({ client, owner: "SolOwner", now: () => NOW });
+    const a = jupiterPrediction({ client, owner: "SolOwner", now: () => NOW });
     const r = await a.closeAll({ owner: "SolOwner", signer: sol });
     expect(deleted).toEqual([{ path: "/prediction/v1/positions/POS1", body: { ownerPubkey: "SolOwner" } }]);
     expect(executed).toEqual([{ signedTransaction: "SIGNED(SELLTX)", context: { type: "create_order" } }]);
-    expect(r).toEqual([{ rail: "jupiter-prediction", productId: "POLY-1:yes", status: "submitted", ref: "SELLP" }]);
+    expect(r).toEqual([{ rail: "prediction", productId: "POLY-1:yes", status: "submitted", ref: "SELLP" }]);
   });
 });
 
 describe("POST /v1/positions/close + GET /v1/live/positions", () => {
   const auth = async (req: Request) => (req.headers.get("authorization") === "Bearer alice" ? { userId: "alice" } : null);
   const mk = (liveEnabled: boolean) => {
-    const closeHl = vi.fn(async (ctx: any) => [{ rail: "jupiter-prediction", productId: "BTC", status: "closed", ref: ctx.owner }]);
-    const closeSol = vi.fn(async (ctx: any) => [{ rail: "jupiter-swap", productId: "M", status: "closed", ref: ctx.owner }]);
+    const closeHl = vi.fn(async (ctx: any) => [{ rail: "prediction", productId: "BTC", status: "closed", ref: ctx.owner }]);
+    const closeSol = vi.fn(async (ctx: any) => [{ rail: "spot", productId: "M", status: "closed", ref: ctx.owner }]);
     const base = (rail: any, closeAll: any, pos: any[]): RailAdapter =>
       ({ rail, quote: vi.fn(), buildTx: vi.fn(), simulateFill: vi.fn(), submit: vi.fn(), status: vi.fn(), markPrice: vi.fn(), positions: vi.fn(async () => pos), closeAll }) as any;
-    const adapters = [base("jupiter-prediction", closeHl, [{ productId: "BTC", size: 0.0002 }]), base("jupiter-swap", closeSol, [{ productId: "M", size: 1 }])];
+    const adapters = [base("prediction", closeHl, [{ productId: "BTC", size: 0.0002 }]), base("spot", closeSol, [{ productId: "M", size: 1 }])];
     const dir = mkdtempSync(join(tmpdir(), "cl-"));
     const app = createApp({
       adapters, auth, ledgerFor: (u) => new PaperLedger(join(dir, `${u}.json`)),
@@ -112,19 +112,19 @@ describe("POST /v1/positions/close + GET /v1/live/positions", () => {
     expect(closeHl).toHaveBeenCalledWith({ owner: "SolAddr", signer: sol });
     expect(closeSol).toHaveBeenCalledWith({ owner: "SolAddr", signer: sol });
     expect(j.results).toEqual([
-      { rail: "jupiter-prediction", productId: "BTC", status: "closed", ref: "SolAddr" },
-      { rail: "jupiter-swap", productId: "M", status: "closed", ref: "SolAddr" },
+      { rail: "prediction", productId: "BTC", status: "closed", ref: "SolAddr" },
+      { rail: "spot", productId: "M", status: "closed", ref: "SolAddr" },
     ]);
   });
 
   it("after a prediction sell is submitted, waits for the position to clear then sweeps JupUSD proceeds to USDC", async () => {
-    const swapClose = vi.fn(async (_ctx: any, opts?: any) => (opts?.onlyMints ? [{ rail: "jupiter-swap", productId: opts.onlyMints[0], status: "closed", ref: "SWEEP" }] : []));
+    const swapClose = vi.fn(async (_ctx: any, opts?: any) => (opts?.onlyMints ? [{ rail: "spot", productId: opts.onlyMints[0], status: "closed", ref: "SWEEP" }] : []));
     let checks = 0; // first check after the sell: still open; second: cleared by the keeper
     const predPositions = () => (checks++ === 0 ? [{ productId: "POLY-1:yes", size: 18 }] : []);
-    const predClose = vi.fn(async () => [{ rail: "jupiter-prediction", productId: "POLY-1:yes", status: "submitted", ref: "P" }]);
+    const predClose = vi.fn(async () => [{ rail: "prediction", productId: "POLY-1:yes", status: "submitted", ref: "P" }]);
     const mkA = (rail: any, closeAll: any, positions: () => any[]): RailAdapter =>
       ({ rail, quote: vi.fn(), buildTx: vi.fn(), simulateFill: vi.fn(), submit: vi.fn(), status: vi.fn(), markPrice: vi.fn(), positions: vi.fn(async () => positions()), closeAll }) as any;
-    const adapters = [mkA("jupiter-prediction", predClose, predPositions), mkA("jupiter-swap", swapClose, () => [])];
+    const adapters = [mkA("prediction", predClose, predPositions), mkA("spot", swapClose, () => [])];
     const dir = mkdtempSync(join(tmpdir(), "cl-"));
     const app = createApp({
       adapters, auth, ledgerFor: (u) => new PaperLedger(join(dir, `${u}.json`)), sleep: async () => {},
@@ -134,7 +134,7 @@ describe("POST /v1/positions/close + GET /v1/live/positions", () => {
     });
     const j = await (await req(app, "POST", "/v1/positions/close")).json();
     expect(swapClose).toHaveBeenLastCalledWith({ owner: "SolAddr", signer: sol }, { onlyMints: ["JupUSDmint"] });
-    expect(j.results.at(-1)).toMatchObject({ rail: "jupiter-swap", productId: "JupUSDmint", status: "closed" });
+    expect(j.results.at(-1)).toMatchObject({ rail: "spot", productId: "JupUSDmint", status: "closed" });
   });
 
   it("live positions are readable without live mode", async () => {
@@ -159,21 +159,21 @@ describe("review fixes (close-all robustness)", () => {
   const close = (app: any) => app.request("/v1/positions/close", { method: "POST", headers: { authorization: "Bearer alice", "content-type": "application/json" }, body: "{}" });
 
   it("one rail throwing doesn't abort the other rails; it's reported as unknown", async () => {
-    const hl = mkA("jupiter-prediction", vi.fn(async () => { throw new Error("429 too many requests"); }));
-    const swap = mkA("jupiter-swap", vi.fn(async () => [{ rail: "jupiter-swap", productId: "M", status: "closed", ref: "S" }]));
+    const hl = mkA("prediction", vi.fn(async () => { throw new Error("429 too many requests"); }));
+    const swap = mkA("spot", vi.fn(async () => [{ rail: "spot", productId: "M", status: "closed", ref: "S" }]));
     const res = await close(mkApp([hl, swap]));
     expect(res.status).toBe(200);
     const j = await res.json();
     expect(j.results).toEqual([
-      { rail: "jupiter-prediction", productId: "*", status: "unknown", reason: expect.stringMatching(/429/) },
-      { rail: "jupiter-swap", productId: "M", status: "closed", ref: "S" },
+      { rail: "prediction", productId: "*", status: "unknown", reason: expect.stringMatching(/429/) },
+      { rail: "spot", productId: "M", status: "closed", ref: "S" },
     ]);
   });
 
   it("a second close for the same user while one is running → 409 close_in_progress", async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
-    const hl = mkA("jupiter-prediction", vi.fn(async () => { await gate; return []; }));
+    const hl = mkA("prediction", vi.fn(async () => { await gate; return []; }));
     const app = mkApp([hl]);
     const first = close(app);
     await new Promise((r) => setTimeout(r, 5));
@@ -197,14 +197,14 @@ describe("review fixes (close-all robustness)", () => {
       { ...POS, pubkey: "P2", marketId: "POLY-2", contractsDecimal: "0", markPriceUsd: null },
       { ...POS, pubkey: "P3", marketId: "POLY-3", claimed: true },
     ], () => ({})));
-    const a = new JupiterPredictionAdapter({ client, owner: "SolOwner", now: () => NOW });
+    const a = jupiterPrediction({ client, owner: "SolOwner", now: () => NOW });
     expect((await a.positions("SolOwner")).map((p) => p.productId)).toEqual(["POLY-1:yes"]);
   });
 
   it("prediction closeAll: a malformed record doesn't stop the valid ones; non-Success/non-Failed execute → unknown", async () => {
     const client = new JupiterClient("k", "https://api.jup.ag", predHttp([{ garbage: true }, POS], () => ({ status: "Pending?" })));
     client.delete = vi.fn(async () => ({ transaction: "SELLTX", execution: { context: {} } })) as any;
-    const a = new JupiterPredictionAdapter({ client, owner: "SolOwner", now: () => NOW });
+    const a = jupiterPrediction({ client, owner: "SolOwner", now: () => NOW });
     const r = await a.closeAll({ owner: "SolOwner", signer: sol });
     expect(r).toEqual([expect.objectContaining({ productId: "POLY-1:yes", status: "unknown" })]);
   });
@@ -223,11 +223,11 @@ describe("review fixes (close-all robustness)", () => {
       post: async () => ({ signature: "S" }), // no status field
     };
     const client = new JupiterClient("k", "https://api.jup.ag", http);
-    const a = new JupiterSwapAdapter({ client, tokens: new TokenRegistry(client), owner: "SolOwner", quoteMint: "USDCmint", now: () => NOW,
+    const a = jupiterSpot({ client, tokens: new TokenRegistry(client), owner: "SolOwner", quoteMint: "USDCmint", now: () => NOW,
       holdings: async () => [{ mint: "FlakyMint", raw: "5" }, { mint: "TSLAxMint", raw: "7" }] });
     const r = await a.closeAll({ owner: "SolOwner", signer: sol });
     expect(r).toEqual([
-      { rail: "jupiter-swap", productId: "FlakyMint", status: "unknown", reason: expect.stringMatching(/token lookup failed/) },
+      { rail: "spot", productId: "FlakyMint", status: "unknown", reason: expect.stringMatching(/token lookup failed/) },
       expect.objectContaining({ productId: "TSLAxMint", status: "unknown", ref: "S" }),
     ]);
   });

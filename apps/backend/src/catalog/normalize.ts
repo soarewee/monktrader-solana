@@ -86,7 +86,7 @@ export function jupiterProducts(tokens: JupToken[]): CatalogProduct[] {
     else if (has("stocks") || has("rwa")) continue; // stock/RWA token from an issuer we don't allow
     else assetClass = "crypto";
     out.push({
-      rail: "jupiter-swap", productId: t.id, venue: "jupiter", symbol: t.symbol,
+      rail: "spot", productId: t.id, venue: "jupiter", symbol: t.symbol,
       name: issuer ? `${t.name} (Solana, via Jupiter)` : `${t.symbol} (Solana, via Jupiter)`,
       assetClass, kind: "spot", shortable: false, ...(issuer ? { issuer } : {}),
       entityKey: entityKey(t.symbol, issuer ?? "token"),

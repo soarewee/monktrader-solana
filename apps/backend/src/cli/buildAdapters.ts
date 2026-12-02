@@ -1,26 +1,40 @@
 import type { Env } from "../config/env.js";
+import type { Rail } from "../domain/types.js";
 import { JupiterClient } from "../rails/jupiter/client.js";
-import { JupiterPredictionAdapter } from "../rails/jupiter/prediction.js";
-import { JupiterSwapAdapter } from "../rails/jupiter/swap.js";
 import { TokenRegistry } from "../rails/jupiter/tokens.js";
-import type { RailAdapter } from "../rails/RailAdapter.js";
+import { JupiterPredictionVenue } from "../rails/prediction/jupiter.js";
+import { CategoryRouter } from "../rails/router/router.js";
+import type { Venue } from "../rails/router/venue.js";
+import { JupiterSpotVenue } from "../rails/spot/jupiter.js";
 
-/** Wires every rail from env. Quotes always come from mainnet; paper and live share the same adapters. */
-export function buildAdapters(env: Env, opts: { solOwner?: string } = {}): RailAdapter[] {
-  const owner = opts.solOwner ?? env.DEV_SOL_ADDRESS;
-  if (!owner) throw new Error("DEV_SOL_ADDRESS is required for Jupiter rails (taker pubkey)");
+/** Every venue for one wallet, by category. Quotes always come from mainnet; paper and live share the same venues. */
+export function buildVenues(env: Env, owner: string): Record<Rail, Venue[]> {
   const client = new JupiterClient(env.JUPITER_API_KEY);
-  return [
-    new JupiterSwapAdapter({
-      client,
-      tokens: new TokenRegistry(client),
-      owner,
-      quoteMint: env.QUOTE_MINT_USDC,
-      rpcUrl: env.HELIUS_RPC_URL,
-      referral: env.JUPITER_REFERRAL_ACCOUNT ? { account: env.JUPITER_REFERRAL_ACCOUNT, feeBps: 50 } : undefined,
-      // Live: only Metis routes, whose program is in the Privy Solana allowlist (RFQ/DFlow/OKX use others).
-      excludeRouters: env.EXECUTION_MODE === "live" ? "jupiterz,dflow,okx" : undefined,
-    }),
-    new JupiterPredictionAdapter({ client, owner }),
-  ];
+  return {
+    spot: [
+      new JupiterSpotVenue({
+        client,
+        tokens: new TokenRegistry(client),
+        owner,
+        quoteMint: env.QUOTE_MINT_USDC,
+        rpcUrl: env.HELIUS_RPC_URL,
+        referral: env.JUPITER_REFERRAL_ACCOUNT ? { account: env.JUPITER_REFERRAL_ACCOUNT, feeBps: 50 } : undefined,
+        // Live: only Metis routes, whose program is in the Privy Solana allowlist (RFQ/DFlow/OKX use others).
+        excludeRouters: env.EXECUTION_MODE === "live" ? "jupiterz,dflow,okx" : undefined,
+      }),
+    ],
+    prediction: [new JupiterPredictionVenue({ client, owner })],
+    perp: [],
+    earn: [],
+  };
+}
+
+/** One category router per rail, over the venues that serve it. */
+export function buildAdapters(env: Env, opts: { solOwner?: string } = {}): CategoryRouter[] {
+  const owner = opts.solOwner ?? env.DEV_SOL_ADDRESS;
+  if (!owner) throw new Error("DEV_SOL_ADDRESS is required (the Solana wallet venues quote and build for)");
+  const venues = buildVenues(env, owner);
+  return (Object.keys(venues) as Rail[]).map(
+    (rail) => new CategoryRouter({ rail, venues: venues[rail], sponsoredVenues: env.SPONSORED_VENUES, maxSponsorPremiumBps: env.MAX_SPONSOR_PREMIUM_BPS }),
+  );
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { VenueIdSchema } from "../domain/types.js";
 
 const bool = z
   .string()
@@ -12,14 +13,14 @@ const EnvSchema = z.object({
   JUPITER_REFERRAL_ACCOUNT: z.string().optional(),
   HELIUS_RPC_URL: z.string().url(),
   SOLANA_RPC_BACKUP_URL: z.string().url().optional(),
-  /** Prediction venues treated as sponsors (comma-separated, e.g. "limitless"). */
-  PREDICTION_SPONSORED_VENUES: z
+  /** Venues treated as sponsors in every category router (comma-separated venue ids, e.g. "raydium"). */
+  SPONSORED_VENUES: z
     .string()
     .default("")
     .transform((v) => v.split(",").map((d) => d.trim()).filter(Boolean))
-    .pipe(z.array(z.enum(["polymarket", "limitless", "opinion"]))),
-  /** How much worse (bps of all-in cost per contract) a sponsored route may be and still win. 0 = best execution first. */
-  PREDICTION_MAX_SPONSOR_PREMIUM_BPS: z.coerce.number().int().min(0).max(500).default(0),
+    .pipe(z.array(VenueIdSchema)),
+  /** How much worse (bps of the best score) a sponsored venue may be and still win. 0 = best execution first. */
+  MAX_SPONSOR_PREMIUM_BPS: z.coerce.number().int().min(0).max(500).default(0),
   /** Product catalog: sync when the last one is older than this many hours (0 = never on a timer). */
   CATALOG_SYNC_HOURS: z.coerce.number().min(0).default(24),
   /** Bearer token for POST /v1/catalog/sync (manual sync). Unset = no manual trigger route. */

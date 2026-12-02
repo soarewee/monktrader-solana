@@ -88,7 +88,7 @@ const KIND_CLASSES: Record<EntityKind, { perp: CatalogAssetClass[]; spot: Catalo
 };
 function productMatches(r: CatalogProduct, kind: EntityKind, q: Required<ProductQuery>): boolean {
   if (!KIND_CLASSES[kind][r.kind].includes(r.assetClass)) return false;
-  if (r.rail !== "jupiter-swap") return true;
+  if (r.kind !== "spot") return true;
   if (r.assetClass === "crypto") return r.liquidityUsd >= q.minCryptoLiquidityUsd;
   if (r.assetClass === "private") return true; // PreStocks: the only route to that exposure; weight caps apply
   return r.liquidityUsd >= q.minStockTokenLiquidityUsd;

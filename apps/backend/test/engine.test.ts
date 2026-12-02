@@ -35,7 +35,7 @@ function fakeAdapter(overrides: Partial<RailAdapter> = {}): RailAdapter & { call
     at: NOW,
   });
   return {
-    rail: "jupiter-swap",
+    rail: "spot",
     calls,
     quote: vi.fn(async (l) => (calls.push("quote"), quote(l))),
     buildTx: vi.fn(async (l, q) => (calls.push("buildTx"), { legId: l.id, rail: l.rail, signer: "solana" as const, quote: q, payload: {} })),
@@ -52,7 +52,7 @@ const leg: ExecutableLeg = {
   id: "l1",
   entity: "Bitcoin",
   productId: "BTC",
-  rail: "jupiter-swap",
+  rail: "spot",
   assetClass: "crypto",
   side: "long",
   weight: 1,
@@ -101,9 +101,9 @@ describe("Executor", () => {
   });
 
   it("one failing leg does not abort the basket", async () => {
-    const bad = fakeAdapter({ rail: "jupiter-prediction", quote: vi.fn(async () => { throw new Error("no route"); }) });
+    const bad = fakeAdapter({ rail: "prediction", quote: vi.fn(async () => { throw new Error("no route"); }) });
     const ex = new Executor([fakeAdapter(), bad], { mode: "paper", allowLive: false, now: () => NOW });
-    const rs = await ex.executeBasket([leg, { ...leg, id: "l2", rail: "jupiter-prediction", outcome: "yes" }]);
+    const rs = await ex.executeBasket([leg, { ...leg, id: "l2", rail: "prediction", outcome: "yes" }]);
     expect(rs[0]?.fill?.status).toBe("filled");
     expect(rs[1]?.error).toBe("no route");
   });
@@ -128,12 +128,12 @@ describe("Executor", () => {
 
   it("missing adapter is reported per leg", async () => {
     const ex = new Executor([fakeAdapter()], { mode: "paper", allowLive: false });
-    const r = await ex.executeLeg({ ...leg, rail: "jupiter-prediction", outcome: "yes" });
+    const r = await ex.executeLeg({ ...leg, rail: "prediction", outcome: "yes" });
     expect(r.error).toMatch(/no adapter/);
   });
 });
 
-const baseLeg = { entity: "X", productId: "BTC", rail: "jupiter-swap", assetClass: "crypto", side: "long" } as const;
+const baseLeg = { entity: "X", productId: "BTC", rail: "spot", assetClass: "crypto", side: "long" } as const;
 
 describe("validateBasket", () => {
   it("sizes legs from weights", () => {
@@ -150,13 +150,13 @@ describe("validateBasket", () => {
 
   it("rejects shorts on Jupiter", () => {
     expect(() =>
-      validateBasket({ id: "b", notionalUsd: 10, legs: [{ ...baseLeg, id: "a", rail: "jupiter-swap", side: "short", weight: 1 }] }),
+      validateBasket({ id: "b", notionalUsd: 10, legs: [{ ...baseLeg, id: "a", rail: "spot", side: "short", weight: 1 }] }),
     ).toThrow(/cannot short/);
   });
 
   it("requires outcome on prediction legs", () => {
     expect(() =>
-      validateBasket({ id: "b", notionalUsd: 10, legs: [{ ...baseLeg, id: "a", rail: "jupiter-prediction", assetClass: "prediction", weight: 1 }] }),
+      validateBasket({ id: "b", notionalUsd: 10, legs: [{ ...baseLeg, id: "a", rail: "prediction", assetClass: "prediction", weight: 1 }] }),
     ).toThrow(/requires outcome/);
   });
 
@@ -179,7 +179,7 @@ describe("validateBasket", () => {
         notionalUsd: 100,
         legs: [
           { ...baseLeg, id: "a", weight: 0.7 },
-          { ...baseLeg, id: "p", rail: "jupiter-swap", assetClass: "private", weight: 0.3 },
+          { ...baseLeg, id: "p", rail: "spot", assetClass: "private", weight: 0.3 },
         ],
       }),
     ).toThrow(/private leg p/);
@@ -188,7 +188,7 @@ describe("validateBasket", () => {
       notionalUsd: 100,
       legs: [
         { ...baseLeg, id: "a", weight: 0.95 },
-        { ...baseLeg, id: "p", entity: "SpaceX", rail: "jupiter-swap", assetClass: "private", weight: 0.05 },
+        { ...baseLeg, id: "p", entity: "SpaceX", rail: "spot", assetClass: "private", weight: 0.05 },
       ],
     });
     expect(ok.warnings[0]).toMatch(/SpaceX/);

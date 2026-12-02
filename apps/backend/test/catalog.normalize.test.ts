@@ -15,7 +15,7 @@ describe("jupiterProducts", () => {
   const by = (s: string) => rows.find((r) => r.symbol === s);
 
   it("classifies xStocks and Ondo as equity under one entity, PreStocks as private, plain tokens as crypto", () => {
-    expect(by("NVDAx")).toMatchObject({ rail: "jupiter-swap", venue: "jupiter", productId: "mint-NVDAx", assetClass: "equity", entityKey: "NVDA", kind: "spot", shortable: false, issuer: "xstocks" });
+    expect(by("NVDAx")).toMatchObject({ rail: "spot", venue: "jupiter", productId: "mint-NVDAx", assetClass: "equity", entityKey: "NVDA", kind: "spot", shortable: false, issuer: "xstocks" });
     expect(by("NVDAon")).toMatchObject({ assetClass: "equity", entityKey: "NVDA", issuer: "ondo" });
     expect(by("OPENAI")).toMatchObject({ assetClass: "private", entityKey: "OPENAI", issuer: "prestocks" });
     expect(by("JUP")).toMatchObject({ assetClass: "crypto", entityKey: "JUP" });

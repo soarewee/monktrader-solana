@@ -21,3 +21,12 @@ export function fakeVenue(id: VenueId, score: number | (() => never), o: Partial
     ...o,
   } as Venue & { quote: ReturnType<typeof vi.fn> };
 }
+
+import { CategoryRouter } from "../src/rails/router/router.js";
+import { JupiterSpotVenue, type JupiterSpotOptions } from "../src/rails/spot/jupiter.js";
+import { JupiterPredictionVenue, type JupiterPredictionVenueOptions } from "../src/rails/prediction/jupiter.js";
+
+/** The Jupiter spot venue behind its category router: the RailAdapter the executor and API see. */
+export const jupiterSpot = (o: JupiterSpotOptions) => new CategoryRouter({ rail: "spot", venues: [new JupiterSpotVenue(o)], now: o.now });
+export const jupiterPrediction = (o: JupiterPredictionVenueOptions) =>
+  new CategoryRouter({ rail: "prediction", venues: [new JupiterPredictionVenue(o)], now: o.now });
