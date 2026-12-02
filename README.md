@@ -33,9 +33,16 @@ user ─▶ web app ─▶ agent (one line → basket → quote with sponsor)
 
 ```bash
 pnpm install     # also installs the commit message hook
+pnpm dev         # the agent on :8790 and the web app on :5173, with the web app pointed at that agent
 pnpm typecheck
 pnpm test
 ```
+
+`pnpm dev` needs a model in `apps/agent/.env` (`MONK_LLM_BASE_URL`, `MONK_LLM_API_KEY`, `MONK_LLM_MODEL`). Login, quotes
+and orders in the web app also need `VITE_PRIVY_APP_ID` in `apps/web/.env.local`.
+
+This repository is the Solana build for the Busan Blockchain Hackathon. The agent only proposes legs on Solana rails
+(`MONK_RAILS`, see [`apps/agent`](apps/agent/README.md#solana-only)).
 
 Requires Node.js 20+ (`apps/backend` needs 22+) and pnpm 9+. How to run each app and its environment variables are in the app's own README. Commit rules are in [`CONTRIBUTING.md`](CONTRIBUTING.md), instructions for coding
 agents in [`AGENTS.md`](AGENTS.md). Never commit `.env` or private keys.

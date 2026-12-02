@@ -8,6 +8,7 @@ import { createBackend } from "./backend.js";
 import { backendCatalog, liveCatalog } from "./catalog.js";
 import { modelFromEnv } from "./model.js";
 import { wikipediaSearcher } from "./research.js";
+import { railsFromEnv, restrictToRails } from "./solana.js";
 
 /**
  * Share of each venue fee paid back to the user. Waggle used 70%; the team has not set Monktrader's,
@@ -23,8 +24,13 @@ export function agentFromEnv(env: NodeJS.ProcessEnv = process.env): AgentDeps {
     searcher: wikipediaSearcher(),
     catalog: (() => {
       const backendUrl = env.MONK_BACKEND_URL || DEFAULT_BACKEND_URL;
+      const rails = railsFromEnv(env);
+      // The backend's prediction search answers with Polymarket and Limitless markets, which settle on other chains.
+      // Unless that rail is allowed, markets come from Jupiter's own search, which is the Solana route to them.
+      const live = liveCatalog(!rails || rails.includes("prediction") ? { backendUrl } : {});
       // The backend's synced catalog first; the venues read live when it is down or empty.
-      return backendCatalog({ backendUrl, fallback: liveCatalog({ backendUrl }) });
+      const catalog = backendCatalog({ backendUrl, fallback: live });
+      return rails ? restrictToRails(catalog, rails) : catalog;
     })(),
   };
 }

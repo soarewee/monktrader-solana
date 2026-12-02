@@ -45,6 +45,22 @@ them afterwards leaves a thin or empty basket. So after the first round of ideas
 4. If the source check then leaves fewer than three legs, the model is asked once more, with the list of what
    failed so it does not propose the same thing again.
 
+### Solana only
+
+This build trades on Solana. The backend's catalog still lists every venue it can execute on, so the agent narrows
+it (`src/solana.ts`): a product or prediction market on a rail outside `MONK_RAILS` never becomes a leg or another
+route for one. The default is `jupiter-swap,jupiter-prediction`.
+
+- The menu is the part of the backend's menu that one of those rails lists: 33 tickers on 2026-12-02 (13 stocks as
+  xStocks, 20 tokens). The backend's menu is built from perp tickers, so a stock that only exists as an xStock
+  (SPYx, for example) is not on it yet.
+- Nothing can be shorted until a Solana perp venue is attached: a short leg is dropped with "can only be shorted
+  through a perp, and none is listed".
+- Prediction markets come from Jupiter's search (Polymarket through Jupiter), not from the backend's router, whose
+  markets settle on Polygon and Base.
+- When the backend attaches another Solana venue, add its rail to `MONK_RAILS` and its products join the menu. A new
+  rail name also has to be added to `Rail` and `VENUE_MIN_USD` in `src/basket.ts`. `MONK_RAILS=all` lifts the limit.
+
 ### No source, no leg
 
 A relationship the model made up is the user's loss, so the source check is done in code, not on the model's word.

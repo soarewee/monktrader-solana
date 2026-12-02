@@ -8,6 +8,7 @@
   },
   "scripts": {
     "prepare": "git config core.hooksPath .githooks",
+    "dev": "node scripts/dev.mjs",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test"
   },
