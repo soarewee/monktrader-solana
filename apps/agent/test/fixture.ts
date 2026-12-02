@@ -18,6 +18,10 @@ export function scriptedModel(script: {
   refit?: (user: string) => unknown[];
   /** Entities whose quote the model says does not show they fit the take. Defaults to none. */
   misfits?: string[];
+  /** Searches the model plans to find pages that gather the answer. Defaults to none, so nothing is discovered. */
+  plan?: string[];
+  /** What the model extracts from the pages those searches found. */
+  found?: unknown[];
   /** How the model reads the take. Defaults to "needs no reading". */
   reading?: string;
 }): Model & { calls: string[] } {
@@ -26,6 +30,8 @@ export function scriptedModel(script: {
     calls,
     async complete({ system, user }) {
       calls.push(user);
+      if (system.includes("plan the web searches")) return JSON.stringify({ queries: script.plan ?? [] });
+      if (system.includes("pages found for it")) return JSON.stringify({ links: script.found ?? [] });
       if (system.includes("Before any research")) return JSON.stringify({ slang: null, reading: script.reading ?? null });
       if (system.includes("structure it")) return JSON.stringify(script.intent(user));
       if (system.includes("find prediction markets")) return JSON.stringify({ queries: script.queries ?? [] });

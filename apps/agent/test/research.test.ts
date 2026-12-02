@@ -71,6 +71,45 @@ describe("two-sentence citation", () => {
   });
 });
 
+describe("search first", () => {
+  const LIST_PAGE = {
+    url: "https://en.wikipedia.org/wiki/PayPal_Mafia",
+    title: "PayPal Mafia",
+    text: "The PayPal Mafia is a group of former PayPal employees and founders.\nPeter Thiel, a PayPal co-founder, went on to co-found Palantir Technologies in 2003.\nMax Levchin later founded Affirm.",
+  };
+  const palantir = { entity: "Palantir", kind: "company", tickers: ["PLTR"], path: ["PayPal Mafia", "Peter Thiel", "co-founded", "Palantir"], side: "long", why: "Thiel co-founded it.", query: "Peter Thiel co-founded Palantir" };
+  const intent = { theme: "Back the PayPal mafia", stance: "long" as const, amountUsd: 100, horizon: null, mode: "paper" as const, exclude: [] };
+
+  it("takes candidates from a page that gathers the answer, with the sentence that states each", async () => {
+    const asked: string[] = [];
+    const searcher = { search: async (query: string) => (asked.push(query), query === "PayPal Mafia members companies founded" ? [LIST_PAGE] : []) };
+    const model = scriptedModel({
+      intent: () => ({}),
+      links: [],
+      citations: {},
+      plan: ["PayPal Mafia members companies founded"],
+      found: [
+        { ...palantir, doc: 0, quote: "Peter Thiel, a PayPal co-founder, went on to co-found Palantir Technologies in 2003." },
+        // Not on the page: the model added it from memory, so it is left out.
+        { ...palantir, entity: "Tesla", tickers: ["TSLA"], doc: 0, quote: "Elon Musk, another member, became chief executive of Tesla." },
+      ],
+    });
+    const { sourced } = await research({ model, searcher }, intent);
+    expect(sourced.map((l) => l.entity)).toEqual(["Palantir"]);
+    expect(sourced[0].evidence).toEqual({ url: LIST_PAGE.url, title: "PayPal Mafia", quote: "Peter Thiel, a PayPal co-founder, went on to co-found Palantir Technologies in 2003." });
+    // The sentence came with the candidate, so no second search was needed for it.
+    expect(asked).toEqual(["PayPal Mafia members companies founded"]);
+  });
+
+  it("goes on with what the model knows when the search is down", async () => {
+    const down = { search: async () => Promise.reject(new Error("503")) };
+    const model = scriptedModel({ intent: () => ({}), links: ELON_LINKS, citations: ELON_CITATIONS, plan: ["anything"] });
+    const { sourced, dropped } = await research({ model, searcher: down }, intent);
+    expect(sourced).toEqual([]);
+    expect(dropped.every((d) => d.reason === "could not reach a source to check this link")).toBe(true);
+  });
+});
+
 describe("source lookup", () => {
   it("says so when the source could not be reached, and searches a shared page once", async () => {
     const model = scriptedModel({ intent: () => ({}), links: ELON_LINKS.slice(0, 2).map((l) => ({ ...l, query: "same page" })), citations: ELON_CITATIONS });

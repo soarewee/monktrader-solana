@@ -248,6 +248,7 @@ export function liveCatalog(config: LiveCatalogConfig = {}): Catalog {
       yesAsk: number | null;
       noAsk: number | null;
       volume24hUsd: number;
+      liquidityUsd?: number;
       closesAt: string | null;
       url: string;
       executable: boolean;
@@ -262,8 +263,10 @@ export function liveCatalog(config: LiveCatalogConfig = {}): Catalog {
       const no = c.noAsk ?? 0;
       if (!(yes > 0.03 && yes < 0.97 && no > 0.03 && no < 0.97)) continue;
       if (c.closesAt && Date.parse(c.closesAt) < soonMs) continue;
-      // Volume floor only for Polymarket: Limitless is thin by nature and the backend quote rejects what can't fill.
-      if (c.venue === "polymarket" && c.volume24hUsd < minVolume) continue;
+      // A floor only for Polymarket: Limitless is thin by nature and the backend quote rejects what can't fill.
+      // A quiet day does not make a market dead: one with a deep book passes too. (The market for a club's
+      // relegation had $42k resting and $9,965 traded that day, and was cut by $35.)
+      if (c.venue === "polymarket" && c.volume24hUsd < minVolume && (c.liquidityUsd ?? 0) < minVolume) continue;
       out.push({
         marketId: c.marketId, rail: "prediction", venue: c.venue, title: c.title, rules: c.rules, url: c.url,
         closesAt: c.closesAt ?? "", yesPriceUsd: yes, noPriceUsd: no, volumeUsd: c.volume24hUsd,

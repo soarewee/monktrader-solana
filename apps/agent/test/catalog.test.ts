@@ -116,6 +116,7 @@ describe("live catalog with the backend prediction router", () => {
     { venue: "polymarket", marketId: "0xpm", title: "Trump out as President before 2027?", rules: "Resolves yes if...", yesAsk: 0.22, noAsk: 0.79, liquidityUsd: 9e5, volume24hUsd: 40_000, closesAt: "2027-01-01T00:00:00.000Z", url: "https://polymarket.com/event/trump-out", matchKeys: ["pm:trump-out"], executable: true },
     { venue: "limitless", marketId: "trump-out-2027", title: "Trump out as President before 2027?", rules: "Same question.", yesAsk: 0.25, noAsk: 0.76, liquidityUsd: 0, volume24hUsd: 50, closesAt: "2027-01-01T00:00:00.000Z", url: "https://limitless.exchange/markets/trump-out-2027", matchKeys: ["pm:trump-out"], executable: true },
     { venue: "polymarket", marketId: "0xthin", title: "Thin market", rules: "r", yesAsk: 0.4, noAsk: 0.61, liquidityUsd: 1, volume24hUsd: 10, closesAt: "2027-01-01T00:00:00.000Z", url: "u", matchKeys: [], executable: true },
+    { venue: "polymarket", marketId: "0xquiet", title: "Quiet day, deep book", rules: "r", yesAsk: 0.17, noAsk: 0.84, liquidityUsd: 42_000, volume24hUsd: 9_965, closesAt: "2027-07-01T00:00:00.000Z", url: "u", matchKeys: [], executable: true },
     { venue: "polymarket", marketId: "0xdone", title: "Decided", rules: "r", yesAsk: 0.995, noAsk: 0.006, liquidityUsd: 1, volume24hUsd: 90_000, closesAt: "2027-01-01T00:00:00.000Z", url: "u", matchKeys: [], executable: true },
   ];
   const fake = (async (input: URL | RequestInfo) => {
@@ -129,6 +130,8 @@ describe("live catalog with the backend prediction router", () => {
     expect(markets.map((m) => [m.rail, m.venue, m.marketId])).toEqual([
       ["prediction", "polymarket", "0xpm"],
       ["prediction", "limitless", "trump-out-2027"],
+      // Under the volume floor that day, kept for its resting liquidity.
+      ["prediction", "polymarket", "0xquiet"],
     ]);
     expect(markets[1]).toMatchObject({ yesPriceUsd: 0.25, rules: "Same question.", url: "https://limitless.exchange/markets/trump-out-2027" });
   });

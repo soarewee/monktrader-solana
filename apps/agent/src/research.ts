@@ -37,7 +37,23 @@ const LinkSchema = z.object({
 });
 export type Link = z.infer<typeof LinkSchema>;
 
-const ExpansionSchema = z.object({ links: z.array(LinkSchema).max(12) });
+/**
+ * One unusable link must not cost the whole answer: models list a private company with no ticker, and the rest of
+ * the list is fine. Links that do not fit the shape are left out; the others are kept.
+ */
+const lenientLinks = <T extends z.ZodTypeAny>(link: T) =>
+  z.array(z.unknown()).transform((items, ctx) => {
+    const parsed = items.map((item) => link.safeParse(item));
+    const kept = parsed.flatMap((p) => (p.success ? [p.data as z.infer<T>] : []));
+    // Every link unusable is a wrong answer, not a short one: report it so the model is asked again.
+    const firstError = parsed.find((p) => !p.success);
+    if (kept.length === 0 && firstError && !firstError.success) {
+      for (const issue of firstError.error.issues) ctx.addIssue({ ...issue, path: [0, ...issue.path] });
+    }
+    return kept.slice(0, 12);
+  });
+
+const ExpansionSchema = z.object({ links: lenientLinks(LinkSchema) });
 
 const ReadingSchema = z.object({
   /** What the slang, meme or nickname in the take means, as people use it. Null when there is none. */
@@ -323,6 +339,79 @@ export function anySource(...sources: Searcher[]): Searcher {
   };
 }
 
+// --- search first: find the page that already gathers the answer, and take the candidates from it ---
+
+const SearchPlanSchema = z.object({ queries: z.array(z.string().min(1)).max(4) });
+
+const PLAN_SYSTEM = `You plan the web searches for one investing "take". The best evidence is a page that already gathers the
+answer: a list, a profile of the group, an article naming who belongs and what they went on to found, run or fund.
+
+Write up to 3 searches a person would type to find such pages. Keep them short. Spell names out: put a firm's full
+name next to its initials or nickname. Vary the angle: the group's own page, "alumni" or "former employees who
+founded", "companies founded by". When the take is not about a group of people or companies (one asset, a price
+view, a macro event), return no queries.
+
+Return JSON: { "queries": [ ... ] }`;
+
+const FoundSchema = z.object({ links: lenientLinks(LinkSchema.extend({ doc: z.number().int(), quote: z.string().min(1) })) });
+
+const EXTRACT_SYSTEM = `You are the research step of Monktrader, a vibe investing app. You get a user's "take" and pages found for it.
+From what these pages state, and only from that, list the things one can trade that the take leads to: public
+companies, crypto tokens, commodities. Do not add a name from memory; a name no page states is left out.
+
+Return JSON: { "links": [ {
+  "entity": the company, token or commodity (never a person),
+  "kind": "company" | "token" | "commodity",
+  "tickers": tickers it trades under, most common first,
+  "path": the chain from the take to the entity, e.g. ["PayPal Mafia", "Peter Thiel", "co-founded", "Palantir"],
+  "side": "long" or "short" for this entity given the user's stance,
+  "why": one short line the user will read as the reason this is in the basket,
+  "query": a short web search that would confirm this one relationship, e.g. "Peter Thiel co-founded Palantir",
+  "doc": the index of the page that states it,
+  "quote": one sentence copied character for character from that page that states the relationship and names the entity
+} ] }
+
+Most important first, at most 10. Prefer large, widely traded names: the next step keeps only what our venues list.`;
+
+/** How much of each found page the model reads. Lists of members sit in the body, so this is generous. */
+const PAGE_BUDGET = 7000;
+
+/**
+ * Candidates taken from pages instead of the model's memory, each already carrying the sentence that states it.
+ * Empty when the take is not about a group, when nothing was found, or when the search is down: the caller then
+ * goes on with what the model knows.
+ */
+export async function discover(model: Model, searcher: Searcher, intent: Intent, reading?: string): Promise<SourcedLink[]> {
+  const take = `Take: ${intent.theme}\n${reading ? `Read as: ${reading}\n` : ""}Stance: ${intent.stance}`;
+  const { queries } = await askJson(model, SearchPlanSchema, { system: PLAN_SYSTEM, user: take });
+  if (queries.length === 0) return [];
+  const results = await Promise.allSettled(queries.slice(0, 3).map((query) => searcher.search(query, 3)));
+  const pages: Doc[] = [];
+  for (const doc of results.flatMap((r) => (r.status === "fulfilled" ? r.value : []))) {
+    if (pages.length < 6 && !pages.some((seen) => seen.url === doc.url)) pages.push(doc);
+  }
+  if (pages.length === 0) return [];
+  const shown = pages.map((doc, i) => `[${i}] ${doc.title} (${doc.url})\n${doc.text.slice(0, PAGE_BUDGET)}`).join("\n\n");
+  const { links } = await askJson(model, FoundSchema, {
+    system: EXTRACT_SYSTEM,
+    user: `${take}\nExclude: ${intent.exclude.join(", ") || "nothing"}\n\nPages:\n${shown}`,
+  });
+  const excluded = intent.exclude.map(normalize);
+  const found: SourcedLink[] = [];
+  for (const { doc: index, quote, ...link } of links) {
+    const doc = pages[index];
+    // Same rule as any citation: the sentence is on the page, word for word, and the page names the entity.
+    if (!doc || !supports(doc, quote, link)) continue;
+    if (excluded.some((name) => name && normalize(link.entity).includes(name))) continue;
+    if (found.some((seen) => normalize(seen.entity) === normalize(link.entity))) continue;
+    found.push({ ...link, evidence: { url: doc.url, title: doc.title, quote: quote.trim() } });
+  }
+  return found;
+}
+
+/** How many links are checked against sources at once. Each check is a search and a model call. */
+const CHECKS_AT_ONCE = 4;
+
 class SourceUnreachable extends Error {}
 
 /** Below this many sourced links we ask the model once more for replacements from the menu. */
@@ -334,7 +423,14 @@ export async function research(
 ): Promise<{ sourced: SourcedLink[]; dropped: DroppedLink[]; reading?: string }> {
   // A reading we could not get is not a reason to stop: the take is then checked in its own words.
   const reading = await readTake(deps.model, intent.theme).catch(() => undefined);
-  const ideas = await expandTheme(deps.model, intent, reading);
+  // Two ways to candidates, side by side: pages that already gather the answer, and what the model knows.
+  const [found, recalled] = await Promise.all([
+    discover(deps.model, deps.searcher, intent, reading).catch(() => [] as SourcedLink[]),
+    expandTheme(deps.model, intent, reading),
+  ]);
+  // What a page stated comes first; the model's own ideas fill in behind it.
+  const proven = new Map(found.map((link) => [normalize(link.entity), link.evidence]));
+  const ideas: Link[] = [...found.map(({ evidence: _evidence, ...link }) => link), ...recalled.filter((link) => !proven.has(normalize(link.entity)))];
   // What the source has to show: the take, and how we read it when it needed reading.
   const take = reading ? `${intent.theme}\nRead as: ${reading}` : intent.theme;
   // Without a menu (venue data unreachable) the ideas go through as they are and product mapping drops what is not listed.
@@ -360,22 +456,34 @@ export async function research(
   const sourced: SourcedLink[] = [];
   const dropped: DroppedLink[] = [...fitted.dropped];
   const check = async (links: Link[]) => {
-    // One link at a time: search providers rate-limit bursts, and order is the model's ranking.
-    for (const link of links) {
-      if (sourced.some((done) => done.entity === link.entity)) continue;
-      const drop = (reason: string) => dropped.push({ entity: link.entity, side: link.side, reason });
-      try {
-        const evidence = await cite(deps.model, searcher, link, take);
-        if (!evidence) drop("no source we could verify for this link");
-        // Only a take that sets a condition has something more to show than the relationship itself.
-        else if (reading && !(await holds(deps.model, take, link, evidence))) drop("the source we found does not show it fits your take");
-        else sourced.push({ ...link, evidence });
-      } catch (err) {
-        // A search that failed is not the same as "no source": the link may be true, we just could not check it.
-        // A model that could not produce a citation counts as no source. Either way, no leg.
-        drop(err instanceof SourceUnreachable ? "could not reach a source to check this link" : "no source we could verify for this link");
+    const fresh = links.filter((link, i) => !sourced.some((done) => done.entity === link.entity) && links.findIndex((l) => l.entity === link.entity) === i);
+    // Each link is its own question ("did X found Y?"), so they are asked side by side, a few at a time, and
+    // the results are kept in the model's order.
+    const verdicts: (Evidence | string)[] = new Array(fresh.length);
+    let next = 0;
+    const worker = async () => {
+      for (let i = next++; i < fresh.length; i = next++) {
+        const link = fresh[i];
+        try {
+          // A candidate that came from a page already has its sentence; the others are searched for.
+          const evidence = proven.get(normalize(link.entity)) ?? (await cite(deps.model, searcher, link, take));
+          if (!evidence) verdicts[i] = "no source we could verify for this link";
+          // Only a take that sets a condition has something more to show than the relationship itself.
+          else if (reading && !(await holds(deps.model, take, link, evidence))) verdicts[i] = "the source we found does not show it fits your take";
+          else verdicts[i] = evidence;
+        } catch (err) {
+          // A search that failed is not the same as "no source": the link may be true, we just could not check it.
+          // A model that could not produce a citation counts as no source. Either way, no leg.
+          verdicts[i] = err instanceof SourceUnreachable ? "could not reach a source to check this link" : "no source we could verify for this link";
+        }
       }
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(CHECKS_AT_ONCE, fresh.length) }, worker));
+    fresh.forEach((link, i) => {
+      const verdict = verdicts[i];
+      if (typeof verdict === "string") dropped.push({ entity: link.entity, side: link.side, reason: verdict });
+      else sourced.push({ ...link, evidence: verdict });
+    });
   };
   await check(fitted.links);
 

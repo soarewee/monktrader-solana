@@ -13,7 +13,7 @@ const USAGE = `pnpm monk <command>
   markets <keywords>                                      open prediction markets for a keyword (no model needed)
   take "<one sentence>" [--answer "<reply>"] [--paper]    run the agent; quotes if MONK_BACKEND_TOKEN is set,
                                                           --paper also places the paper trade
-  grade [--models a,b,c] [--only take-id,...] [--out f.md]  run the demo takes and score the baskets. --models runs
+  grade [--models a,b,c] [--only take-id,...] [--runs n] [--out f.md]  run the demo takes and score the baskets. --models runs
                                                           each model id on the same endpoint and compares score,
                                                           failures and model wait; --out saves the table`;
 
@@ -64,7 +64,10 @@ async function main(): Promise<void> {
     const models = flag("models")?.split(",").map((m) => m.trim()).filter(Boolean);
     const only = flag("only")?.split(",");
     const out = flag("out");
-    const takes = only ? DEMO_TAKES.filter((take) => only.includes(take.id)) : DEMO_TAKES;
+    const picked = only ? DEMO_TAKES.filter((take) => only.includes(take.id)) : DEMO_TAKES;
+    // --runs 3 asks each take three times: one run cannot tell a better model or prompt from luck.
+    const repeat = Math.max(1, Math.min(10, Number(flag("runs") ?? 1) || 1));
+    const takes = Array.from({ length: repeat }, () => picked).flat();
     // One searcher and one catalog for every model: pages and listings are fetched once and each model sees the same ones.
     const base = agentFromEnv({ ...process.env, MONK_LLM_MODEL: models?.[0] ?? process.env.MONK_LLM_MODEL });
     const runs: ModelRun[] = [];
