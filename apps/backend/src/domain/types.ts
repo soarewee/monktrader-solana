@@ -9,14 +9,18 @@
  */
 import { z } from "zod";
 
-export const RailSchema = z.enum(["jupiter-swap", "jupiter-prediction", "prediction"]);
+/**
+ * One rail per product category; each is a router over the venues that serve it. `jupiter-swap` and
+ * `jupiter-prediction` are the pre-router rails and go away once Jupiter runs as a venue.
+ */
+export const RailSchema = z.enum(["perp", "spot", "earn", "prediction", "jupiter-swap", "jupiter-prediction"]);
 export type Rail = z.infer<typeof RailSchema>;
 
-/** Prediction venues the router knows. Opinion is search/compare only (never executed). */
-export const PredictionVenueSchema = z.enum(["polymarket", "limitless", "opinion"]);
-export type PredictionVenueName = z.infer<typeof PredictionVenueSchema>;
+/** Every venue a router can send an order to. */
+export const VenueIdSchema = z.enum(["jupiter", "raydium", "phoenix", "pacifica", "jupiter-lend", "kamino"]);
+export type VenueId = z.infer<typeof VenueIdSchema>;
 
-/** Both prediction rails take an outcome; `prediction` (the router) also names the venue. */
+/** Prediction rails take an outcome. */
 export const isPredictionRail = (rail: Rail): boolean => rail === "jupiter-prediction" || rail === "prediction";
 
 export const SideSchema = z.enum(["long", "short"]);
@@ -28,6 +32,7 @@ export const AssetClassSchema = z.enum([
   "private", // pre-IPO / PreStocks SPV — capped weight + warning required
   "commodity",
   "prediction",
+  "cash", // stablecoin deposits on the earn rail
 ]);
 export type AssetClass = z.infer<typeof AssetClassSchema>;
 
@@ -51,8 +56,8 @@ export const BasketLegSchema = z
     weight: z.number().positive().max(1),
     /** Prediction markets only: which outcome to buy. */
     outcome: z.enum(["yes", "no"]).optional(),
-    /** `prediction` rail only: the venue the agent picked; `productId` is that venue's market id. */
-    venue: PredictionVenueSchema.optional(),
+    /** Pins the venue; unset lets the rail's router pick the best venue for the user. */
+    venue: VenueIdSchema.optional(),
     sources: z.array(z.string()).default([]),
     /**
      * First 16 bytes of the leg's AdFi Decision Record hash, set by the agent on sponsored legs. Rails that have a
@@ -70,15 +75,15 @@ export const BasketLegSchema = z
     if (!isPredictionRail(leg.rail) && leg.outcome) {
       ctx.addIssue({ code: "custom", message: "outcome only valid on prediction legs", path: ["outcome"] });
     }
-    if (leg.rail === "prediction" && !leg.venue) {
-      ctx.addIssue({ code: "custom", message: "prediction leg requires venue", path: ["venue"] });
+    // Only perps can short. Prediction "short" is buying the No outcome.
+    if (leg.side === "short" && leg.rail !== "perp") {
+      ctx.addIssue({ code: "custom", message: `${leg.rail} cannot short; use a perp or a prediction 'no' outcome`, path: ["side"] });
     }
-    if (leg.rail !== "prediction" && leg.venue) {
-      ctx.addIssue({ code: "custom", message: "venue only valid on prediction-rail legs", path: ["venue"] });
+    if (leg.rail === "earn" && leg.assetClass !== "cash") {
+      ctx.addIssue({ code: "custom", message: "earn legs are assetClass cash", path: ["assetClass"] });
     }
-    // No Solana perp venue yet: nothing can be shorted. Prediction "short" is buying the No outcome.
-    if (leg.side === "short") {
-      ctx.addIssue({ code: "custom", message: `${leg.rail} cannot short; use a prediction 'no' outcome`, path: ["side"] });
+    if (leg.assetClass === "cash" && leg.rail !== "earn") {
+      ctx.addIssue({ code: "custom", message: "cash is only valid on the earn rail", path: ["assetClass"] });
     }
   });
 export type BasketLeg = z.infer<typeof BasketLegSchema>;
@@ -113,6 +118,19 @@ export interface Quote {
   expiresAt: number; // epoch ms
   /** Venue-specific payload needed by buildTx (order response, l2 snapshot, ...). */
   venueData?: unknown;
+  /** The venue the router picked; execution after approval goes only here. */
+  venue?: VenueId;
+  /** Every other venue the router asked, with its score or why it couldn't quote. */
+  alternatives?: Alternative[];
+}
+
+/** A venue the router compared but didn't pick. */
+export interface Alternative {
+  venue: VenueId;
+  score?: number;
+  expectedPrice?: number;
+  feeUsd?: number;
+  error?: string;
 }
 
 export type SignerKind = "solana";
@@ -146,6 +164,8 @@ export interface Fill {
 
 export interface Position {
   rail: Rail;
+  /** The venue holding it (set by the category routers). */
+  venue?: VenueId;
   productId: string;
   side: Side;
   size: number;

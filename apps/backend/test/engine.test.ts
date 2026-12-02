@@ -212,3 +212,20 @@ describe("loadEnv", () => {
     expect(loadEnv({ ...min, EXECUTION_MODE: "live   # careful" }).EXECUTION_MODE).toBe("live");
   });
 });
+
+import { CategoryRouter } from "../src/rails/router/router.js";
+import { fakeVenue } from "./_venue.js";
+
+describe("executeApproved with a category router", () => {
+  it("executeApproved re-quotes only the pinned venue", async () => {
+    const a = fakeVenue("jupiter", 100);
+    const b = fakeVenue("raydium", 99); // cheaper by execute time
+    const router = new CategoryRouter({ rail: "spot", venues: [a, b], now: () => NOW });
+    const spot = { ...leg, rail: "spot" as const };
+    const ex = new Executor([router], { mode: "live", allowLive: true, signers: { solana: { kind: "solana", address: "Owner", sign: async () => null } }, now: () => NOW });
+    const [r] = await ex.executeApproved([spot], new Map([[spot.id, { expectedPrice: 100, venue: "jupiter" as const }]]), { maxDriftBps: 100 });
+    expect(b.quote).not.toHaveBeenCalled();
+    expect(r!.fill?.ref).toBe("jupiter-sig");
+    expect(r!.quote?.venue).toBe("jupiter");
+  });
+});

@@ -1,4 +1,4 @@
-import type { ExecutableLeg, ExecutionMode, Fill, PreparedTx, Quote, Rail } from "../domain/types.js";
+import type { ExecutableLeg, ExecutionMode, Fill, PreparedTx, Quote, Rail, VenueId } from "../domain/types.js";
 import type { RailAdapter, Signer } from "../rails/RailAdapter.js";
 
 export class LiveTradingDisabledError extends Error {
@@ -24,6 +24,8 @@ export interface LegResult {
   error?: string;
   /** Non-fatal note, e.g. paper fill recorded although the tx could not be built. */
   warning?: string;
+  /** The venue the leg was quoted/filled on (category routers). */
+  venue?: VenueId;
 }
 
 export class Executor {
@@ -56,7 +58,8 @@ export class Executor {
           prepared = { legId: leg.id, rail: leg.rail, signer: "solana", quote, payload: null };
         }
         fill = await adapter.simulateFill(prepared);
-        return warning ? { leg, quote, fill, warning } : { leg, quote, fill };
+        const venue = quote.venue ? { venue: quote.venue } : {};
+        return warning ? { leg, quote, fill, warning, ...venue } : { leg, quote, fill, ...venue };
       } else {
         const prepared = await adapter.buildTx(leg, quote);
         if (!this.opts.allowLive) throw new LiveTradingDisabledError();
@@ -64,7 +67,7 @@ export class Executor {
         if (!signer) return { leg, quote, error: `no ${prepared.signer} signer configured` };
         fill = await adapter.submit(prepared, signer);
       }
-      return { leg, quote, fill };
+      return { leg, quote, fill, ...(quote.venue ? { venue: quote.venue } : {}) };
     } catch (e) {
       if (e instanceof LiveTradingDisabledError) throw e;
       return { leg, error: e instanceof Error ? e.message : String(e) };
@@ -74,17 +77,18 @@ export class Executor {
   /**
    * Live execution of a user-approved basket. Each leg is re-quoted; if the fresh price is worse
    * than the approved one by more than maxDriftBps (long: higher, short: lower) the leg is refused
-   * and nothing is signed for it.
+   * and nothing is signed for it. A leg quoted by a category router is re-quoted only on the venue it was approved on.
    */
-  async executeApproved(legs: ExecutableLeg[], approved: Map<string, Pick<Quote, "expectedPrice">>, opts: { maxDriftBps: number }): Promise<LegResult[]> {
+  async executeApproved(legs: ExecutableLeg[], approved: Map<string, Pick<Quote, "expectedPrice" | "venue">>, opts: { maxDriftBps: number }): Promise<LegResult[]> {
     if (this.opts.mode !== "live" || !this.opts.allowLive) throw new LiveTradingDisabledError();
     const tol = opts.maxDriftBps / 10_000;
     // Phase 1: re-quote every leg. The user approved a whole (often hedged) basket, so any refusal
     // aborts the basket before anything is signed.
     const checked = await Promise.all(
-      legs.map(async (leg): Promise<{ leg: ExecutableLeg; quote?: Quote; error?: string }> => {
-        const ok = approved.get(leg.id);
-        if (!ok) return { leg, error: "leg not approved" };
+      legs.map(async (given): Promise<{ leg: ExecutableLeg; quote?: Quote; error?: string }> => {
+        const ok = approved.get(given.id);
+        if (!ok) return { leg: given, error: "leg not approved" };
+        const leg = ok.venue ? { ...given, venue: ok.venue } : given;
         const adapter = this.adapters.get(leg.rail);
         if (!adapter) return { leg, error: `no adapter for rail ${leg.rail}` };
         try {
@@ -110,7 +114,7 @@ export class Executor {
           const prepared = await adapter.buildTx(leg, quote!);
           const signer = this.opts.signers?.[prepared.signer];
           if (!signer) return { leg, quote, error: `no ${prepared.signer} signer configured` };
-          return { leg, quote, fill: await adapter.submit(prepared, signer) };
+          return { leg, quote, fill: await adapter.submit(prepared, signer), ...(quote?.venue ? { venue: quote.venue } : {}) };
         } catch (e) {
           return { leg, quote, error: e instanceof Error ? e.message : String(e) };
         }

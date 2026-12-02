@@ -6,7 +6,7 @@ const p = (o: Partial<CatalogProduct> & Pick<CatalogProduct, "productId" | "enti
   rail: "perp", venue: "xyz", symbol: o.entityKey, name: o.productId, kind: "perp", shortable: true, liquidityUsd: 1e7, volume24hUsd: 1e6, ...o,
 });
 const m = (o: Partial<CatalogMarket> & Pick<CatalogMarket, "marketId" | "title">): CatalogMarket => ({
-  venue: "polymarket", eventTitle: o.title, rules: "r", url: "u", closesAt: "2027-06-01T00:00:00.000Z", tags: [], matchKeys: [], volumeUsd: 50_000, liquidityUsd: 1000, executable: true, ...o,
+  venue: "jupiter", eventTitle: o.title, rules: "r", url: "u", closesAt: "2027-06-01T00:00:00.000Z", tags: [], matchKeys: [], volumeUsd: 50_000, liquidityUsd: 1000, executable: true, ...o,
 });
 
 const T1 = new Date("2026-11-28T00:00:00Z");
@@ -31,7 +31,7 @@ const MARKETS: CatalogMarket[] = [
   m({ marketId: "0xnba", title: "Lakers win the NBA Finals?", tags: ["Sports"], volumeUsd: 2_000_000 }),
   m({ marketId: "0xsoon", title: "Fed speaker says rates today?", closesAt: "2026-11-29T01:30:00.000Z" }),
   m({ marketId: "0xthin", title: "Fed tiny market", volumeUsd: 10 }),
-  m({ marketId: "7", venue: "opinion", title: "Fed cuts rates in December?", executable: false }),
+  m({ marketId: "7", venue: "phoenix", title: "Fed cuts rates in December?", executable: false }),
 ];
 
 /** Shared behaviour both catalog stores must have (memory in the unit suite, Postgres in test:pg). */
@@ -42,8 +42,8 @@ export function catalogStoreContract(name: string, make: () => Promise<CatalogSt
       s = await make();
       await s.upsertProducts("phoenix", PRODUCTS.filter((x) => x.rail === "perp"), T1);
       await s.upsertProducts("jupiter", PRODUCTS.filter((x) => x.rail === "jupiter-swap"), T1);
-      await s.upsertMarkets("polymarket", MARKETS.filter((x) => x.venue === "polymarket"), T1);
-      await s.upsertMarkets("opinion", MARKETS.filter((x) => x.venue === "opinion"), T1);
+      await s.upsertMarkets("jupiter-prediction", MARKETS.filter((x) => x.venue === "jupiter"), T1);
+      await s.upsertMarkets("second-source", MARKETS.filter((x) => x.venue === "phoenix"), T1);
     });
 
     it("listed: every perp ticker once per asset class (the model's menu)", async () => {
@@ -73,7 +73,7 @@ export function catalogStoreContract(name: string, make: () => Promise<CatalogSt
 
     it("predictions: every word must match, liquid, open for at least an hour, most traded first", async () => {
       const rows = await s.predictions("fed rates", { now: NOW });
-      expect(rows.map((r) => `${r.venue}:${r.marketId}`)).toEqual(["polymarket:0xfed", "opinion:7"]);
+      expect(rows.map((r) => `${r.venue}:${r.marketId}`)).toEqual(["jupiter:0xfed", "phoenix:7"]);
       expect((await s.predictions("fed rates", { now: NOW, executableOnly: true })).map((r) => r.marketId)).toEqual(["0xfed"]);
     });
     it("predictions: tag filter and empty query browse a topic", async () => {
@@ -81,15 +81,15 @@ export function catalogStoreContract(name: string, make: () => Promise<CatalogSt
     });
 
     it("upsert tolerates the same id twice in one batch (last one wins)", async () => {
-      await s.upsertMarkets("polymarket", [m({ marketId: "0xdup", title: "dup one" }), m({ marketId: "0xdup", title: "dup two" })], T2);
+      await s.upsertMarkets("jupiter-prediction", [m({ marketId: "0xdup", title: "dup one" }), m({ marketId: "0xdup", title: "dup two" })], T2);
       expect((await s.predictions("dup", { now: NOW })).map((r) => r.title)).toEqual(["dup two"]);
     });
 
     it("sweep: rows a successful sync didn't see are closed; other sources untouched; a row that returns reopens", async () => {
       await s.upsertProducts("phoenix", PRODUCTS.filter((x) => x.rail === "perp" && x.productId !== "io:NVDA"), T2);
       await s.sweep("products", "phoenix", T2);
-      await s.upsertMarkets("polymarket", MARKETS.filter((x) => x.venue === "polymarket" && x.marketId !== "0xfed"), T2);
-      await s.sweep("markets", "polymarket", T2);
+      await s.upsertMarkets("jupiter-prediction", MARKETS.filter((x) => x.venue === "jupiter" && x.marketId !== "0xfed"), T2);
+      await s.sweep("markets", "jupiter-prediction", T2);
       expect((await s.products(["NVDA"], "company")).map((x) => x.productId).sort()).toEqual(["mint-NVDAx", "xyz:NVDA"]);
       expect((await s.predictions("fed rates", { now: NOW })).map((r) => r.marketId)).toEqual(["7"]);
       expect((await s.counts()).products.jupiter).toBe(5);

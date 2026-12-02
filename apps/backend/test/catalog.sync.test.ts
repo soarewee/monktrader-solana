@@ -7,7 +7,7 @@ const prod = (id: string): CatalogProduct => ({
   rail: "perp", productId: id, venue: "hyperliquid", symbol: id, name: id, assetClass: "crypto", kind: "perp", shortable: true, entityKey: id, liquidityUsd: 1, volume24hUsd: 1,
 });
 const mkt = (id: string): CatalogMarket => ({
-  venue: "polymarket", marketId: id, eventTitle: id, title: `fed ${id}`, rules: "", url: "", closesAt: null, tags: [], matchKeys: [], volumeUsd: 1e6, liquidityUsd: 0, executable: true,
+  venue: "jupiter", marketId: id, eventTitle: id, title: `fed ${id}`, rules: "", url: "", closesAt: null, tags: [], matchKeys: [], volumeUsd: 1e6, liquidityUsd: 0, executable: true,
 });
 async function* pages<T>(...ps: T[][]) {
   for (const p of ps) yield p;
@@ -18,12 +18,12 @@ describe("syncCatalog", () => {
     const store = new MemoryCatalogStore();
     const t0 = new Date("2026-11-28T00:00:00Z");
     await store.upsertProducts("phoenix", [prod("BTC"), prod("OLD")], t0);
-    await store.upsertMarkets("polymarket", [mkt("a"), mkt("gone")], t0);
+    await store.upsertMarkets("jupiter-prediction", [mkt("a"), mkt("gone")], t0);
 
     const sources: CatalogSource[] = [
       { kind: "products", name: "phoenix", pages: () => pages([prod("BTC")], [prod("ETH")]) },
       {
-        kind: "markets", name: "polymarket",
+        kind: "markets", name: "jupiter-prediction",
         pages: async function* () {
           yield [mkt("a")];
           throw new Error("gamma 500");
@@ -34,7 +34,7 @@ describe("syncCatalog", () => {
 
     expect(report.sources).toEqual([
       { name: "phoenix", kind: "products", ok: true, count: 2 },
-      { name: "polymarket", kind: "markets", ok: false, count: 1, error: "gamma 500" },
+      { name: "jupiter-prediction", kind: "markets", ok: false, count: 1, error: "gamma 500" },
     ]);
     expect((await store.products(["BTC", "ETH", "OLD"], "token")).map((p) => p.productId).sort()).toEqual(["BTC", "ETH"]);
     // The failed source keeps its old rows: a partial page set must not close markets it simply didn't reach.
@@ -46,11 +46,11 @@ describe("syncCatalog shrink guard", () => {
   it("an empty or collapsed listing is reported as a failure and nothing is closed", async () => {
     const store = new MemoryCatalogStore();
     const t0 = new Date("2026-11-28T00:00:00Z");
-    await store.upsertMarkets("polymarket", Array.from({ length: 10 }, (_, i) => mkt(`m${i}`)), t0);
-    const report = await syncCatalog(store, [{ kind: "markets", name: "polymarket", pages: () => pages([mkt("m0")]) }], () => new Date("2026-11-29T00:00:00Z"));
+    await store.upsertMarkets("jupiter-prediction", Array.from({ length: 10 }, (_, i) => mkt(`m${i}`)), t0);
+    const report = await syncCatalog(store, [{ kind: "markets", name: "jupiter-prediction", pages: () => pages([mkt("m0")]) }], () => new Date("2026-11-29T00:00:00Z"));
     expect(report.sources[0]).toMatchObject({ ok: false, count: 1, error: expect.stringMatching(/only 1 of 10/) });
-    expect((await store.counts()).markets.polymarket).toBe(10);
-    const empty = await syncCatalog(store, [{ kind: "markets", name: "polymarket", pages: () => pages<CatalogMarket>([]) }]);
+    expect((await store.counts()).markets["jupiter-prediction"]).toBe(10);
+    const empty = await syncCatalog(store, [{ kind: "markets", name: "jupiter-prediction", pages: () => pages<CatalogMarket>([]) }]);
     expect(empty.sources[0]).toMatchObject({ ok: false, count: 0 });
   });
 });

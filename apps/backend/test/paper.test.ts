@@ -42,8 +42,8 @@ describe("PaperLedger", () => {
 
   it("keeps the venue of a prediction-router leg so PnL can mark it on the right venue", async () => {
     const l = tmpLedger();
-    await l.record("b3", [{ leg: leg("q", { rail: "prediction", venue: "limitless", outcome: "yes" }), fill: fill("q", { rail: "prediction" }) }]);
-    expect((await new PaperLedger((l as any).path).all())[0]).toMatchObject({ rail: "prediction", venue: "limitless", outcome: "yes" });
+    await l.record("b3", [{ leg: leg("q", { rail: "prediction", venue: "jupiter", outcome: "yes" }), fill: fill("q", { rail: "prediction" }) }]);
+    expect((await new PaperLedger((l as any).path).all())[0]).toMatchObject({ rail: "prediction", venue: "jupiter", outcome: "yes" });
   });
 
   it("empty ledger file returns []", async () => {

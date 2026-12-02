@@ -9,13 +9,13 @@ export class PgPaperLedger implements Ledger {
   async record(basketId: string, results: LegResult[]): Promise<PaperPosition[]> {
     const added: PaperPosition[] = results
       .filter((r) => r.fill?.mode === "paper" && r.fill.status === "filled")
-      .map(({ leg, fill }) => ({
+      .map(({ leg, fill, venue: filledOn }) => ({
         basketId,
         legId: leg.id,
         rail: leg.rail,
         productId: leg.productId,
         ...(leg.outcome ? { outcome: leg.outcome } : {}),
-        ...(leg.venue ? { venue: leg.venue } : {}),
+        ...((filledOn ?? leg.venue) ? { venue: filledOn ?? leg.venue } : {}),
         side: leg.side,
         size: fill!.filledSize,
         entryPrice: fill!.avgPrice,

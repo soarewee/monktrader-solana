@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import type { PredictionVenueName, Rail, Side } from "../../domain/types.js";
+import type { VenueId, Rail, Side } from "../../domain/types.js";
 import type { LegResult } from "../executor.js";
 
 export interface PaperPosition {
@@ -9,8 +9,8 @@ export interface PaperPosition {
   rail: Rail;
   productId: string;
   outcome?: "yes" | "no";
-  /** `prediction` rail only: the venue the leg executed on. */
-  venue?: PredictionVenueName;
+  /** The venue the leg filled on (category routers). */
+  venue?: VenueId;
   side: Side;
   size: number;
   entryPrice: number;
@@ -39,13 +39,13 @@ export class PaperLedger implements Ledger {
   async record(basketId: string, results: LegResult[]): Promise<PaperPosition[]> {
     const added: PaperPosition[] = results
       .filter((r) => r.fill?.mode === "paper" && r.fill.status === "filled")
-      .map(({ leg, fill }) => ({
+      .map(({ leg, fill, venue: filledOn }) => ({
         basketId,
         legId: leg.id,
         rail: leg.rail,
         productId: leg.productId,
         ...(leg.outcome ? { outcome: leg.outcome } : {}),
-        ...(leg.venue ? { venue: leg.venue } : {}),
+        ...((filledOn ?? leg.venue) ? { venue: filledOn ?? leg.venue } : {}),
         side: leg.side,
         size: fill!.filledSize,
         entryPrice: fill!.avgPrice,

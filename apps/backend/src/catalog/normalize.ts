@@ -1,4 +1,4 @@
-import type { PredictionVenueName } from "../domain/types.js";
+import type { VenueId } from "../domain/types.js";
 /** Normalised title key used to match the same question across venues (deterministic, no model). */
 export const titleKey = (title: string): string =>
   `t:${title.toLowerCase().replace(/[^a-z0-9$%. ]+/g, " ").replace(/\s+/g, " ").trim()}`;
@@ -32,7 +32,7 @@ export interface CatalogProduct {
 }
 
 export interface CatalogMarket {
-  venue: PredictionVenueName;
+  venue: VenueId;
   /** The router's `productId` for this market. */
   marketId: string;
   eventTitle: string;
