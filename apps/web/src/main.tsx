@@ -1,10 +1,27 @@
-import { PrivyProvider } from "@privy-io/react-auth";
+import { PrivyProvider, getAccessToken } from "@privy-io/react-auth";
+import { createSolanaRpcFromTransport, createSolanaRpcSubscriptions } from "@solana/kit";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import { PRIVY_APP_ID } from "./lib/api";
+import { API_URL, PRIVY_APP_ID } from "./lib/api";
 import { NoAuthProvider, PrivyAuthProvider } from "./lib/auth";
 import "./style.css";
+
+// Privy's signing screen (the user signs Phoenix withdrawals in the browser) reads the chain: simulate, blockhash,
+// balances. Those reads go through our backend's read-only proxy with the user's login, so no RPC key is in the page.
+const backendRpc = createSolanaRpcFromTransport(async <T,>({ payload, signal }: { payload: unknown; signal?: AbortSignal }): Promise<T> => {
+  const res = await fetch(`${API_URL}/v1/solana/rpc`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${(await getAccessToken()) ?? ""}` },
+    body: JSON.stringify(payload),
+    signal,
+  });
+  return (await res.json()) as T;
+});
+const solanaRpcs = {
+  // Subscriptions are only used for send-and-confirm in Privy; we sign in Privy and send from the backend.
+  "solana:mainnet": { rpc: backendRpc, rpcSubscriptions: createSolanaRpcSubscriptions("wss://api.mainnet-beta.solana.com") },
+};
 
 const root = createRoot(document.getElementById("root")!);
 
@@ -18,6 +35,7 @@ root.render(
           loginMethods: ["email", "google"],
           appearance: { theme: "light", accentColor: "#874A26", logo: "/logo.png" },
           embeddedWallets: { solana: { createOnLogin: "all-users" } },
+          solana: { rpcs: solanaRpcs },
         }}
       >
         <PrivyAuthProvider>

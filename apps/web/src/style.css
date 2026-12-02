@@ -215,6 +215,8 @@ ul.note { padding-left: 1.6rem; }
 .steps-v li.done .step-mark { background: var(--long); border-color: var(--long); color: #fff; }
 .steps-v li.now .step-mark { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
 .step-action { margin-top: .5rem; display: block; }
+.terms-box { max-height: 280px; overflow-y: auto; white-space: pre-wrap; font-size: .85rem; line-height: 1.5; padding: .75rem; border: 1px solid var(--line, #ddd); border-radius: 8px; background: var(--paper, transparent); color: var(--ink); }
+.terms-gate { display: grid; gap: .6rem; }
 .addr-row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 .addr { font: 500 .78rem/1.3 var(--mono); background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: .45rem .6rem; word-break: break-all; }
 

@@ -162,8 +162,8 @@ export interface LivePosition {
   unrealizedPnlUsd: number;
 }
 
-/** Solana-only setup: delegate the server signer, then hold USDC and a little SOL. */
-export type OnboardingStage = "needs_signer" | "needs_funding" | "ready";
+/** Solana-only setup: accept the terms, delegate the server signer, then hold USDC and a little SOL. */
+export type OnboardingStage = "needs_terms" | "needs_signer" | "needs_funding" | "ready";
 
 export interface Onboarding {
   stage: OnboardingStage;
@@ -173,6 +173,8 @@ export interface Onboarding {
   usdc: number;
   sol: number;
   signerInfo: { signerId: string; policyId: string };
+  /** The terms version the user must accept (GET /v1/terms has its text). */
+  termsVersion?: string;
 }
 
 /** A take as this device remembers it. The agent keeps no conversation, so the client holds all of it. */

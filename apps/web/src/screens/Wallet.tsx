@@ -1,5 +1,6 @@
 import { useSigners } from "@privy-io/react-auth";
-import { useCallback, useEffect, useState } from "react";
+import { useSignTransaction, useWallets } from "@privy-io/react-auth/solana";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CopyButton, ErrorNote, Modal } from "../components/ui";
 import { ApiError, backend, explain } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -7,8 +8,9 @@ import { signedUsd } from "../lib/format";
 import { Link, query, useTitle } from "../lib/router";
 import type { LivePosition, Onboarding } from "../lib/types";
 
-/** Solana-only setup: one approval, then a funded wallet. Venue accounts (Phoenix, Pacifica) open with the first order. */
+/** Solana-only setup: the terms, one approval, then a funded wallet. Venue accounts (Phoenix, Pacifica) open with the first order. */
 const STEPS = [
+  { stage: "needs_terms", label: "Read and accept the terms", sub: "What Monktrader does for you, what it can't do, and the risks." },
   { stage: "needs_signer", label: "Let Monktrader place orders for you", sub: "It can place and close orders on the venues we route to. It can never withdraw or send your money." },
   { stage: "needs_funding", label: "Add USDC and a little SOL to your wallet", sub: "Your money stays in your own Solana wallet. SOL pays network fees." },
   { stage: "ready", label: "Ready for real money", sub: "" },
@@ -108,6 +110,8 @@ function WalletSetup() {
   function stageAction() {
     const b = ob!;
     switch (b.stage) {
+      case "needs_terms":
+        return <TermsGate onAccepted={refresh} />;
       case "needs_signer":
         return <button className="btn btn-ink btn-sm" disabled={working} onClick={delegate}>{working ? "Waiting for approval…" : "Allow"}</button>;
       case "needs_funding":
@@ -121,6 +125,102 @@ function WalletSetup() {
         return null;
     }
   }
+}
+
+/** The terms in a scroll box; the box must be scrolled to the end before the checkbox unlocks. */
+function TermsGate({ onAccepted }: { onAccepted: () => Promise<void> }) {
+  const auth = useAuth();
+  const box = useRef<HTMLDivElement>(null);
+  const [terms, setTerms] = useState<{ version: string; text: string } | null>(null);
+  const [reachedEnd, setReachedEnd] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        setTerms(await backend<{ version: string; text: string }>(await auth.getToken(), "/v1/terms"));
+      } catch (e) {
+        setErr(explain(e));
+      }
+    })();
+  }, [auth]);
+
+  const checkEnd = useCallback(() => {
+    const el = box.current;
+    if (el && el.scrollTop + el.clientHeight >= el.scrollHeight - 8) setReachedEnd(true);
+  }, []);
+  // A screen tall enough to show it all needs no scrolling.
+  useEffect(checkEnd, [terms, checkEnd]);
+
+  const accept = async () => {
+    setSaving(true);
+    setErr(null);
+    try {
+      await backend(await auth.getToken(), "/v1/onboarding/terms", { version: terms!.version });
+      await onAccepted();
+    } catch (e) {
+      setErr(explain(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!terms) return <span className="stack-xs">{err ? <ErrorNote>{err}</ErrorNote> : <span className="muted small">Loading the terms…</span>}</span>;
+  return (
+    <span className="stack-xs terms-gate">
+      <div ref={box} className="terms-box" tabIndex={0} role="document" aria-label="Terms of service" onScroll={checkEnd}>{terms.text}</div>
+      <label className={`row-gap small ${reachedEnd ? "" : "muted"}`}>
+        <input type="checkbox" disabled={!reachedEnd} checked={checked} onChange={(e) => setChecked(e.target.checked)} />
+        {reachedEnd ? "I have read and accept these terms" : "Scroll to the end to accept"}
+      </label>
+      <button className="btn btn-ink btn-sm" disabled={!checked || saving} onClick={accept}>{saving ? "Saving…" : "Accept and continue"}</button>
+      <ErrorNote>{err}</ErrorNote>
+    </span>
+  );
+}
+
+const fromBase64 = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+const toBase64 = (bytes: Uint8Array) => btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""));
+
+/**
+ * Moves idle margin from Phoenix back to the wallet. The server can't sign this (it needs a token approval the
+ * signer is not allowed to make), so the user signs it here, in their own wallet.
+ */
+function useWithdrawPhoenix(onDone: () => void) {
+  const auth = useAuth();
+  const { wallets } = useWallets();
+  const { signTransaction } = useSignTransaction();
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const withdraw = async () => {
+    setBusy(true);
+    setResult(null);
+    try {
+      const wallet = wallets.find((w) => w.address === auth.solAddress) ?? wallets[0];
+      if (!wallet) throw new Error("No Solana wallet is connected.");
+      const token = await auth.getToken();
+      const built = await backend<{ transaction: string; amountUsd: number }>(token, "/v1/withdrawals/phoenix", {});
+      const { signedTransaction } = await signTransaction({ transaction: fromBase64(built.transaction), wallet });
+      const sent = await backend<{ status: string; signature?: string; error?: string }>(await auth.getToken(), "/v1/withdrawals/phoenix/submit", { transaction: toBase64(signedTransaction) });
+      setResult(
+        sent.status === "confirmed"
+          ? { ok: true, text: `Withdrew $${built.amountUsd.toFixed(2)} from Phoenix to your wallet.` }
+          : sent.status === "rejected"
+            ? // Nothing was sent; most often the transaction sat unsigned for over a minute and expired.
+              { ok: false, text: `The network refused the withdrawal${sent.error ? ` (${sent.error})` : ""}. Nothing moved; press Withdraw again and approve within a minute.` }
+            : { ok: false, text: `Withdrawal ${sent.status}${sent.error ? `: ${sent.error}` : ""}. Refresh before trying again.` },
+      );
+    } catch (e) {
+      setResult({ ok: false, text: e instanceof ApiError ? explain(e) : (e as Error).message });
+    } finally {
+      setBusy(false);
+      onDone();
+    }
+  };
+  return { withdraw, busy, result };
 }
 
 function LivePositionsCard() {
@@ -144,6 +244,9 @@ function LivePositionsCard() {
     void load();
   }, [load]);
 
+  const phoenix = useWithdrawPhoenix(() => void load());
+  const phoenixIdle = rows?.find((p) => p.venue === "phoenix" && p.productId === "collateral");
+
   const closeAll = async () => {
     setClosing(true);
     try {
@@ -163,6 +266,7 @@ function LivePositionsCard() {
       <div className="row-between"><h2>Real-money positions</h2><button className="link-btn" onClick={load}>Refresh</button></div>
       <ErrorNote>{err}</ErrorNote>
       {rows && rows.length === 0 && <p className="muted small">No real-money positions yet.</p>}
+      {phoenix.result && <p className={`note ${phoenix.result.ok ? "note-ok" : "note-bad"}`}>{phoenix.result.text}</p>}
       {rows && rows.length > 0 && (
         <>
           <ul className="list">
@@ -173,6 +277,14 @@ function LivePositionsCard() {
               </li>
             ))}
           </ul>
+          {phoenixIdle && (
+            <span className="row-gap">
+              <button className="btn btn-line btn-sm" disabled={phoenix.busy} onClick={phoenix.withdraw}>
+                {phoenix.busy ? "Waiting for your signature…" : `Withdraw $${phoenixIdle.size.toFixed(2)} from Phoenix`}
+              </button>
+              <span className="muted small">You sign this yourself; it goes back to your wallet as USDC.</span>
+            </span>
+          )}
           <button className="btn btn-line btn-sm danger" onClick={() => setConfirm(true)}>Close everything</button>
         </>
       )}
@@ -191,7 +303,7 @@ function LivePositionsCard() {
       <Modal open={confirm} label="Close everything" onClose={closing ? undefined : () => setConfirm(false)}>
         <h2>Close everything?</h2>
         <p>This closes <b>every perp position</b> (Phoenix, Pacifica), takes <b>every savings deposit</b> back (Jupiter Lend, Kamino), sells your prediction positions, and sells <b>every token in your Solana wallet to USDC</b>, including tokens you had before Monktrader. SOL for fees is kept.</p>
-        <p className="muted small">Margin you deposited at Phoenix or Pacifica stays there for your next perp order; withdraw it in their apps if you want it back in your wallet.</p>
+        <p className="muted small">Margin you deposited at Phoenix or Pacifica stays there for your next perp order. Phoenix margin can be withdrawn here afterwards (you sign it); Pacifica margin is withdrawn in Pacifica's app.</p>
         <p className="muted small">It can take up to a minute and a half.</p>
         <div className="row-gap">
           <button className="btn btn-ink grow danger-fill" disabled={closing} onClick={closeAll}>{closing ? "Closing…" : "Close everything"}</button>
