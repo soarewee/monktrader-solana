@@ -89,21 +89,37 @@
 
 ## 프론트 연동하면서 본 백엔드 이슈 (12/2, 혜성)
 
-1. **마감일 지난 Polymarket 시장이 후보·견적에 나온다.** `rails/prediction/venues/polymarket.ts`의 검색과 견적이
+✅ 고침 · ⏳ 아직. 어떻게 고쳤는지는 아래 "고친 기록"에 있다.
+
+1. ✅ **마감일 지난 Polymarket 시장이 후보·견적에 나온다.** `rails/prediction/venues/polymarket.ts`의 검색과 견적이
    `closed`/`active`만 보고 `endDate`는 안 본다. 카탈로그처럼 `endDate ≥ 지금+1시간`으로 거르면 된다. (웹 데모 에이전트는
    24시간 안에 마감하는 시장을 건너뛰는 식으로 피해 가고 있다.)
-2. **`POST /v1/funding/polymarket`이 모든 오류를 `409 funding_refused`로 바꾼다.** burn을 보낸 뒤에 난 오류도 "거절"로
+2. ✅ **`POST /v1/funding/polymarket`이 모든 오류를 `409 funding_refused`로 바꾼다.** burn을 보낸 뒤에 난 오류도 "거절"로
    보여서, 유저가 다시 누르면 두 번 보낼 수 있다. 보낸 뒤 오류는 `pending` + signature로 돌려주자.
-3. **`GET /v1/prediction/candidates`에도 호출 횟수 제한이 없다.** 로그인 없이 열려 있고 호출마다 거래소 여러 곳을 불러서
+3. ✅ **`GET /v1/prediction/candidates`에도 호출 횟수 제한이 없다.** 로그인 없이 열려 있고 호출마다 거래소 여러 곳을 불러서
    서버 IP가 막힐 수 있다. IP별 제한이나 짧은 캐시가 필요하다.
-4. (경미) 후보 `limit`이 거래소마다 `limit×4`로 적용된다. 서버를 재시작하면 sponsored best-execution 정보가 사라진다.
+4. ✅ (경미) 후보 `limit`이 거래소마다 `limit×4`로 적용된다. 서버를 재시작하면 sponsored best-execution 정보가 사라진다.
    Limitless를 켜기 전에 보면 된다.
-5. (제안) `POST /v1/baskets/approve`에도 `/quote`처럼 `totals`가 있으면 좋겠다. 웹은 지금 레그에서 합산한다.
+5. ⏳ (제안) `POST /v1/baskets/approve`에도 `/quote`처럼 `totals`가 있으면 좋겠다. 웹은 지금 레그에서 합산한다.
 
-→ 12/2 moyed: 1~3 고침. (1) Polymarket 검색·견적이 마감 1시간 안 남은 시장을 뺀다(보유 포지션 시세 조회는 그대로).
-(2) 입금은 아무것도 안 보냈을 때만 `409 funding_refused`, 보냈을 수 있으면 `200 pending` + signature(다시 보내기 버튼
-숨기기). (3) 후보 API에 질의별 30초 캐시 + IP당 분당 30회(`429 rate_limited`).
-(4) 12/2 같이 고침. Limitless는 한동안 안 온다고 보고, 파트너 토큰이 서버에 들어올 때까지 **검색 전용**(후보 API 기본
-응답에서 빠지고 견적도 거절). `limit`은 거래소당 최대 개수로 맞췄고 Polymarket은 이벤트마다 돌아가며 채운다. 재시작 뒤
-같은 시장 정보가 없으면 스폰서 레그를 통과시키지 않고 거절한다(후보를 다시 검색하면 풀림). 5는 그대로 남음.
-(Wallet 느림) `/v1/live/positions` 4초 → 1초대(HL dex 11개를 동시에 조회), 웹 중복 호출은 PR #5.
+
+### 고친 기록 (12/2, moyed)
+
+다음에 같은 곳을 고칠 때 보라고 남긴다. 커밋 메시지에 이유가 더 자세히 있다(`git show <커밋>`).
+전부 배포 서버(암스테르담)에서 확인했다.
+
+| # | 원인 | 어떻게 고쳤나 | 커밋 | 확인 |
+| --- | --- | --- | --- | --- |
+| 1 | Gamma는 `endDate`가 지나도 결과가 나올 때까지 시장을 `active`로 둔다. 검색·견적이 `closed`/`active`만 봤다 | `polymarket.ts`: 마감까지 1시간 안 남은 시장을 검색에서 빼고 견적은 거절(카탈로그와 같은 기준). 이미 가진 포지션의 시세 조회(`markPrice`)는 막지 않는다 | `d550bb1` | 후보 84개 중 마감 지난 것 0 |
+| 2 | API가 `fundPolymarket`의 모든 예외를 409로 바꿨다. 보낸 뒤(타임아웃, 상태 조회 실패)도 예외였다 | `toPolymarket.ts`: 서명한 tx의 id를 보내기 전에 계산해 둔다. RPC가 브로드캐스트 전에 거절한 경우만 예외(=409, 다시 시도 가능), 그 뒤는 전부 `200 pending` + signature. 웹은 pending이면 다시 보내기 버튼을 숨긴다 | `d550bb1` | 테스트(타임아웃, 상태 조회 실패, 시뮬레이션 실패) |
+| 3 | 로그인 없는 공개 API가 호출마다 거래소 API를 여러 번 부른다 | `api/rateLimit.ts`: 같은 검색어는 30초 캐시, IP당 분당 30회(`429 rate_limited` + `Retry-After`). IP는 Railway의 `X-Real-IP`, 없으면 `X-Forwarded-For` 마지막 값(클라이언트가 위조할 수 없는 쪽). 인스턴스 메모리 기준 | `d550bb1` | 31번째 호출 429, 같은 때 다른 IP는 200 |
+| 4a | Polymarket 검색이 이벤트 단위라 이벤트 하나에 시장이 수십 개 붙어 온다. `limit×4`로 잘랐다 | `limit` = 거래소당 최대 개수. 이벤트마다 거래량 큰 시장부터 돌아가며 채워서, 이벤트 하나가 자리를 다 차지하지 않게 했다 | `2b66727` | `limit=5` → 21개였던 것이 5개, 서로 다른 이벤트 5개 |
+| 4b | 같은 시장 매칭 정보(`seen`)가 메모리에만 있어 재시작하면 빈다. 그때 스폰서 레그를 검사 없이 통과시켰다 | `router.ts`: 매칭 정보가 없고 다른 실행 가능 거래소가 있으면 거절(후보를 다시 검색하면 풀림). 실행 가능한 거래소가 하나뿐이면 비교할 대상이 없어 통과 | `2b66727` | 테스트 |
+| 4c | Limitless는 파트너 토큰 없이는 실거래가 안 되는데 후보에 `executable: true`로 나왔다 | **Limitless는 한동안 안 온다고 보고** 파트너 토큰(`LIMITLESS_TOKEN_ID`/`_SECRET`)이 서버에 있을 때만 실행 가능, 없으면 Opinion처럼 검색 전용(후보 기본 응답에서 빠지고 견적 거절). 토큰을 넣으면 코드 수정 없이 켜진다 | `2b66727` | `includeSearchOnly=true`에서만 `limitless, executable: false` |
+| W | Wallet 첫 화면 10초 넘게. ① 백엔드: HL 포지션을 dex 11곳(도쿄)에 하나씩 차례로 물었다(암스테르담에서 한 번에 약 250ms). ② 웹: Privy가 지갑을 불러올 때마다 `useAuth()` 값이 새로 만들어져 `[auth]`에 걸린 effect가 다시 돌았다 | ① `hyperliquid/adapter.ts`: dex 11곳을 동시에 조회(dex 목록은 그대로). ② `web/src/lib/auth.tsx`: `getToken`을 고정하고 `walletsReady`를 추가. 지갑에 걸린 불러오기는 지갑 로드가 끝난 뒤 1번, 새 지갑이 생기면 1번 더 | `c64acb5`, PR #5 | `/v1/live/positions` 4초 → 1.0~1.5초. 웹 요청 onboarding 5번→1번, positions 3번→1번 |
+
+**웹에서 같은 패턴을 쓸 때:** 데이터를 불러오는 effect를 `[auth]` 전체에 걸지 말 것. `auth.getToken`(고정)과 실제로
+바뀌어야 하는 값(`authenticated`, `walletsReady`, `evmAddress`)에만 건다.
+
+**배포 메모:** `railway up -s api`가 이제 저장소 루트를 올려서 실패한다. `apps/backend`에서
+`railway up . --path-as-root -s api --ci`로 배포한다([`deploy.md`](../../apps/backend/docs/deploy.md)).
