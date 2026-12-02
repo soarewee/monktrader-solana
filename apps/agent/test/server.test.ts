@@ -17,7 +17,7 @@ const backend = fakeBackend({
 });
 const server = createMonktraderServer({
   agent: { model, searcher: ELON_SEARCH, catalog: CATALOG },
-  quote: { backend, campaigns: [campaign({ id: "Jupiter", rail: "jupiter-swap" })], userShareBps: 7000, now: NOW },
+  quote: { backend, campaigns: [campaign({ id: "Jupiter", rail: "spot" })], userShareBps: 7000, now: NOW },
 });
 let base = "";
 beforeAll(async () => {

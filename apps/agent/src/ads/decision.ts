@@ -118,11 +118,14 @@ export function universeHash(manifest: UniverseManifest): Hex {
 
 // The record format comes from the Agentic AdFi core: the backend's prediction router (rail "prediction") is not a
 // binding there yet, so sponsored router legs need a format change in Agentic-AdFi first.
+// Perps (Phoenix, Pacifica) have no AdFi binding yet; Decision Records stay off for the hackathon build.
 const BINDING: Partial<Record<Rail, DecisionRoute["binding"]>> = {
-  hyperliquid: "hyperliquid",
-  "jupiter-swap": "solana-jupiter",
-  "jupiter-prediction": "jupiter-prediction",
+  spot: "solana-jupiter",
+  prediction: "jupiter-prediction",
 };
+
+/** Rails the AdFi record format can describe. */
+export const isBoundRail = (rail: Rail): boolean => BINDING[rail] !== undefined;
 
 export function routeOf(product: { rail: Rail; productId: string; kind: "perp" | "spot" }, assetClass: AssetClass): DecisionRoute {
   const binding = BINDING[product.rail];

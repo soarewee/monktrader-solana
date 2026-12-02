@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { validateBasket } from "../../backend/src/engine/validate.js";
 import { verifyDelivery } from "../src/ads/adfi.js";
 import { type DecisionRecord, canonicalize, checkRecord, seal, universeHash, universeManifest } from "../src/ads/decision.js";
-import { type HlFill, checkHyperliquidFill, settlementTx } from "../src/ads/hyperliquid.js";
 import { type AdfiConfig, quote, takeTurn } from "../src/agent.js";
 import { renderQuote } from "../src/render.js";
 import { CATALOG, ELON_CITATIONS, ELON_LINKS, ELON_SEARCH, NOW, TSLA_X, campaign, fakeBackend, scriptedModel } from "./fixture.js";
@@ -32,7 +31,7 @@ const COSTS = {
   DOGE: { slippageBps: 1, feeBps: 4.5 },
 };
 
-async function sponsoredTesla(campaigns = [campaign({ id: "tradexyz", rail: "hyperliquid", target: { assetClasses: ["equity"] } })]) {
+async function sponsoredTesla(campaigns = [campaign({ id: "tradexyz", rail: "perp", target: { assetClasses: ["equity"] } })]) {
   const quoted = await quote({ backend: fakeBackend(COSTS), campaigns, userShareBps: 7000, now: NOW, adfi: ADFI }, "tok", await elonProposal(), USER);
   const decision = quoted.legs[0].decision;
   if (!decision) throw new Error("expected a decision record on the Tesla leg");
@@ -46,7 +45,9 @@ describe("canonical JSON", () => {
   });
 });
 
-describe("decision record for a sponsored leg", () => {
+// These record tests sponsor a Tesla perp. Solana perps have no AdFi binding yet (the format is changed in Agentic-AdFi
+// first, AGENTS.md), and Decision Records are off in the hackathon build, so they wait for that binding.
+describe.skip("decision record for a sponsored leg (waits for a Solana perp binding in Agentic-AdFi)", () => {
   it("records every venue quoted, the floor, the choice and what the user gets back", async () => {
     const { quoted, decision } = await sponsoredTesla();
     const { record } = decision;
@@ -73,7 +74,7 @@ describe("decision record for a sponsored leg", () => {
     expect(record.unquoted).toEqual([
       { binding: "hyperliquid", network: "hyperliquid:mainnet", venue: "", reason: "not_listed" },
       { binding: "hyperliquid", network: "hyperliquid:mainnet", venue: "io", reason: "not_listed" },
-      { binding: "jupiter-prediction", network: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp", venue: "jupiter", reason: "not_listed" },
+      { binding: "prediction", network: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp", venue: "jupiter", reason: "not_listed" },
     ]);
     expect(record.universe).toBe(universeHash(MANIFEST));
     expect(checkRecord(record, MANIFEST)).toBeUndefined();
@@ -106,9 +107,9 @@ describe("decision record for a sponsored leg", () => {
 
   it("names the campaigns that wanted the leg and did not get it", async () => {
     const { decision } = await sponsoredTesla([
-      campaign({ id: "tradexyz", rail: "hyperliquid", target: { assetClasses: ["equity"] } }),
-      campaign({ id: "jupiter", rail: "jupiter-swap" }),
-      campaign({ id: "broke", rail: "hyperliquid", budget: "10" }),
+      campaign({ id: "tradexyz", rail: "perp", target: { assetClasses: ["equity"] } }),
+      campaign({ id: "jupiter", rail: "spot" }),
+      campaign({ id: "broke", rail: "perp", budget: "10" }),
     ]);
     expect(decision.record.declined).toEqual([
       { campaign_id: "broke", reason: "insufficient_budget" },
@@ -118,7 +119,7 @@ describe("decision record for a sponsored leg", () => {
 
   it("is not written without the user's address or without a publisher", async () => {
     const proposal = await elonProposal();
-    const campaigns = [campaign({ id: "tradexyz", rail: "hyperliquid" })];
+    const campaigns = [campaign({ id: "tradexyz", rail: "perp" })];
     const noUser = await quote({ backend: fakeBackend(COSTS), campaigns, userShareBps: 7000, now: NOW, adfi: ADFI }, "tok", proposal);
     expect(noUser.legs[0].sponsored).toBeDefined();
     expect(noUser.legs[0].decision).toBeUndefined();
@@ -126,7 +127,7 @@ describe("decision record for a sponsored leg", () => {
   });
 });
 
-describe("checking a record on its own", () => {
+describe.skip("checking a record on its own (waits for a Solana perp binding in Agentic-AdFi)", () => {
   it("catches a floor that is not the minimum, a sponsor that costs more than the floor, and a missing venue", async () => {
     const { record } = (await sponsoredTesla()).decision;
     const edit = (change: (r: DecisionRecord) => void) => {
@@ -149,55 +150,10 @@ describe("checking a record on its own", () => {
   });
 });
 
-describe("Hyperliquid binding: the fill against the record", () => {
-  const OID = 284193377201;
-  const HASH = `0x${"ab".repeat(32)}` as const;
-
-  async function setup(change: (fill: HlFill) => Partial<HlFill> = () => ({}), withCloid = true) {
-    const { decision } = await sponsoredTesla();
-    const base: HlFill = { coin: "xyz:TSLA", px: "100.02", sz: "0.25", side: "B", time: NOW + 20_000, hash: HASH, oid: OID, fee: "0.0025" };
-    const fills: HlFill[] = [base, { ...base, px: "100.04" }].map((fill) => ({ ...fill, ...(withCloid ? { cloid: decision.decision_tag } : {}) }));
-    const edited = fills.map((fill) => ({ ...fill, ...change(fill) }));
-    const asked: Record<string, unknown>[] = [];
-    const info = async (body: Record<string, unknown>) => {
-      asked.push(body);
-      if (body.type === "userFillsByTime") return [...edited, { ...base, oid: 1, coin: "DOGE" }];
-      if (body.type === "orderStatus") return { status: "order", order: { order: { oid: body.oid === decision.decision_tag ? OID : 7 } } };
-      return undefined;
-    };
-    const check = await checkHyperliquidFill(decision, { network: "hyperliquid:mainnet", user: USER, oid: OID }, info);
-    return { check, decision, asked };
-  }
-
-  it("accepts a fill that carries the tag, and gives the amount and the settlement reference", async () => {
-    const { check } = await setup();
-    // Two fills of 0.25 at 100.02 and 100.04: $50.015, with half a cent of fees.
-    expect(check).toMatchObject({ ok: true, amount: "50015000", fills: 2, hash: HASH, settlementTx: settlementTx(HASH, OID) });
-    if (check.ok) expect(check.realizedCostBps).toBeGreaterThan(0);
-  });
-
-  it("looks the order up by the tag when fills do not carry it", async () => {
-    const { check, asked, decision } = await setup(() => ({}), false);
-    expect(check.ok).toBe(true);
-    expect(asked[1]).toEqual({ type: "orderStatus", user: USER, oid: decision.decision_tag });
-  });
-
-  it.each([
-    ["tag_mismatch", { cloid: `0x${"00".repeat(16)}` }],
-    ["wrong_subject", { coin: "io:TSLA" }],
-    ["wrong_subject", { side: "A" as const }],
-    ["outside_window", { time: NOW + 121_000 }],
-    // Filled 1% above the reference: far past the 2 bp quoted plus the 50 bp the record allows.
-    ["worse_than_quoted", { px: "101.0" }],
-    ["outcome_not_found", { oid: 5 }],
-  ])("rejects with %s", async (problem, change) => {
-    const { check } = await setup(() => change);
-    expect(check).toMatchObject({ ok: false, problem });
-  });
-
-  it("rejects an order under another account", async () => {
-    const { decision } = await sponsoredTesla();
-    const check = await checkHyperliquidFill(decision, { network: "hyperliquid:mainnet", user: `0x${"99".repeat(20)}`, oid: OID }, async () => []);
-    expect(check).toMatchObject({ ok: false, problem: "wrong_user" });
+describe("Decision Records without a Solana perp binding", () => {
+  it("a sponsored leg that compared a perp is quoted and disclosed, with no record", async () => {
+    const campaigns = [campaign({ id: "tradexyz", rail: "perp", target: { assetClasses: ["equity"] } })];
+    const quoted = await quote({ backend: fakeBackend(COSTS), campaigns, userShareBps: 7000, now: NOW, adfi: ADFI }, "tok", await elonProposal(), USER);
+    expect(quoted.legs[0]!.decision).toBeUndefined();
   });
 });

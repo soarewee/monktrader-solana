@@ -59,7 +59,7 @@ export function pages(byQuery: Record<string, Doc[]>): Searcher {
 }
 
 export const TSLA_PERP: Product = {
-  rail: "hyperliquid",
+  rail: "perp",
   productId: "xyz:TSLA",
   assetClass: "equity",
   symbol: "TSLA",
@@ -68,7 +68,7 @@ export const TSLA_PERP: Product = {
   shortable: true,
 };
 export const TSLA_X: Product = {
-  rail: "jupiter-swap",
+  rail: "spot",
   productId: "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
   assetClass: "equity",
   symbol: "TSLAx",
@@ -77,7 +77,7 @@ export const TSLA_X: Product = {
   shortable: false,
 };
 export const DOGE_PERP: Product = {
-  rail: "hyperliquid",
+  rail: "perp",
   productId: "DOGE",
   assetClass: "crypto",
   symbol: "DOGE",
@@ -86,7 +86,7 @@ export const DOGE_PERP: Product = {
   shortable: true,
 };
 export const MCD_X: Product = {
-  rail: "jupiter-swap",
+  rail: "spot",
   productId: "test-mint-mcdx",
   assetClass: "equity",
   symbol: "MCDx",
@@ -105,8 +105,8 @@ export const CATALOG = staticCatalog(
   [
     {
       marketId: "POLY-79049",
-      rail: "jupiter-prediction",
-      venue: "polymarket",
+      rail: "prediction",
+      venue: "jupiter",
       title: "Musk out as Tesla CEO before 2027?",
       rules: 'Resolves "Yes" if Elon Musk ceases to be CEO of Tesla before January 1, 2027.',
       url: "https://polymarket.com/event/musk-out-as-tesla-ceo-before-2027",

@@ -55,38 +55,21 @@ function venues(options: { rateLimitFirst?: boolean } = {}) {
 }
 
 describe("live catalog", () => {
-  it("finds a company on every venue that lists it and ignores look-alike tokens", async () => {
+  it("when the backend is down, finds a company's Solana token and ignores look-alike tokens (perps come from the backend only)", async () => {
     const { fake } = venues();
     const products = await liveCatalog({ fetch: fake, now: () => NOW }).products(["$tsla"], "company");
-    // Two Hyperliquid dexes list the same perp: each is a route of its own.
-    expect(products.map((p) => [p.rail, p.productId, p.assetClass, p.kind, p.shortable])).toEqual([
-      ["hyperliquid", "xyz:TSLA", "equity", "perp", true],
-      ["hyperliquid", "io:TSLA", "equity", "perp", true],
-      ["jupiter-swap", "mint-TSLAx-1600000", "equity", "spot", false],
-    ]);
-    expect(products.map((p) => p.name)).toEqual([
-      "TSLA perp (trade.xyz on Hyperliquid)",
-      "TSLA perp (EntropyIO on Hyperliquid)",
-      "Tesla xStock (Solana, via Jupiter)",
-    ]);
+    expect(products.map((p) => [p.rail, p.productId, p.assetClass, p.kind, p.shortable])).toEqual([["spot", "mint-TSLAx-1600000", "equity", "spot", false]]);
+    expect(products.map((p) => p.name)).toEqual(["Tesla xStock (Solana, via Jupiter)"]);
   });
 
-  it("maps tokens to Hyperliquid's own perps and only to deep, verified Solana tokens", async () => {
+  it("maps tokens only to deep, verified Solana tokens", async () => {
     const { fake } = venues();
     const catalog = liveCatalog({ fetch: fake, now: () => NOW });
-    // kPEPE is PEPE per thousand; the Solana "PEPE"s are too thin or unverified.
-    expect((await catalog.products(["PEPE"], "token")).map((p) => p.productId)).toEqual(["kPEPE"]);
+    // The Solana "PEPE"s are too thin or unverified.
+    expect((await catalog.products(["PEPE"], "token")).map((p) => p.productId)).toEqual([]);
     expect((await catalog.products(["BONK"], "token")).map((p) => [p.productId, p.assetClass])).toEqual([["mint-Bonk-12000000", "crypto"]]);
-    // A company ticker never lands on a crypto perp, a delisted perp is gone, and FX has no asset class we send.
-    expect(await catalog.products(["BTC", "OLD", "EUR"], "company")).toEqual([]);
-    expect((await catalog.products(["GOLD"], "commodity")).map((p) => p.assetClass)).toEqual(["commodity"]);
-    // A stock-wrapped fund keeps its equity class: the swap rail rejects "commodity" on a stock token.
-    expect((await catalog.products(["TSLA"], "commodity")).filter((p) => p.rail === "jupiter-swap").map((p) => p.assetClass)).toEqual(["equity"]);
-    // Pre-IPO perps are their own asset class, which the backend caps.
-    expect((await catalog.products(["SPCX", "ANTH"], "company")).map((p) => [p.productId, p.assetClass])).toEqual([
-      ["xyz:SPCX", "private"],
-      ["io:ANTH", "private"],
-    ]);
+    // A stock-wrapped fund keeps its equity class: the spot rail rejects "commodity" on a stock token.
+    expect((await catalog.products(["TSLA"], "commodity")).filter((p) => p.rail === "spot").map((p) => p.assetClass)).toEqual(["equity"]);
   });
 
   it("loads the perp universe once and waits out a rate limit", async () => {
@@ -95,52 +78,19 @@ describe("live catalog", () => {
     const catalog = liveCatalog({ fetch: fake, now: () => NOW, sleep: async (ms) => void slept.push(ms) });
     await catalog.products(["TSLA"], "company");
     await catalog.products(["TSLA"], "company");
-    expect(calls).toEqual(["perpCategories:", "meta:", "meta:xyz", "meta:io", "meta:para", "/tokens/v2/search?query=TSLAx", "/tokens/v2/search?query=TSLAx"]);
+    expect(calls).toEqual(["/tokens/v2/search?query=TSLAx", "/tokens/v2/search?query=TSLAx"]);
     expect(slept).toEqual([4000]);
   });
 
   it("lists only prediction markets that are open, undecided, liquid and not about to close", async () => {
     const { fake } = venues();
     const markets = await liveCatalog({ fetch: fake, now: () => NOW }).predictions("tesla");
-    expect(markets.every((m) => m.rail === "jupiter-prediction" && m.venue === "polymarket")).toBe(true);
+    expect(markets.every((m) => m.rail === "prediction" && m.venue === "jupiter")).toBe(true);
     expect(markets.map((m) => [m.marketId, m.title, m.url])).toEqual([
       ["POLY-21", "Tesla and SpaceX merger announced by...? — June 30, 2027", "https://polymarket.com/event/merger"],
       ["POLY-11", "Musk out as Tesla CEO before 2027?", "https://polymarket.com/event/musk-out"],
     ]);
     expect(markets[1]).toMatchObject({ yesPriceUsd: 0.08, volumeUsd: 24_000, rules: "Rules of POLY-11." });
-  });
-});
-
-describe("live catalog with the backend prediction router", () => {
-  const candidates = [
-    { venue: "polymarket", marketId: "0xpm", title: "Trump out as President before 2027?", rules: "Resolves yes if...", yesAsk: 0.22, noAsk: 0.79, liquidityUsd: 9e5, volume24hUsd: 40_000, closesAt: "2027-01-01T00:00:00.000Z", url: "https://polymarket.com/event/trump-out", matchKeys: ["pm:trump-out"], executable: true },
-    { venue: "limitless", marketId: "trump-out-2027", title: "Trump out as President before 2027?", rules: "Same question.", yesAsk: 0.25, noAsk: 0.76, liquidityUsd: 0, volume24hUsd: 50, closesAt: "2027-01-01T00:00:00.000Z", url: "https://limitless.exchange/markets/trump-out-2027", matchKeys: ["pm:trump-out"], executable: true },
-    { venue: "polymarket", marketId: "0xthin", title: "Thin market", rules: "r", yesAsk: 0.4, noAsk: 0.61, liquidityUsd: 1, volume24hUsd: 10, closesAt: "2027-01-01T00:00:00.000Z", url: "u", matchKeys: [], executable: true },
-    { venue: "polymarket", marketId: "0xdone", title: "Decided", rules: "r", yesAsk: 0.995, noAsk: 0.006, liquidityUsd: 1, volume24hUsd: 90_000, closesAt: "2027-01-01T00:00:00.000Z", url: "u", matchKeys: [], executable: true },
-  ];
-  const fake = (async (input: URL | RequestInfo) => {
-    const url = String(input);
-    if (url.startsWith("https://backend.example/v1/prediction/candidates?q=trump")) return new Response(JSON.stringify({ candidates }));
-    throw new Error(`unexpected ${url}`);
-  }) as typeof fetch;
-
-  it("lists router candidates from every executable venue, tagged with rail and venue", async () => {
-    const markets = await liveCatalog({ fetch: fake, now: () => NOW, backendUrl: "https://backend.example" }).predictions("trump");
-    expect(markets.map((m) => [m.rail, m.venue, m.marketId])).toEqual([
-      ["prediction", "polymarket", "0xpm"],
-      ["prediction", "limitless", "trump-out-2027"],
-    ]);
-    expect(markets[1]).toMatchObject({ yesPriceUsd: 0.25, rules: "Same question.", url: "https://limitless.exchange/markets/trump-out-2027" });
-  });
-
-  it("falls back to Jupiter search when the backend is unreachable", async () => {
-    const { fake: jup } = venues();
-    const failingBackend = (async (input: URL | RequestInfo, init?: RequestInit) => {
-      if (String(input).includes("backend.example")) throw new Error("down");
-      return jup(input, init);
-    }) as typeof fetch;
-    const markets = await liveCatalog({ fetch: failingBackend, now: () => NOW, backendUrl: "https://backend.example" }).predictions("tesla");
-    expect(markets.map((m) => m.rail)).toEqual(["jupiter-prediction", "jupiter-prediction"]);
   });
 });
 

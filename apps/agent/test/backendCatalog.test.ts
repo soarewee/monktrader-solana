@@ -31,13 +31,13 @@ describe("backendCatalog", () => {
       expect(String(u)).toBe("https://b/v1/catalog/products?tickers=GLD&kind=commodity");
       return json({
         products: [
-          { rail: "jupiter-swap", productId: "mint-GLDx", venue: "jupiter", symbol: "GLDx", name: "Gold xStock (Solana, via Jupiter)", assetClass: "equity", kind: "spot", shortable: false, entityKey: "GLD", liquidityUsd: 400000, volume24hUsd: 1 },
-          { rail: "hyperliquid", productId: "para:10Y", venue: "para", symbol: "10Y", name: "10Y perp", assetClass: "rates", kind: "perp", shortable: true, entityKey: "10Y", liquidityUsd: 1, volume24hUsd: 1 },
+          { rail: "spot", productId: "mint-GLDx", venue: "jupiter", symbol: "GLDx", name: "Gold xStock (Solana, via Jupiter)", assetClass: "equity", kind: "spot", shortable: false, entityKey: "GLD", liquidityUsd: 400000, volume24hUsd: 1 },
+          { rail: "perp", productId: "para:10Y", venue: "para", symbol: "10Y", name: "10Y perp", assetClass: "rates", kind: "perp", shortable: true, entityKey: "10Y", liquidityUsd: 1, volume24hUsd: 1 },
         ],
       });
     }) as typeof globalThis.fetch;
     const out = await backendCatalog({ backendUrl: "https://b", fetch, fallback: fallback() }).products(["GLD"], "commodity");
-    expect(out).toEqual([{ rail: "jupiter-swap", productId: "mint-GLDx", assetClass: "equity", symbol: "GLDx", name: "Gold xStock (Solana, via Jupiter)", kind: "spot", shortable: false, liquidityUsd: 400000 }]);
+    expect(out).toEqual([{ rail: "spot", productId: "mint-GLDx", assetClass: "equity", symbol: "GLDx", name: "Gold xStock (Solana, via Jupiter)", kind: "spot", shortable: false, liquidityUsd: 400000 }]);
   });
 
   it("gives up on a hung backend and asks the venues", async () => {

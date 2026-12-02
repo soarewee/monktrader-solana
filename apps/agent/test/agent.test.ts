@@ -56,7 +56,7 @@ describe("take → basket", () => {
       id: "long-tsla",
       entity: "Tesla",
       productId: "xyz:TSLA",
-      rail: "hyperliquid",
+      rail: "perp",
       assetClass: "equity",
       side: "long",
       weight: 0.5,
@@ -79,13 +79,13 @@ describe("take → basket", () => {
 
   it("adds a prediction market only from the ones the catalog returned", async () => {
     const real = await elonProposal({ marketId: "POLY-79049", outcome: "no", why: "he stays in charge" });
-    const leg = real.proposal.legs.find((l) => l.rail === "jupiter-prediction");
+    const leg = real.proposal.legs.find((l) => l.rail === "prediction");
     expect(leg).toMatchObject({ id: "no-poly-79049", side: "long", outcome: "no", productId: "POLY-79049" });
     expect(leg?.sources).toEqual(["https://polymarket.com/event/musk-out-as-tesla-ceo-before-2027"]);
     expect(checkBasket(real.proposal.basket)).toEqual([]);
 
     const invented = await elonProposal({ marketId: "POLY-0000001", outcome: "yes", why: "trust me" });
-    expect(invented.proposal.legs.some((l) => l.rail === "jupiter-prediction")).toBe(false);
+    expect(invented.proposal.legs.some((l) => l.rail === "prediction")).toBe(false);
   });
 
   it("shows the reason, the chain and the source for every leg", async () => {
@@ -117,18 +117,18 @@ describe("quote with the sponsored execution slot", () => {
 
   it("moves a leg to its sponsor when the sponsor is the cheapest route, and says so", async () => {
     const { proposal } = await elonProposal();
-    const jupiter = campaign({ id: "Jupiter", rail: "jupiter-swap" });
+    const jupiter = campaign({ id: "Jupiter", rail: "spot" });
     const quoted = await quote({ backend: fakeBackend(costs), campaigns: [jupiter], userShareBps: 7000, now: NOW }, "tok", proposal);
 
     // Tesla: xStock costs 3 bp all in, the perp 6.5 bp, so the sponsor is also the best route.
     const tesla = quoted.legs[0];
-    expect(tesla.leg).toMatchObject({ productId: TSLA_X.productId, rail: "jupiter-swap" });
+    expect(tesla.leg).toMatchObject({ productId: TSLA_X.productId, rail: "spot" });
     expect(tesla.leg.alternatives).toEqual([TSLA_PERP]);
     expect(tesla.sponsored).toMatchObject({ sponsored: true, advertiser: { name: "Jupiter" }, costBps: 3, floorBps: 3 });
     // $50 fill × 10 bps = $0.05 fee; 70% back to the user.
     expect(tesla.sponsored?.feeUsd).toBeCloseTo(0.05);
     expect(tesla.sponsored?.userPaybackUsd).toBeCloseTo(0.035);
-    expect(quoted.proposal.basket.legs[0]).toMatchObject({ productId: TSLA_X.productId, rail: "jupiter-swap" });
+    expect(quoted.proposal.basket.legs[0]).toMatchObject({ productId: TSLA_X.productId, rail: "spot" });
     expect(checkBasket(quoted.proposal.basket)).toEqual([]);
     // Dogecoin has no Jupiter route, so no sponsor.
     expect(quoted.legs[1].sponsored).toBeUndefined();
@@ -143,7 +143,7 @@ describe("quote with the sponsored execution slot", () => {
   it("leaves the leg where it is when the sponsor would cost the user more", async () => {
     const { proposal } = await elonProposal();
     const pricey = { ...costs, [TSLA_X.productId]: { slippageBps: 40, feeBps: 0 } };
-    const jupiter = campaign({ id: "Jupiter", rail: "jupiter-swap" });
+    const jupiter = campaign({ id: "Jupiter", rail: "spot" });
     const quoted = await quote({ backend: fakeBackend(pricey), campaigns: [jupiter], userShareBps: 7000, now: NOW }, "tok", proposal);
     expect(quoted.legs[0].leg.productId).toBe("xyz:TSLA");
     expect(quoted.legs[0].sponsored).toBeUndefined();

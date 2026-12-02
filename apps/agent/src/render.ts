@@ -10,7 +10,7 @@ import type { Proposal, ProposedLeg } from "./compose.js";
 const usd = (n: number) => `$${n.toFixed(Math.abs(n) < 1 && n !== 0 ? 4 : 2)}`;
 
 function action(leg: ProposedLeg): string {
-  if (leg.rail === "jupiter-prediction") return `Bet ${leg.outcome?.toUpperCase()} on`;
+  if (leg.rail === "prediction") return `Bet ${leg.outcome?.toUpperCase()} on`;
   return leg.side === "long" ? "Buy" : "Short";
 }
 

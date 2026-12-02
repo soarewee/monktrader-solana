@@ -24,8 +24,8 @@ export interface Product {
 export interface PredictionMarket {
   /** The backend's `productId` for a prediction leg. */
   marketId: string;
-  /** "prediction" = the backend's cross-venue router; "jupiter-prediction" = Polymarket via Jupiter (fallback). */
-  rail: "prediction" | "jupiter-prediction";
+  rail: "prediction";
+  /** Prediction markets on Solana go through Jupiter (Polymarket markets, via Jupiter). */
   venue: RouterVenue;
   /** Event title plus the market's own title when the event has several. */
   title: string;
@@ -65,31 +65,16 @@ export interface LiveCatalogConfig {
   /** xStocks are tagged by their issuer, so a lower bar is safe for them. */
   minXStockLiquidityUsd?: number;
   minPredictionVolumeUsd?: number;
-  /** Finance backend base URL: prediction search goes through its cross-venue router; Jupiter is the fallback. */
-  backendUrl?: string;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
 }
 
-const HL_CATEGORY: Record<string, AssetClass> = {
-  stocks: "equity",
-  preipo: "private",
-  indices: "equity",
-  commodities: "commodity",
-  crypto: "crypto",
-};
-
-const HIP3_NAMES: Record<string, string> = { xyz: "trade.xyz", io: "EntropyIO", para: "Paragon" };
-
 const CACHE_TTL_MS = 10 * 60_000;
 
-/** Reads the venues' public market data: Hyperliquid perps (its own and trade.xyz), Jupiter tokens and prediction markets. */
+/** Reads the venues' public market data when the backend catalog is down: Jupiter tokens and prediction markets. */
 export function liveCatalog(config: LiveCatalogConfig = {}): Catalog {
   const fetchFn = config.fetch ?? fetch;
-  const hlUrl = config.hyperliquidUrl ?? "https://api.hyperliquid.xyz/info";
   const jupUrl = (config.jupiterUrl ?? "https://lite-api.jup.ag").replace(/\/$/, "");
-  // Same default as the backend's HL_ALLOWED_DEXES.
-  const dexes = config.hip3Dexes ?? ["xyz", "io", "para"];
   const minTokenLiquidity = config.minTokenLiquidityUsd ?? 1_000_000;
   const minXStockLiquidity = config.minXStockLiquidityUsd ?? 250_000;
   const sleep = config.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
@@ -114,51 +99,8 @@ export function liveCatalog(config: LiveCatalogConfig = {}): Catalog {
     }
   };
 
-  let universe: { at: number; perps: Promise<Map<string, Product[]>> } | undefined;
-  const hyperliquidPerps = (): Promise<Map<string, Product[]>> => {
-    if (universe && now() - universe.at < CACHE_TTL_MS) return universe.perps;
-    const perps = (async () => {
-      const [categories, ...metas] = (await Promise.all([
-        getJson(hlUrl, { type: "perpCategories" }),
-        getJson(hlUrl, { type: "meta" }),
-        ...dexes.map((dex) => getJson(hlUrl, { type: "meta", dex })),
-      ])) as [[string, string][], ...{ universe: { name: string; isDelisted?: boolean }[] }[]];
-      const categoryOf = new Map(categories);
-      // One symbol can be listed on several dexes (NVDA on trade.xyz and EntropyIO): each is its own route.
-      const bySymbol = new Map<string, Product[]>();
-      for (const meta of metas) {
-        for (const { name, isDelisted } of meta.universe) {
-          if (isDelisted) continue;
-          const colon = name.indexOf(":");
-          const dex = colon === -1 ? "" : name.slice(0, colon);
-          // Hyperliquid's own perps are all crypto and carry no category; HIP-3 ones without a class we know are skipped.
-          const assetClass = dex === "" ? "crypto" : HL_CATEGORY[categoryOf.get(name) ?? ""];
-          if (!assetClass) continue;
-          // "kPEPE" is PEPE quoted per thousand.
-          const symbol = name.slice(colon + 1).replace(/^k(?=[A-Z])/, "");
-          const venue = dex === "" ? "Hyperliquid" : `${HIP3_NAMES[dex] ?? dex} on Hyperliquid`;
-          const product: Product = {
-            rail: "hyperliquid",
-            productId: name,
-            assetClass,
-            symbol,
-            name: `${symbol} perp (${venue})`,
-            kind: "perp",
-            shortable: true,
-          };
-          const listed = bySymbol.get(symbol.toUpperCase()) ?? [];
-          bySymbol.set(symbol.toUpperCase(), [...listed, product]);
-        }
-      }
-      return bySymbol;
-    })();
-    universe = { at: now(), perps };
-    // A failed load must not be cached.
-    perps.catch(() => {
-      if (universe?.perps === perps) universe = undefined;
-    });
-    return perps;
-  };
+  // Perps come from the finance backend's catalog only (Phoenix, Pacifica); there is no live venue fallback for them.
+  const hyperliquidPerps = async (): Promise<Map<string, Product[]>> => new Map();
 
   interface JupToken {
     id: string;
@@ -187,7 +129,7 @@ export function liveCatalog(config: LiveCatalogConfig = {}): Catalog {
       .sort((a, b) => (b.liquidity ?? 0) - (a.liquidity ?? 0))[0];
     if (!match) return undefined;
     return {
-      rail: "jupiter-swap",
+      rail: "spot",
       productId: match.id,
       assetClass: xstock ? "equity" : "crypto",
       symbol: match.symbol,
@@ -228,49 +170,9 @@ export function liveCatalog(config: LiveCatalogConfig = {}): Catalog {
     },
 
     async predictions(query, limit = 5) {
-      if (config.backendUrl) {
-        try {
-          return await routerPredictions(query, limit);
-        } catch {
-          // Backend unreachable or erroring: fall back to Polymarket via Jupiter below.
-        }
-      }
       return jupiterPredictions(query, limit);
     },
   };
-
-  async function routerPredictions(query: string, limit: number): Promise<PredictionMarket[]> {
-    interface Candidate {
-      venue: string;
-      marketId: string;
-      title: string;
-      rules: string;
-      yesAsk: number | null;
-      noAsk: number | null;
-      volume24hUsd: number;
-      closesAt: string | null;
-      url: string;
-      executable: boolean;
-    }
-    const base = config.backendUrl!.replace(/\/$/, "");
-    const r = (await getJson(`${base}/v1/prediction/candidates?q=${encodeURIComponent(query)}&limit=${limit}`)) as { candidates: Candidate[] };
-    const soonMs = now() + 86_400_000;
-    const out: PredictionMarket[] = [];
-    for (const c of r.candidates ?? []) {
-      if (!c.executable || (c.venue !== "polymarket" && c.venue !== "limitless")) continue;
-      const yes = c.yesAsk ?? 0;
-      const no = c.noAsk ?? 0;
-      if (!(yes > 0.03 && yes < 0.97 && no > 0.03 && no < 0.97)) continue;
-      if (c.closesAt && Date.parse(c.closesAt) < soonMs) continue;
-      // Volume floor only for Polymarket: Limitless is thin by nature and the backend quote rejects what can't fill.
-      if (c.venue === "polymarket" && c.volume24hUsd < minVolume) continue;
-      out.push({
-        marketId: c.marketId, rail: "prediction", venue: c.venue, title: c.title, rules: c.rules, url: c.url,
-        closesAt: c.closesAt ?? "", yesPriceUsd: yes, noPriceUsd: no, volumeUsd: c.volume24hUsd,
-      });
-    }
-    return out.slice(0, limit * 2);
-  }
 
   async function jupiterPredictions(query: string, limit: number): Promise<PredictionMarket[]> {
       interface JupMarket {
@@ -304,8 +206,8 @@ export function liveCatalog(config: LiveCatalogConfig = {}): Catalog {
           const single = event.markets?.length === 1 || /^(yes|no)$/i.test(market.title);
           markets.push({
             marketId: market.marketId,
-            rail: "jupiter-prediction",
-            venue: "polymarket",
+            rail: "prediction",
+            venue: "jupiter",
             title: single ? event.metadata.title : `${event.metadata.title} — ${market.title}`,
             rules: (market.rulesPrimary ?? "").slice(0, 600),
             url: `https://polymarket.com/event/${event.metadata.slug}`,
@@ -410,7 +312,7 @@ export function backendCatalog(config: { backendUrl: string; fallback: Catalog; 
             name: p.name,
             kind: p.kind,
             shortable: p.shortable,
-            ...(p.liquidityUsd !== undefined && p.rail === "jupiter-swap" ? { liquidityUsd: p.liquidityUsd } : {}),
+            ...(p.liquidityUsd !== undefined && p.rail === "spot" ? { liquidityUsd: p.liquidityUsd } : {}),
           }));
       } catch {
         return config.fallback.products(tickers, kind);

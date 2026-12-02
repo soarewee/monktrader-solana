@@ -25,9 +25,8 @@ export function agentFromEnv(env: NodeJS.ProcessEnv = process.env): AgentDeps {
     catalog: (() => {
       const backendUrl = env.MONK_BACKEND_URL || DEFAULT_BACKEND_URL;
       const rails = railsFromEnv(env);
-      // The backend's prediction search answers with Polymarket and Limitless markets, which settle on other chains.
-      // Unless that rail is allowed, markets come from Jupiter's own search, which is the Solana route to them.
-      const live = liveCatalog(!rails || rails.includes("prediction") ? { backendUrl } : {});
+      // Prediction markets come from Jupiter's own search (the Solana route to Polymarket markets).
+      const live = liveCatalog({});
       // The backend's synced catalog first; the venues read live when it is down or empty.
       const catalog = backendCatalog({ backendUrl, fallback: live });
       return rails ? restrictToRails(catalog, rails) : catalog;
@@ -71,6 +70,6 @@ export function adfiFromEnv(env: NodeJS.ProcessEnv = process.env): AdfiConfig | 
     signer,
     target: contract && chainId ? { chainId, contract } : undefined,
     maxSlippageBps: Number(env.MONK_MAX_SLIPPAGE_BPS || 50),
-    publisherFeeBps: builderFeeBps ? { hyperliquid: builderFeeBps } : undefined,
+    publisherFeeBps: builderFeeBps ? { perp: builderFeeBps } : undefined,
   };
 }

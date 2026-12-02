@@ -8,21 +8,21 @@ const product = (rail: Product["rail"], symbol: string, over: Partial<Product> =
   assetClass: "equity",
   symbol,
   name: symbol,
-  kind: rail === "hyperliquid" ? "perp" : "spot",
-  shortable: rail === "hyperliquid",
+  kind: rail === "perp" ? "perp" : "spot",
+  shortable: rail === "perp",
   ...over,
 });
 
-const market = (rail: PredictionMarket["rail"], marketId: string): PredictionMarket => ({
-  marketId, rail, venue: "polymarket", title: marketId, rules: "", url: "", closesAt: "", yesPriceUsd: 0.5, noPriceUsd: 0.5, volumeUsd: 1,
+const market = (marketId: string): PredictionMarket => ({
+  marketId, rail: "prediction", venue: "jupiter", title: marketId, rules: "", url: "", closesAt: "", yesPriceUsd: 0.5, noPriceUsd: 0.5, volumeUsd: 1,
 });
 
-/** NVDA is on both chains, MELI only on Hyperliquid, BONK only on Solana under its own casing. */
+/** NVDA is a perp and a token, MELI only a perp, BONK only a token under its own casing. */
 function everyVenue(): Catalog & { lookups: string[][] } {
   const byTicker: Record<string, Product[]> = {
-    NVDA: [product("hyperliquid", "NVDA"), product("jupiter-swap", "NVDAx")],
-    MELI: [product("hyperliquid", "MELI")],
-    BONK: [product("hyperliquid", "BONK", { assetClass: "crypto" }), product("jupiter-swap", "Bonk", { assetClass: "crypto" })],
+    NVDA: [product("perp", "NVDA"), product("spot", "NVDAx")],
+    MELI: [product("perp", "MELI")],
+    BONK: [product("spot", "Bonk", { assetClass: "crypto" })],
   };
   const lookups: string[][] = [];
   return {
@@ -33,22 +33,27 @@ function everyVenue(): Catalog & { lookups: string[][] } {
       { ticker: "BONK", assetClass: "crypto" },
     ],
     products: async (tickers) => (lookups.push(tickers), tickers.flatMap((t) => byTicker[t.toUpperCase()] ?? [])),
-    predictions: async () => [market("prediction", "0xabc"), market("jupiter-prediction", "POLY-1")],
+    predictions: async () => [market("POLY-1")],
   };
 }
 
 describe("restrictToRails", () => {
-  it("keeps only products on the allowed rails, so a Hyperliquid perp is neither a leg nor an alternative", async () => {
-    const out = await restrictToRails(everyVenue(), SOLANA_RAILS).products(["NVDA", "MELI"], "company");
-    expect(out.map((p) => p.productId)).toEqual(["jupiter-swap:NVDAx"]);
+  it("every category rail is a Solana rail", () => {
+    expect(SOLANA_RAILS).toEqual(["perp", "spot", "earn", "prediction"]);
+  });
+
+  it("keeps only products on the allowed rails (MONK_RAILS can narrow the build, e.g. spot only)", async () => {
+    const out = await restrictToRails(everyVenue(), ["spot"]).products(["NVDA", "MELI"], "company");
+    expect(out.map((p) => p.productId)).toEqual(["spot:NVDAx"]);
   });
 
   it("puts a ticker on the menu only if an allowed rail lists it", async () => {
-    const menu = await restrictToRails(everyVenue(), SOLANA_RAILS).listed();
+    const menu = await restrictToRails(everyVenue(), ["spot"]).listed();
     expect(menu).toEqual([
       { ticker: "NVDA", assetClass: "equity" },
       { ticker: "BONK", assetClass: "crypto" },
     ]);
+    expect((await restrictToRails(everyVenue(), SOLANA_RAILS).listed()).map((l) => l.ticker)).toEqual(["NVDA", "MELI", "BONK"]);
   });
 
   it("builds the menu once and reuses it", async () => {
@@ -60,16 +65,16 @@ describe("restrictToRails", () => {
     expect(inner.lookups.length).toBe(after);
   });
 
-  it("drops prediction markets that settle on another chain", async () => {
-    const out = await restrictToRails(everyVenue(), SOLANA_RAILS).predictions("x");
-    expect(out.map((m) => m.marketId)).toEqual(["POLY-1"]);
+  it("keeps prediction markets only when the prediction rail is allowed", async () => {
+    expect((await restrictToRails(everyVenue(), SOLANA_RAILS).predictions("x")).map((m) => m.marketId)).toEqual(["POLY-1"]);
+    expect(await restrictToRails(everyVenue(), ["spot"]).predictions("x")).toEqual([]);
   });
 });
 
 describe("railsFromEnv", () => {
-  it("is Solana only unless told otherwise", () => {
+  it("is every Solana rail unless told otherwise", () => {
     expect(railsFromEnv({})).toEqual(SOLANA_RAILS);
-    expect(railsFromEnv({ MONK_RAILS: "jupiter-swap, jupiter-perp" })).toEqual(["jupiter-swap", "jupiter-perp"]);
+    expect(railsFromEnv({ MONK_RAILS: "spot, perp" })).toEqual(["spot", "perp"]);
     expect(railsFromEnv({ MONK_RAILS: "all" })).toBeUndefined();
   });
 });

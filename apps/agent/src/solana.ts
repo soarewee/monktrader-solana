@@ -8,7 +8,7 @@ import type { Catalog, EntityKind, Listing } from "./catalog.js";
  * `MONK_RAILS` names the rails (the backend's `rail` values) a leg may go to. When the backend attaches another
  * Solana venue (a perp venue, a lending vault), add its rail there and its products show up on the menu.
  */
-export const SOLANA_RAILS = ["jupiter-swap", "jupiter-prediction"];
+export const SOLANA_RAILS = ["perp", "spot", "earn", "prediction"];
 
 export function railsFromEnv(env: NodeJS.ProcessEnv = process.env): string[] | undefined {
   const raw = (env.MONK_RAILS ?? "").trim();

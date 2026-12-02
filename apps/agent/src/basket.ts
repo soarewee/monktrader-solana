@@ -4,10 +4,13 @@
  * `test/contract.test.ts` runs the backend's own validator over the baskets this app builds.
  */
 
-export type Rail = "hyperliquid" | "jupiter-swap" | "jupiter-prediction" | "prediction";
-/** Venues behind the backend's prediction router (rail "prediction"). */
-export type PredictionVenue = "polymarket" | "limitless";
-export const isPredictionRail = (rail: Rail): boolean => rail === "jupiter-prediction" || rail === "prediction";
+/** The backend's category rails; each is a router that picks the best venue for the product. */
+export type Rail = "perp" | "spot" | "earn" | "prediction";
+/** Venues the backend routes to. A leg may pin one; usually the router picks. */
+export type Venue = "jupiter" | "raydium" | "phoenix" | "pacifica" | "jupiter-lend" | "kamino";
+/** Venue of a prediction market (Jupiter is the only one on Solana). */
+export type PredictionVenue = "jupiter";
+export const isPredictionRail = (rail: Rail): boolean => rail === "prediction";
 /** "private" is pre-IPO exposure: the backend caps it per leg and in total, and attaches a warning. */
 export type AssetClass = "equity" | "private" | "crypto" | "commodity" | "prediction";
 export type Side = "long" | "short";
@@ -17,15 +20,15 @@ export interface BasketLeg {
   id: string;
   /** Human name of what the leg is exposed to, e.g. "Tesla". */
   entity: string;
-  /** Hyperliquid coin ("BTC", "xyz:TSLA"), Solana mint, or Jupiter prediction market id ("POLY-1339767"). */
+  /** perp: canonical underlying ("SOL", "NVDA", "GOLD"); spot: Solana mint; prediction: Jupiter market id ("POLY-1339767"). */
   productId: string;
   rail: Rail;
   assetClass: AssetClass;
   side: Side;
   /** Prediction legs only: which outcome is bought. They are always `side: "long"`. */
   outcome?: Outcome;
-  /** Rail "prediction" only: the venue the model picked; `productId` is that venue's market id. */
-  venue?: PredictionVenue;
+  /** Pins a venue; usually omitted so the backend's router picks the best one. */
+  venue?: Venue;
   /** Share of `notionalUsd`, 0–1. Weights add up to 1. */
   weight: number;
   /** Where the link between the take and this leg comes from. We send source URLs. */
@@ -45,11 +48,12 @@ export interface Basket {
 
 /** Smallest order each venue takes, in USD. */
 export const VENUE_MIN_USD: Record<Rail, number> = {
-  hyperliquid: 10,
-  "jupiter-prediction": 5,
-  // Polymarket's minimum is 5 shares and Limitless books are thin; $5 keeps both comfortably fillable.
+  // Pacifica's minimum order is $10; Phoenix rounds to whole lots.
+  perp: 10,
+  // Jupiter Prediction's minimum.
   prediction: 5,
-  "jupiter-swap": 1,
+  spot: 1,
+  earn: 1,
 };
 
 /** Backend MVP cap per basket. */
@@ -89,15 +93,14 @@ export function checkBasket(basket: Basket): string[] {
     ids.add(leg.id);
     if (!(leg.weight > 0)) problems.push(`${leg.id}: weight must be above 0`);
     if (leg.sources.length === 0) problems.push(`${leg.id}: no source`);
-    if (leg.rail === "prediction" && !leg.venue) problems.push(`${leg.id}: prediction leg needs a venue`);
     if (isPredictionRail(leg.rail)) {
       if (!leg.outcome) problems.push(`${leg.id}: prediction leg needs an outcome`);
       if (leg.side !== "long") problems.push(`${leg.id}: prediction legs buy an outcome, so side is "long"`);
     } else if (leg.outcome) {
       problems.push(`${leg.id}: only prediction legs have an outcome`);
     }
-    if (leg.rail === "jupiter-swap" && leg.side === "short") {
-      problems.push(`${leg.id}: a spot token can't be shorted`);
+    if (leg.side === "short" && leg.rail !== "perp") {
+      problems.push(`${leg.id}: only a perp can be shorted`);
     }
     const usd = basket.notionalUsd * leg.weight;
     if (usd < VENUE_MIN_USD[leg.rail]) {

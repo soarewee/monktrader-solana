@@ -43,8 +43,8 @@ describe("compose", () => {
     // $8 each: under Hyperliquid's $10. Tesla can go to the xStock ($1 minimum); Dogecoin has nowhere to go.
     const proposal = compose(intent(24), [leg(TSLA_PERP, "Tesla", [TSLA_X]), leg(MCD_X, "McDonald's"), leg(DOGE_PERP, "Dogecoin")]);
     expect(proposal.legs.map((l) => [l.entity, l.rail])).toEqual([
-      ["Tesla", "jupiter-swap"],
-      ["McDonald's", "jupiter-swap"],
+      ["Tesla", "spot"],
+      ["McDonald's", "spot"],
     ]);
     expect(proposal.dropped).toEqual([{ entity: "Dogecoin", side: "long", reason: "$24 is too small to split this many ways" }]);
     expect(checkBasket(proposal.basket)).toEqual([]);
@@ -78,7 +78,7 @@ describe("edits", () => {
   it("takes the other side only where a perp is listed", () => {
     const proposal = compose(intent(100), [leg(TSLA_X, "Tesla", [TSLA_PERP]), leg(MCD_X, "McDonald's")]);
     const flipped = flipLeg(proposal, "long-tslax");
-    expect(flipped.legs[0]).toMatchObject({ id: "short-tslax", side: "short", rail: "hyperliquid", productId: "xyz:TSLA", alternatives: [] });
+    expect(flipped.legs[0]).toMatchObject({ id: "short-tslax", side: "short", rail: "perp", productId: "xyz:TSLA", alternatives: [] });
     expect(checkBasket(flipped.basket)).toEqual([]);
     expect(() => flipLeg(proposal, "long-mcdx")).toThrow("can't be shorted");
   });

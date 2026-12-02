@@ -109,8 +109,8 @@ describe("the model is held to what we can trade", () => {
 describe("prediction market search", () => {
   const market = (marketId: string, title: string, keywords: string[]) => ({
     marketId,
-    rail: "jupiter-prediction" as "prediction" | "jupiter-prediction",
-    venue: "polymarket" as "polymarket" | "limitless",
+    rail: "prediction" as "prediction" | "prediction",
+    venue: "jupiter" as "jupiter",
     title,
     rules: `Rules of ${marketId}.`,
     url: `https://polymarket.com/event/${marketId.toLowerCase()}`,
@@ -132,7 +132,7 @@ describe("prediction market search", () => {
     });
     const proposal = await propose({ model, searcher: SEARCH, catalog: EVENTS }, intent);
     expect(proposal.legs.map((l) => l.id)).toEqual(["long-nvda", "yes-poly-1"]);
-    expect(proposal.legs[1]).toMatchObject({ rail: "jupiter-prediction", outcome: "yes", why: "bets on AI skill itself" });
+    expect(proposal.legs[1]).toMatchObject({ rail: "prediction", outcome: "yes", why: "bets on AI skill itself" });
   });
 
   it("sends the venue bare keywords only, never a sentence", async () => {
@@ -144,16 +144,6 @@ describe("prediction market search", () => {
       queries: ["AI coding", "Will AI replace designers and should I sell everything I own?", "one two three four", "midterms"],
     });
     expect(await marketQueries(model, intent, [])).toEqual(["AI coding", "midterms"]);
-  });
-
-  it("a router market becomes a `prediction` leg on its venue, named after that venue", async () => {
-    const limitless = staticCatalog([], [{ ...market("lm-house", "Democrats win the House?", ["midterms"]), rail: "prediction" as const, venue: "limitless" as const }]);
-    const model = scriptedModel({ intent: () => ({}), links: [], citations: {}, queries: ["midterms"], pick: { marketId: "limitless:lm-house", outcome: "yes", why: "they win" } });
-    const proposal = await propose({ model, searcher: SEARCH, catalog: limitless }, { ...intent, theme: "the midterms go well" });
-    expect(proposal.legs[0]).toMatchObject({ rail: "prediction", venue: "limitless", productId: "lm-house", productName: "Democrats win the House? (Limitless)" });
-    // The basket the backend receives carries the venue too; without it the router rejects the leg.
-    expect(proposal.basket.legs[0]).toMatchObject({ rail: "prediction", venue: "limitless" });
-    expect(checkBasket(proposal.basket)).toEqual([]);
   });
 
   it("can build a basket from an event alone", async () => {

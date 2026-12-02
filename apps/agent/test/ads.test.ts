@@ -28,7 +28,7 @@ describe("sponsored execution slot (phase 1)", () => {
   });
 
   it("drops a sponsor that is not the best route, however much it pays", () => {
-    const generous = campaign({ id: "Hyperliquid", rail: "hyperliquid" });
+    const generous = campaign({ id: "Hyperliquid", rail: "perp" });
     generous.terms.max_fee_bps = 500;
     generous.terms.reward_per_conversion = "5000000";
     // $5 fee, $3.50 back to the user, on a route 3.5 bp ($0.035) worse: still out.
@@ -39,9 +39,9 @@ describe("sponsored execution slot (phase 1)", () => {
 
   it("gives the slot to the campaign that leaves the user best off, not the one that pays most", () => {
     const even = { ...TESLA, routes: [route(TSLA_PERP, 3), route(TSLA_X, 3)] };
-    const big = campaign({ id: "BigSpender", rail: "hyperliquid" });
+    const big = campaign({ id: "BigSpender", rail: "perp" });
     big.terms.max_fee_bps = 20;
-    const kind = campaign({ id: "Kind", rail: "jupiter-swap" });
+    const kind = campaign({ id: "Kind", rail: "spot" });
     kind.terms.max_fee_bps = 15;
     // Same share for everyone: the bigger fee is also the bigger payback.
     expect(selectSponsored(even, [kind, big], options)?.advertiser.name).toBe("BigSpender");
@@ -53,7 +53,7 @@ describe("sponsored execution slot (phase 1)", () => {
   });
 
   it("pays what the settlement contract would: min(reward, fill × max_fee_bps), split by the user's share", () => {
-    const capped = campaign({ id: "Jupiter", rail: "jupiter-swap" });
+    const capped = campaign({ id: "Jupiter", rail: "spot" });
     capped.terms.reward_per_conversion = "20000"; // $0.02 per fill
     const slot = selectSponsored(TESLA, [capped], options);
     expect(slot).toMatchObject({ feeUsd: 0.02, userPaybackUsd: 0.014, publisherUsd: 0.006, userShareBps: 7000 });
@@ -63,7 +63,7 @@ describe("sponsored execution slot (phase 1)", () => {
   });
 
   it("skips campaigns that are off target, expired or out of budget", () => {
-    const jupiter = () => campaign({ id: "Jupiter", rail: "jupiter-swap" });
+    const jupiter = () => campaign({ id: "Jupiter", rail: "spot" });
     expect(selectSponsored(TESLA, [{ ...jupiter(), target: { assetClasses: ["crypto"] } }], options)).toBeUndefined();
     expect(selectSponsored(TESLA, [{ ...jupiter(), target: { sides: ["short"] } }], options)).toBeUndefined();
     expect(selectSponsored(TESLA, [{ ...jupiter(), budget: "99999" }], options)).toBeUndefined();
@@ -77,7 +77,7 @@ describe("sponsored execution slot (phase 1)", () => {
     const publisher = privateKeyToAccount(generatePrivateKey());
     const user = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
     const target = { chainId: 31337, contract: "0x5FbDB2315678afecb367f032d93F642f64180aa3" } as const;
-    const jupiter = campaign({ id: "Jupiter", rail: "jupiter-swap" });
+    const jupiter = campaign({ id: "Jupiter", rail: "spot" });
     const slot = selectSponsored(TESLA, [jupiter], options)!;
 
     const offer = await toSponsoredOffer(publisher, target, user, slot, jupiter);
@@ -86,7 +86,7 @@ describe("sponsored execution slot (phase 1)", () => {
       disclosure: slot.disclosure,
       advertiser: { name: "Jupiter" },
       campaign_id: "Jupiter",
-      resource: `jupiter-swap:${TSLA_X.productId}`,
+      resource: `spot:${TSLA_X.productId}`,
       publisher: publisher.address,
       user,
       user_share_bps: 7000,

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Address } from "viem";
 import type { SettlementTarget, TypedDataSigner } from "./ads/adfi.js";
 import type { VenueCampaign } from "./ads/campaign.js";
-import { type SealedRecord, type UniverseManifest, type UnquotedReason, buildRecord, seal, sign } from "./ads/decision.js";
+import { type SealedRecord, type UniverseManifest, type UnquotedReason, buildRecord, isBoundRail, seal, sign } from "./ads/decision.js";
 import { type LegOrder, type Route, type SponsoredExecution, decideSlot } from "./ads/execution.js";
 import type { Backend, LegQuote } from "./backend.js";
 import { type Basket, type Rail, VENUE_MIN_USD } from "./basket.js";
@@ -169,7 +169,10 @@ export async function quote(deps: QuoteDeps, token: string, proposal: Proposal, 
     if (moved !== leg) legsOut = legsOut.map((l, j) => (j === i ? moved : l));
 
     let decision: SealedRecord | undefined;
-    if (deps.adfi && user) {
+    // Records need an AdFi binding for every route compared; Solana perps have none yet (the format lives in
+    // Agentic-AdFi), so a leg that compared a perp is disclosed as sponsored but not recorded.
+    const bindable = [...routes.map((r) => r.product), ...leg.alternatives].every((p) => isBoundRail(p.rail));
+    if (deps.adfi && user && bindable) {
       const { adfi } = deps;
       // Venues that list this exposure but are not among the routes: too small for them, or they did not answer.
       const unquoted = leg.alternatives

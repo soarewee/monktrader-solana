@@ -78,8 +78,7 @@ export async function mapToProducts(
   return { legs, dropped };
 }
 
-const venueLabel = (m: PredictionMarket): string =>
-  m.rail === "prediction" ? (m.venue === "limitless" ? "Limitless" : "Polymarket") : "Polymarket, via Jupiter";
+const venueLabel = (_m: PredictionMarket): string => "Polymarket, via Jupiter";
 
 const PickSchema = z.object({
   marketId: z.string().nullable(),
@@ -131,8 +130,7 @@ export async function pickPrediction(
   const queries = await marketQueries(deps.model, intent, links);
   const found = await Promise.all(queries.map((query) => deps.catalog.predictions(query, 4).catch(() => [])));
   const markets = new Map<string, PredictionMarket>();
-  // Router markets are keyed venue:id (the same id can exist on two venues); Jupiter markets keep their own id.
-  const keyOf = (m: PredictionMarket) => (m.rail === "prediction" ? `${m.venue}:${m.marketId}` : m.marketId);
+  const keyOf = (m: PredictionMarket) => m.marketId;
   for (const market of found.flat()) markets.set(keyOf(market), market);
   if (markets.size === 0) return undefined;
 
@@ -151,7 +149,6 @@ export async function pickPrediction(
     entity: market.title,
     productId: market.marketId,
     rail: market.rail,
-    ...(market.rail === "prediction" ? { venue: market.venue } : {}),
     assetClass: "prediction",
     side: "long",
     outcome,
@@ -292,7 +289,7 @@ export function setWeight(proposal: Proposal, legId: string, weight: number): Pr
 export function flipLeg(proposal: Proposal, legId: string): Proposal {
   const leg = find(proposal, legId);
   let flipped: ProposedLeg;
-  if (leg.rail === "jupiter-prediction") {
+  if (leg.rail === "prediction") {
     const outcome: Outcome = leg.outcome === "yes" ? "no" : "yes";
     flipped = { ...leg, outcome, id: leg.id.replace(/^(yes|no)-/, `${outcome}-`) };
   } else {

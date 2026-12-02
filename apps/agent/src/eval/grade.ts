@@ -43,7 +43,7 @@ export function grade(take: Take, proposal: Proposal): Grade {
 
   const unsourced = legs.filter((leg) => !/^https?:\/\//.test(leg.evidence.url) || !leg.evidence.quote.trim());
   const problems = checkBasket(proposal.basket);
-  const badShorts = legs.filter((leg) => leg.side === "short" && leg.rail !== "hyperliquid");
+  const badShorts = legs.filter((leg) => leg.side === "short" && leg.rail !== "perp");
   const checks: Check[] = [
     { name: "has legs", pass: legs.length > 0 },
     { name: "every leg sourced", pass: unsourced.length === 0, detail: unsourced.map((l) => l.id).join(", ") },
