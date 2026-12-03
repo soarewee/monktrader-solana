@@ -5,7 +5,8 @@ import type { AssetClass, PredictionVenue as RouterVenue, Rail } from "./basket.
  * it names an entity and tickers, and only what this catalog finds becomes a leg.
  */
 
-export type EntityKind = "company" | "token" | "commodity";
+/** `macro` is a currency or an interest rate: perps only, on the rate itself. */
+export type EntityKind = "company" | "token" | "commodity" | "macro";
 
 export interface Product {
   rail: Rail;
@@ -77,7 +78,31 @@ const HL_CATEGORY: Record<string, AssetClass> = {
   indices: "equity",
   commodities: "commodity",
   crypto: "crypto",
+  fx: "fx",
+  rates: "rates",
 };
+
+/**
+ * What each currency perp is a price of. The ticker alone does not say: EUR is euros in dollars, but JPY is
+ * dollars in yen (it trades near 160), so buying "JPY" bets on a weaker yen. A currency perp that is not in this
+ * table stays off the menu until someone has looked at how it is quoted; guessing the direction costs the user money.
+ */
+export const FX_PAIRS: Record<string, { pair: string; long: string }> = {
+  EUR: { pair: "EUR/USD", long: "the euro rises against the dollar" },
+  GBP: { pair: "GBP/USD", long: "the pound rises against the dollar" },
+  JPY: { pair: "USD/JPY", long: "the dollar rises against the yen, so a stronger yen is a short" },
+};
+
+const fxKnown = (l: { ticker: string; assetClass: string }): boolean => l.assetClass !== "fx" || l.ticker.toUpperCase() in FX_PAIRS;
+
+/** A currency leg is shown as the pair it trades, so the user reads the direction they are taking. */
+const fxNamed = <P extends { assetClass: string; symbol: string; name: string }>(product: P): P => {
+  const fx = product.assetClass === "fx" ? FX_PAIRS[product.symbol.toUpperCase()] : undefined;
+  return fx ? { ...product, name: product.name.replace(product.symbol, fx.pair) } : product;
+};
+
+/** Which kind of thing a perp of this class is, so a ticker shared across kinds lands on the right one. */
+const KIND_OF_CLASS: Partial<Record<AssetClass, EntityKind>> = { crypto: "token", fx: "macro", rates: "macro" };
 
 const HIP3_NAMES: Record<string, string> = { xyz: "trade.xyz", io: "EntropyIO", para: "Paragon" };
 
@@ -205,7 +230,7 @@ export function liveCatalog(config: LiveCatalogConfig = {}): Catalog {
       for (const [ticker, products] of perps) {
         for (const { assetClass } of products) menu.set(`${ticker}:${assetClass}`, { ticker, assetClass });
       }
-      return [...menu.values()];
+      return [...menu.values()].filter(fxKnown);
     },
 
     async products(tickers, kind) {
@@ -215,9 +240,15 @@ export function liveCatalog(config: LiveCatalogConfig = {}): Catalog {
         const ticker = raw.trim().replace(/^\$/, "").toUpperCase();
         if (!/^[A-Z0-9.]{1,12}$/.test(ticker)) continue;
         for (const perp of perps.get(ticker) ?? []) {
-          // A company ticker must not land on a crypto perp that happens to share its letters, and the reverse.
-          if ((kind === "token") === (perp.assetClass === "crypto")) found.set(perp.productId, perp);
+          // A company ticker must not land on a crypto perp that happens to share its letters, and the reverse;
+          // a currency or a yield is its own kind. Companies and commodities share what is left, as before.
+          const perpKind = KIND_OF_CLASS[perp.assetClass];
+          if ((perpKind ? perpKind === kind : kind === "company" || kind === "commodity") && fxKnown({ ticker, assetClass: perp.assetClass })) {
+            found.set(perp.productId, fxNamed(perp));
+          }
         }
+        // Currencies and yields have no spot token.
+        if (kind === "macro") continue;
         const token = await (kind === "token" ? jupiterToken(ticker, false) : jupiterToken(`${ticker}x`, true)).catch(
           () => undefined,
         );
@@ -356,7 +387,8 @@ export function staticCatalog(
   };
 }
 
-const AGENT_CLASSES = new Set<AssetClass>(["crypto", "equity", "private", "commodity"]);
+const AGENT_CLASSES = new Set<AssetClass>(["crypto", "equity", "private", "commodity", "fx", "rates"]);
+const MACRO_CLASSES = new Set<string>(["fx", "rates"]);
 
 interface BackendProduct {
   rail: Rail;
@@ -384,12 +416,21 @@ export function backendCatalog(config: { backendUrl: string; fallback: Catalog; 
     return (await res.json()) as T;
   };
   const known = (c: string): c is AssetClass => AGENT_CLASSES.has(c as AssetClass);
+  // Currency and yield legs need a backend that takes them in a basket. One that does also answers `kind=macro`;
+  // an older one answers 400, and then those tickers stay off the menu so no basket carries a leg it would reject.
+  let macro: Promise<boolean> | undefined;
+  const takesMacro = (): Promise<boolean> =>
+    (macro ??= get("/v1/catalog/products?tickers=EUR&kind=macro").then(
+      () => true,
+      () => false,
+    ));
 
   return {
     async listed() {
       try {
         const { listings } = await get<{ listings: { ticker: string; assetClass: string }[] }>("/v1/catalog/listed");
-        const usable = listings.filter((l): l is Listing => known(l.assetClass));
+        const withMacro = listings.some((l) => MACRO_CLASSES.has(l.assetClass)) && (await takesMacro());
+        const usable = listings.filter((l): l is Listing => known(l.assetClass) && (withMacro || !MACRO_CLASSES.has(l.assetClass)) && fxKnown(l));
         if (usable.length) return usable;
       } catch {
         // Backend unreachable: read the venues directly below.
@@ -403,7 +444,8 @@ export function backendCatalog(config: { backendUrl: string; fallback: Catalog; 
         const { products } = await get<{ products: BackendProduct[] }>(`/v1/catalog/products?${q}`);
         if (!products.length) return config.fallback.products(tickers, kind);
         return products
-          .filter((p) => known(p.assetClass))
+          .filter((p) => known(p.assetClass) && fxKnown({ ticker: p.symbol, assetClass: p.assetClass }))
+          .map(fxNamed)
           .map((p) => ({
             rail: p.rail,
             productId: p.productId,

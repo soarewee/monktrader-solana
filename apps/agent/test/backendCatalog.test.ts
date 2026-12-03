@@ -14,16 +14,27 @@ function fallback(): Catalog & { calls: string[] } {
 }
 
 describe("backendCatalog", () => {
-  it("reads the menu from the backend and leaves out classes the agent can't use yet (fx, rates)", async () => {
+  const menu = { listings: [{ ticker: "NVDA", assetClass: "equity" }, { ticker: "EUR", assetClass: "fx" }, { ticker: "10Y", assetClass: "rates" }, { ticker: "ODD", assetClass: "weather" }] };
+
+  it("reads the menu from the backend, currencies and yields included when the backend takes them in a basket", async () => {
     const urls: string[] = [];
     const fetch = (async (u: string) => {
       urls.push(String(u));
-      return json({ listings: [{ ticker: "NVDA", assetClass: "equity" }, { ticker: "EUR", assetClass: "fx" }, { ticker: "10Y", assetClass: "rates" }] });
+      return String(u).includes("/products") ? json({ products: [] }) : json(menu);
     }) as typeof globalThis.fetch;
     const fb = fallback();
-    expect(await backendCatalog({ backendUrl: "https://b/", fetch, fallback: fb }).listed()).toEqual([{ ticker: "NVDA", assetClass: "equity" }]);
-    expect(urls).toEqual(["https://b/v1/catalog/listed"]);
+    const cat = backendCatalog({ backendUrl: "https://b/", fetch, fallback: fb });
+    // A class the agent does not know is still left out.
+    expect(await cat.listed()).toEqual([{ ticker: "NVDA", assetClass: "equity" }, { ticker: "EUR", assetClass: "fx" }, { ticker: "10Y", assetClass: "rates" }]);
+    await cat.listed();
+    // The backend is asked once whether it knows the macro kind.
+    expect(urls).toEqual(["https://b/v1/catalog/listed", "https://b/v1/catalog/products?tickers=EUR&kind=macro", "https://b/v1/catalog/listed"]);
     expect(fb.calls).toEqual([]);
+  });
+
+  it("keeps currencies and yields off the menu when the backend is older and would reject such a leg", async () => {
+    const fetch = (async (u: string) => (String(u).includes("/products") ? json({ error: { code: "bad_request" } }, 400) : json(menu))) as typeof globalThis.fetch;
+    expect(await backendCatalog({ backendUrl: "https://b", fetch, fallback: fallback() }).listed()).toEqual([{ ticker: "NVDA", assetClass: "equity" }]);
   });
 
   it("maps backend products to agent products; a stock-wrapped fund keeps its equity class (the swap rail checks it)", async () => {
@@ -37,7 +48,10 @@ describe("backendCatalog", () => {
       });
     }) as typeof globalThis.fetch;
     const out = await backendCatalog({ backendUrl: "https://b", fetch, fallback: fallback() }).products(["GLD"], "commodity");
-    expect(out).toEqual([{ rail: "jupiter-swap", productId: "mint-GLDx", assetClass: "equity", symbol: "GLDx", name: "Gold xStock (Solana, via Jupiter)", kind: "spot", shortable: false, liquidityUsd: 400000 }]);
+    expect(out).toEqual([
+      { rail: "jupiter-swap", productId: "mint-GLDx", assetClass: "equity", symbol: "GLDx", name: "Gold xStock (Solana, via Jupiter)", kind: "spot", shortable: false, liquidityUsd: 400000 },
+      { rail: "hyperliquid", productId: "para:10Y", assetClass: "rates", symbol: "10Y", name: "10Y perp", kind: "perp", shortable: true },
+    ]);
   });
 
   it("gives up on a hung backend and asks the venues", async () => {

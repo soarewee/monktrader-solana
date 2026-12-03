@@ -62,6 +62,9 @@ export function catalogStoreContract(name: string, make: () => Promise<CatalogSt
       expect(await s.products(["CL"], "company")).toEqual([]);
       expect((await s.products(["CL", "GLD"], "commodity")).map((x) => x.productId).sort()).toEqual(["mint-GLDx", "xyz:CL"]);
       expect((await s.products(["10Y"], "company")).map((x) => x.productId)).toEqual([]);
+      // A yield or a currency is its own kind: it answers to "macro" and to nothing else.
+      expect((await s.products(["10Y"], "macro")).map((x) => x.productId)).toEqual(["para:10Y"]);
+      expect((await s.products(["10Y"], "commodity")).map((x) => x.productId)).toEqual([]);
     });
     it("products: a token ticker gets crypto only, with the crypto liquidity bar", async () => {
       expect((await s.products(["BTC"], "token")).map((x) => x.productId)).toEqual(["BTC"]);

@@ -135,10 +135,11 @@ Jupiter verified tokens, Polymarket, Limitless, Opinion search-only). Once a day
 and on demand. No prices: quotes always come live at quote time. Rows are never deleted; unseen rows are closed.
 
 - `GET /v1/catalog/listed` → `{ listings: [{ ticker, assetClass }] }` — every perp ticker once per class (the model's
-  both-ways menu). Classes: `crypto | equity | private | commodity | fx | rates` (`fx`/`rates` are catalog-only for now).
-- `GET /v1/catalog/products?tickers=NVDA,TSLA&kind=company|token|commodity` → `{ products }` — every product giving
+  both-ways menu). Classes: `crypto | equity | private | commodity | fx | rates`.
+- `GET /v1/catalog/products?tickers=NVDA,TSLA&kind=company|token|commodity|macro` → `{ products }` — every product giving
   exposure, across venues (`entityKey` groups `xyz:NVDA`, `io:NVDA`, NVDAx, NVDAon), deepest first. Max 20 tickers.
-  `company` = stocks/pre-IPO, `commodity` = commodity perps + stock-wrapped funds (GLDx), `token` = crypto. Jupiter
+  `company` = stocks/pre-IPO, `commodity` = commodity perps + stock-wrapped funds (GLDx), `token` = crypto,
+  `macro` = currency and Treasury-yield perps (`fx`, `rates`; a basket leg carries that class). Jupiter
   crypto needs ≥ $1M liquidity, stock tokens ≥ $250k, PreStocks no bar.
 - `GET /v1/catalog/predictions?q=fed%20rates&tags=economy&venues=polymarket&executableOnly=true&minVolumeUsd=10000&limit=20`
   → `{ markets }` — open markets (all words in the title), closing ≥ 1 h from now, most traded first. Same `marketId`

@@ -9,7 +9,7 @@ export type Rail = "hyperliquid" | "jupiter-swap" | "jupiter-prediction" | "pred
 export type PredictionVenue = "polymarket" | "limitless";
 export const isPredictionRail = (rail: Rail): boolean => rail === "jupiter-prediction" || rail === "prediction";
 /** "private" is pre-IPO exposure: the backend caps it per leg and in total, and attaches a warning. */
-export type AssetClass = "equity" | "private" | "crypto" | "commodity" | "prediction";
+export type AssetClass = "equity" | "private" | "crypto" | "commodity" | "fx" | "rates" | "prediction";
 export type Side = "long" | "short";
 export type Outcome = "yes" | "no";
 

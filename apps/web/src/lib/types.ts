@@ -5,7 +5,7 @@
 
 export type Rail = "hyperliquid" | "jupiter-swap" | "jupiter-prediction" | "prediction";
 export type PredictionVenue = "polymarket" | "limitless";
-export type AssetClass = "equity" | "private" | "crypto" | "commodity" | "prediction";
+export type AssetClass = "equity" | "private" | "crypto" | "commodity" | "fx" | "rates" | "prediction";
 export type Side = "long" | "short";
 export type Outcome = "yes" | "no";
 

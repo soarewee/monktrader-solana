@@ -1,8 +1,8 @@
 import type { Db } from "../db/db.js";
 import type { CatalogAssetClass, CatalogMarket, CatalogProduct } from "./normalize.js";
 
-/** What the agent names an entity as: a company/fund, a crypto token, or a commodity. */
-export type EntityKind = "company" | "token" | "commodity";
+/** What the agent names an entity as: a company/fund, a crypto token, a commodity, or a macro rate (a currency or a yield). */
+export type EntityKind = "company" | "token" | "commodity" | "macro";
 export type ProductSource = "hyperliquid" | "jupiter";
 
 export interface ProductQuery {
@@ -84,6 +84,8 @@ const KIND_CLASSES: Record<EntityKind, { perp: CatalogAssetClass[]; spot: Catalo
   company: { perp: ["equity", "private"], spot: ["equity", "private"] },
   commodity: { perp: ["commodity"], spot: ["equity"] },
   token: { perp: ["crypto"], spot: ["crypto"] },
+  // Currencies and yields trade as perps only; there is no spot token for them.
+  macro: { perp: ["fx", "rates"], spot: [] },
 };
 function productMatches(r: CatalogProduct, kind: EntityKind, q: Required<ProductQuery>): boolean {
   if (!KIND_CLASSES[kind][r.kind].includes(r.assetClass)) return false;

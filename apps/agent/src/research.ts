@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { AssetClass, Side } from "./basket.js";
-import type { Catalog, Listing } from "./catalog.js";
+import { type Catalog, FX_PAIRS, type Listing } from "./catalog.js";
 import type { Intent } from "./intent.js";
 import { type Model, askJson } from "./model.js";
 
@@ -24,7 +24,7 @@ export interface Searcher {
 const LinkSchema = z.object({
   /** The thing to trade exposure to: a company, a token or a commodity. Not the person the theme is about. */
   entity: z.string().min(1),
-  kind: z.enum(["company", "token", "commodity"]),
+  kind: z.enum(["company", "token", "commodity", "macro"]),
   /** Tickers it trades under, most common first, e.g. ["TSLA"] or ["GOLD", "GLD"]. */
   tickers: z.array(z.string()).min(1),
   /** How the theme leads here, as a chain: ["Elon Musk", "CEO of", "Tesla"]. */
@@ -87,7 +87,7 @@ Follow the chain person → company → asset. Unusual takes are the point of th
 
 Return JSON: { "links": [ {
   "entity": the company, token or commodity to get exposure to (never a person),
-  "kind": "company" | "token" | "commodity",
+  "kind": "company" | "token" | "commodity" | "macro" (macro = a currency or an interest rate),
   "tickers": tickers it trades under, most common first,
   "path": the chain from the theme to the entity, e.g. ["Elon Musk", "CEO of", "Tesla"],
   "side": "long" or "short" for this entity given the user's stance,
@@ -261,6 +261,7 @@ const CLASSES_FOR_KIND: Record<Link["kind"], AssetClass[]> = {
   company: ["equity", "private"],
   token: ["crypto"],
   commodity: ["commodity"],
+  macro: ["fx", "rates"],
 };
 
 const MENU_HEADINGS: [AssetClass, string][] = [
@@ -268,12 +269,20 @@ const MENU_HEADINGS: [AssetClass, string][] = [
   ["private", "Private companies (pre-IPO)"],
   ["commodity", "Commodities"],
   ["crypto", "Crypto"],
+  // These two trade the rate itself, so the direction is not the one a stock picker assumes.
+  ["fx", "Currencies, kind \"macro\" (each ticker is the pair in brackets; long means the first currency of the pair rises)"],
+  ["rates", "US Treasury yields, kind \"macro\" (the ticker is the yield: long 10Y = yields rise; expecting rate cuts is short)"],
 ];
 
 /** The menu as the model reads it: tickers grouped by what they are. */
 export function menuText(menu: Listing[]): string {
   return MENU_HEADINGS.map(([assetClass, heading]) => {
-    const tickers = menu.filter((l) => l.assetClass === assetClass).map((l) => l.ticker).sort();
+    const tickers = menu
+      .filter((l) => l.assetClass === assetClass)
+      .map((l) => l.ticker)
+      .sort()
+      // A currency ticker is shown with its pair and what going long means: "JPY" alone reads the wrong way round.
+      .map((ticker) => (assetClass === "fx" && FX_PAIRS[ticker] ? `${ticker} [${FX_PAIRS[ticker].pair}: long = ${FX_PAIRS[ticker].long}]` : ticker));
     return tickers.length ? `${heading}: ${tickers.join(", ")}` : "";
   })
     .filter(Boolean)
@@ -374,7 +383,7 @@ companies, crypto tokens, commodities. Do not add a name from memory; a name no 
 
 Return JSON: { "links": [ {
   "entity": the company, token or commodity (never a person),
-  "kind": "company" | "token" | "commodity",
+  "kind": "company" | "token" | "commodity" | "macro" (macro = a currency or an interest rate),
   "tickers": tickers it trades under, most common first,
   "path": the chain from the take to the entity, e.g. ["PayPal Mafia", "Peter Thiel", "co-founded", "Palantir"],
   "side": "long" or "short" for this entity given the user's stance,

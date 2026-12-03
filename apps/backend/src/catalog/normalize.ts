@@ -1,7 +1,7 @@
 import type { PredictionVenueName } from "../domain/types.js";
 import { plainRules, titleKey } from "../rails/prediction/book.js";
 
-/** Catalog-only classes: `fx` and `rates` exist on HIP-3 dexes but are not basket asset classes yet. */
+/** `fx` and `rates` are HIP-3 perps on a currency pair or a Treasury yield; a basket leg can carry either class. */
 export type CatalogAssetClass = "crypto" | "equity" | "private" | "commodity" | "fx" | "rates";
 
 export interface CatalogProduct {
