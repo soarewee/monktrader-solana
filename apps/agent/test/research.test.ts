@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { askJson } from "../src/model.js";
-import { type Link, cite, passages, research, supports, wikipediaSearcher } from "../src/research.js";
+import { type Link, cite, namedInTake, passages, research, supports, wikipediaSearcher } from "../src/research.js";
 import { ELON_CITATIONS, ELON_LINKS, ELON_SEARCH, TESLA_PAGE, scriptedModel } from "./fixture.js";
 
 const tesla = { entity: "Tesla", tickers: ["TSLA"] };
@@ -68,6 +68,32 @@ describe("two-sentence citation", () => {
     const text = ["Opening line.", "Born to parents who came from elsewhere.", "Unrelated third paragraph.", "Tesla is mentioned here."].join("\n");
     expect(passages(text, ["Tesla"])).toBe("Opening line.\nTesla is mentioned here.");
     expect(passages(text, ["Tesla"], 3000, 2)).toBe("Opening line.\nBorn to parents who came from elsewhere.\nTesla is mentioned here.");
+  });
+});
+
+describe("an asset the user named", () => {
+  it("is recognised by name or ticker as a whole word", () => {
+    expect(namedInTake("Gold is the only real money", { entity: "Gold", tickers: ["GOLD"] })).toBe(true);
+    expect(namedInTake("$BTC over everything", { entity: "Bitcoin", tickers: ["BTC"] })).toBe(true);
+    expect(namedInTake("The metaverse is dead", { entity: "Meta", tickers: ["META"] })).toBe(false);
+    expect(namedInTake("I'm bullish on Elon Musk", { entity: "Tesla", tickers: ["TSLA"] })).toBe(false);
+  });
+
+  it("is sourced from the page that says what it is, not from a claim about it", async () => {
+    const gold = { entity: "Gold", kind: "commodity", tickers: ["GOLD"], path: ["Gold is the only real money", "Gold"], side: "long", why: "You asked for gold.", query: "gold as real money long exposure" };
+    const page = { url: "https://en.wikipedia.org/wiki/Gold", title: "Gold", text: "Gold is a chemical element and a precious metal that has been used as money throughout history." };
+    const asked: string[] = [];
+    const searcher = { search: async (query: string) => (asked.push(query), query === "Gold" ? [page] : []) };
+    const model = scriptedModel({ intent: () => ({}), links: [gold], citations: {} });
+    const answer = model.complete.bind(model);
+    model.complete = async (req) =>
+      req.system.includes("check one claimed relationship") && req.user.includes("asked for by name")
+        ? JSON.stringify({ doc: 0, quote: "Gold is a chemical element and a precious metal that has been used as money throughout history." })
+        : answer(req);
+    const intent = { theme: "Gold is the only real money", stance: "long" as const, amountUsd: 100, horizon: null, mode: "paper" as const, exclude: [] };
+    const { sourced } = await research({ model, searcher }, intent);
+    expect(sourced.map((l) => l.entity)).toEqual(["Gold"]);
+    expect(asked).toEqual(["Gold"]);
   });
 });
 

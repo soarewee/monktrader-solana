@@ -151,8 +151,10 @@ Return JSON: { "doc": index of the page, or null, "quote": the sentence copied e
   "also": a second sentence copied exactly from the same page, or null }`;
 
 /** Finds a page that states the link and a verbatim quote from it. Undefined when we could not verify one. */
-export async function cite(model: Model, searcher: Searcher, link: Link, take?: string): Promise<Evidence | undefined> {
-  const docs = await searcher.search(link.query, 3);
+export async function cite(model: Model, searcher: Searcher, link: Link, take?: string, named = false): Promise<Evidence | undefined> {
+  // An asset the user named themselves ("gold is the only real money") has no relationship to prove. Its source is
+  // the page that says what it is, so that page is what we look for and the sentence we ask for.
+  const docs = await searcher.search(named ? link.entity : link.query, 3);
   if (docs.length === 0) return undefined;
   const terms = [link.entity, ...link.tickers, ...link.path];
   // A condition on a person (descent, upbringing, habits) is stated in the first paragraphs of their page, which
@@ -160,7 +162,9 @@ export async function cite(model: Model, searcher: Searcher, link: Link, take?: 
   const pages = docs.map((doc, i) => `[${i}] ${doc.title} (${doc.url})\n${passages(doc.text, terms, 3000, take ? 6 : 1)}`).join("\n\n");
   const citation = await askJson(model, CitationSchema, {
     system: CITE_SYSTEM,
-    user: `${take ? `Take: ${take}\n` : ""}Claim: ${link.path.join(" → ")}. ${link.why}\n\nPages:\n${pages}`,
+    user: named
+      ? `Claim: ${link.entity} is what the user asked for by name. Copy the sentence that says what ${link.entity} is.\n\nPages:\n${pages}`
+      : `${take ? `Take: ${take}\n` : ""}Claim: ${link.path.join(" → ")}. ${link.why}\n\nPages:\n${pages}`,
   });
   const doc = citation.doc === null ? undefined : docs[citation.doc];
   if (!doc || !citation.quote || !supports(doc, citation.quote, link)) return undefined;
@@ -168,6 +172,15 @@ export async function cite(model: Model, searcher: Searcher, link: Link, take?: 
   const also = citation.also?.trim();
   const second = also && also.length >= 20 && normalize(doc.text).includes(normalize(also)) && normalize(also) !== normalize(citation.quote);
   return { url: doc.url, title: doc.title, quote: second ? `${citation.quote.trim()} […] ${also}` : citation.quote.trim() };
+}
+
+/** Does the user's own sentence name this asset, by its name or one of its tickers, as a whole word? */
+export function namedInTake(theme: string, link: Pick<Link, "entity" | "tickers">): boolean {
+  const text = normalize(theme);
+  return [link.entity, ...link.tickers]
+    .map((name) => normalize(name).replace(/^\$/, ""))
+    .filter((name) => name.length > 1)
+    .some((name) => new RegExp(`(^|[^\\p{L}\\p{N}])\\$?${escapeRegExp(name)}($|[^\\p{L}\\p{N}])`, "u").test(text));
 }
 
 const HoldsSchema = z.object({
@@ -466,10 +479,12 @@ export async function research(
         const link = fresh[i];
         try {
           // A candidate that came from a page already has its sentence; the others are searched for.
-          const evidence = proven.get(normalize(link.entity)) ?? (await cite(deps.model, searcher, link, take));
+          const named = namedInTake(intent.theme, link);
+          const evidence = proven.get(normalize(link.entity)) ?? (await cite(deps.model, searcher, link, take, named));
           if (!evidence) verdicts[i] = "no source we could verify for this link";
-          // Only a take that sets a condition has something more to show than the relationship itself.
-          else if (reading && !(await holds(deps.model, take, link, evidence))) verdicts[i] = "the source we found does not show it fits your take";
+          // Only a take that sets a condition has something more to show than the relationship itself, and an
+          // asset the user named is in the take by definition.
+          else if (reading && !named && !(await holds(deps.model, take, link, evidence))) verdicts[i] = "the source we found does not show it fits your take";
           else verdicts[i] = evidence;
         } catch (err) {
           // A search that failed is not the same as "no source": the link may be true, we just could not check it.
