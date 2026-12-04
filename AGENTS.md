@@ -4,8 +4,7 @@ Instructions for any coding agent working in this repo (Claude Code reads it thr
 
 Monktrader is a vibe investing web app: a user types one line ("buy what Elon Musk is buying"), the agent asks
 at most one question, proposes a basket with a sourced reason per leg, and on one approval the finance backend
-places the orders across venues (Hyperliquid, Jupiter, Polymarket). Users pay nothing; venues pay to receive the
-order. Planning docs and meeting minutes live in https://github.com/soarewee/Agentic-AdFi
+places the orders across venues (Hyperliquid, Jupiter, Polymarket). Venues pay to receive the order. Planning docs and meeting minutes live in https://github.com/soarewee/Agentic-AdFi
 (`docs/product/candidates/monktrader.md` for the plan, `monktrader-pricing.md` for what venues pay,
 `monktrader-roadmap.md` for dates and owners, `docs/team/meetings/` for minutes). Product decisions are made there, not here.
 

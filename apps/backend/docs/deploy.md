@@ -13,7 +13,7 @@
 Run from `apps/backend/` (link once per checkout: `railway link`, project `narrative-agent-backend`).
 The Docker build uses only this folder and installs with `npm ci`, so keep `package-lock.json` in sync with `package.json`.
 ```bash
-railway up -s api --ci          # build from this directory (respects .railwayignore) and deploy
+railway up . --path-as-root -s api --ci   # archive only this folder (respects .railwayignore) and deploy
 railway logs -s api --deployment
 ```
 Infra config is code: `.railway/railway.ts` (builder, health check `/health`, EU West replica).

@@ -7,7 +7,7 @@ export const titleKey = (title: string): string =>
 export const plainRules = (text: string | undefined | null): string =>
   (text ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim().slice(0, 600);
 
-/** Catalog classes: `fx` and `rates` are perp classes that are not basket asset classes yet; `cash` is earn. */
+/** `fx` and `rates` are perps on a currency pair or a Treasury yield (a basket leg can carry either); `cash` is earn. */
 export type CatalogAssetClass = "crypto" | "equity" | "private" | "commodity" | "fx" | "rates" | "cash";
 
 export interface CatalogProduct {

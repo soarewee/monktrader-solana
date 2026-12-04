@@ -179,7 +179,8 @@ liquidity and stock tokens ≥ $250k to be listed; PreStocks have no bar.
 ```
 
 `company` = stocks and pre-IPO, `commodity` = commodity perps plus stock-wrapped funds (GLDx), `token` = crypto,
-`cash` = earn products. Stock tokens carry `issuer` (`xstocks` | `ondo` | `backpack` | `prestocks`). Pass `productId`
+`macro` = currency perps (`fx`: EURUSD, GBPUSD, USDJPY on Phoenix/Pacifica; Treasury-yield `rates` aren't listed on
+Solana), `cash` = earn products. Stock tokens carry `issuer` (`xstocks` | `ondo` | `backpack` | `prestocks`). Pass `productId`
 and `rail` straight into a basket leg.
 
 ### `GET /v1/catalog/predictions?q=fed%20rates&tags=economy&venues=jupiter&executableOnly=true&minVolumeUsd=10000&limit=20`

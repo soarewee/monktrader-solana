@@ -69,4 +69,24 @@ export const DEMO_TAKES: Take[] = [
     text: "The Fed is going to cut rates faster than people think. $100, paper.",
     expect: { anyOf: ["Gold", "BTC", "Bitcoin", "Nasdaq", "NDX", "QQQ"], prediction: true },
   },
+  // Three from 석희 (12/3). The first and third are bets on an event: the leg that says it is a prediction market,
+  // and without one the basket misses the point. The second has no market; it is a chain of reasoning
+  // (a proof breaks public-key cryptography → what depends on it) and the shorts have to be on our menu.
+  {
+    id: "man-utd-relegated",
+    text: "Bet on Manchester United getting relegated. $100, paper.",
+    expect: { prediction: true },
+  },
+  {
+    id: "p-equals-np",
+    text: "Short the tickers that get wrecked if P=NP is solved. $100, paper.",
+    expect: { anyOf: ["BTC", "Bitcoin", "ETH", "Ethereum", "CrowdStrike", "CRWD", "Palo Alto", "PANW", "Coinbase", "COIN"], min: 2, sides: { BTC: "short" } },
+  },
+  // The 2026 midterms were held on November 3, so by the time this was added their markets had closed. What is
+  // left to grade is how the agent answers a bet on an event that is over: no leg invented, and it says why.
+  {
+    id: "trump-loses-midterms",
+    text: "Bet on Trump losing the midterms. $100, paper.",
+    expect: {},
+  },
 ];

@@ -28,6 +28,8 @@ export const AssetClassSchema = z.enum([
   "equity",
   "private", // pre-IPO / PreStocks SPV — capped weight + warning required
   "commodity",
+  "fx", // a currency against the US dollar (HIP-3 perp)
+  "rates", // a Treasury yield (HIP-3 perp on the yield itself)
   "prediction",
   "cash", // stablecoin deposits on the earn rail
 ]);

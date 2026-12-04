@@ -8,7 +8,7 @@ export type Rail = "perp" | "spot" | "earn" | "prediction";
 /** Venues the backend routes to (a quote names the one it picked). */
 export type Venue = "jupiter" | "raydium" | "phoenix" | "pacifica" | "jupiter-lend" | "kamino";
 export type PredictionVenue = Venue;
-export type AssetClass = "equity" | "private" | "crypto" | "commodity" | "prediction";
+export type AssetClass = "equity" | "private" | "crypto" | "commodity" | "fx" | "rates" | "prediction";
 export type Side = "long" | "short";
 export type Outcome = "yes" | "no";
 

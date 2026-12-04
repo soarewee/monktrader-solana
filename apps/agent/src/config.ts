@@ -7,8 +7,9 @@ import type { AdfiConfig, AgentDeps, QuoteDeps } from "./agent.js";
 import { createBackend } from "./backend.js";
 import { backendCatalog, liveCatalog } from "./catalog.js";
 import { modelFromEnv } from "./model.js";
-import { wikipediaSearcher } from "./research.js";
+import { anySource, wikipediaSearcher } from "./research.js";
 import { railsFromEnv, restrictToRails } from "./solana.js";
+import { tavilySearcher } from "./tavily.js";
 
 /**
  * Share of each venue fee paid back to the user. Waggle used 70%; the team has not set Monktrader's,
@@ -21,7 +22,11 @@ export const DEFAULT_BACKEND_URL = "https://api-production-a89525e1.up.railway.a
 export function agentFromEnv(env: NodeJS.ProcessEnv = process.env): AgentDeps {
   return {
     model: modelFromEnv(env),
-    searcher: wikipediaSearcher(),
+    searcher: (() => {
+      // Wikipedia for who founded and runs what. With a key, the web for news and what people said.
+      const tavilyKey = env.MONK_TAVILY_API_KEY || env.TAVILY_API_KEY;
+      return tavilyKey ? anySource(wikipediaSearcher(), tavilySearcher(tavilyKey)) : wikipediaSearcher();
+    })(),
     catalog: (() => {
       const backendUrl = env.MONK_BACKEND_URL || DEFAULT_BACKEND_URL;
       const rails = railsFromEnv(env);

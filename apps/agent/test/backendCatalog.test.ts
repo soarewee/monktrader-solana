@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backendCatalog, type Catalog } from "../src/catalog.js";
+import { backendCatalog, FX_PAIRS, type Catalog } from "../src/catalog.js";
 
 const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
 
@@ -14,16 +14,29 @@ function fallback(): Catalog & { calls: string[] } {
 }
 
 describe("backendCatalog", () => {
-  it("reads the menu from the backend and leaves out classes the agent can't use yet (fx, rates)", async () => {
+  it("reads the menu from the backend; a currency pair is on it only if we know its direction, and rates aren't listed on Solana", async () => {
     const urls: string[] = [];
     const fetch = (async (u: string) => {
       urls.push(String(u));
-      return json({ listings: [{ ticker: "NVDA", assetClass: "equity" }, { ticker: "EUR", assetClass: "fx" }, { ticker: "10Y", assetClass: "rates" }] });
+      return json({ listings: [
+        { ticker: "NVDA", assetClass: "equity" }, { ticker: "USDJPY", assetClass: "fx" }, { ticker: "EURCHF", assetClass: "fx" }, { ticker: "10Y", assetClass: "rates" },
+      ] });
     }) as typeof globalThis.fetch;
     const fb = fallback();
-    expect(await backendCatalog({ backendUrl: "https://b/", fetch, fallback: fb }).listed()).toEqual([{ ticker: "NVDA", assetClass: "equity" }]);
+    expect(await backendCatalog({ backendUrl: "https://b/", fetch, fallback: fb }).listed()).toEqual([
+      { ticker: "NVDA", assetClass: "equity" }, { ticker: "USDJPY", assetClass: "fx" },
+    ]);
     expect(urls).toEqual(["https://b/v1/catalog/listed"]);
     expect(fb.calls).toEqual([]);
+  });
+
+  it("names a currency perp by its pair, so the user reads which way the bet goes", async () => {
+    const fetch = (async () => json({ products: [
+      { rail: "perp", productId: "USDJPY", venue: "phoenix", symbol: "USDJPY", name: "USDJPY perp", assetClass: "fx", kind: "perp", shortable: true, entityKey: "USDJPY", liquidityUsd: 1, volume24hUsd: 1 },
+    ] })) as typeof globalThis.fetch;
+    const [p] = await backendCatalog({ backendUrl: "https://b", fetch, fallback: fallback() }).products(["USDJPY"], "macro");
+    expect(p).toMatchObject({ rail: "perp", productId: "USDJPY", assetClass: "fx", name: "USD/JPY perp" });
+    expect(FX_PAIRS.USDJPY!.long).toMatch(/stronger yen is a short/);
   });
 
   it("maps backend products to agent products; a stock-wrapped fund keeps its equity class (the swap rail checks it)", async () => {

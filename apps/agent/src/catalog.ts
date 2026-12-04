@@ -5,7 +5,8 @@ import type { AssetClass, PredictionVenue as RouterVenue, Rail } from "./basket.
  * it names an entity and tickers, and only what this catalog finds becomes a leg.
  */
 
-export type EntityKind = "company" | "token" | "commodity";
+/** `macro` is a currency (an FX perp on the pair itself). */
+export type EntityKind = "company" | "token" | "commodity" | "macro";
 
 export interface Product {
   rail: Rail;
@@ -255,7 +256,25 @@ export function staticCatalog(
   };
 }
 
-const AGENT_CLASSES = new Set<AssetClass>(["crypto", "equity", "private", "commodity"]);
+/** Treasury-yield perps (`rates`) aren't listed on any Solana venue, so they stay off. */
+const AGENT_CLASSES = new Set<AssetClass>(["crypto", "equity", "private", "commodity", "fx"]);
+
+/**
+ * What each currency perp is a price of, by the Solana venues' ticker. Buying USDJPY bets on a stronger dollar, i.e.
+ * a weaker yen. A currency perp not in this table stays off the menu until someone has checked how it is quoted:
+ * guessing the direction costs the user money. (Ported from the Hyperliquid build's table, 2026-12-03.)
+ */
+export const FX_PAIRS: Record<string, { pair: string; long: string }> = {
+  EURUSD: { pair: "EUR/USD", long: "the euro rises against the dollar" },
+  GBPUSD: { pair: "GBP/USD", long: "the pound rises against the dollar" },
+  USDJPY: { pair: "USD/JPY", long: "the dollar rises against the yen, so a stronger yen is a short" },
+};
+const fxKnown = (l: { ticker: string; assetClass: string }): boolean => l.assetClass !== "fx" || l.ticker.toUpperCase() in FX_PAIRS;
+/** A currency leg is shown as the pair it trades, so the user reads the direction they are taking. */
+const fxNamed = <P extends { assetClass: string; symbol: string; name: string }>(p: P): P => {
+  const fx = p.assetClass === "fx" ? FX_PAIRS[p.symbol.toUpperCase()] : undefined;
+  return fx ? { ...p, name: p.name.replace(p.symbol, fx.pair) } : p;
+};
 
 interface BackendProduct {
   rail: Rail;
@@ -288,7 +307,7 @@ export function backendCatalog(config: { backendUrl: string; fallback: Catalog; 
     async listed() {
       try {
         const { listings } = await get<{ listings: { ticker: string; assetClass: string }[] }>("/v1/catalog/listed");
-        const usable = listings.filter((l): l is Listing => known(l.assetClass));
+        const usable = listings.filter((l): l is Listing => known(l.assetClass) && fxKnown(l));
         if (usable.length) return usable;
       } catch {
         // Backend unreachable: read the venues directly below.
@@ -302,7 +321,8 @@ export function backendCatalog(config: { backendUrl: string; fallback: Catalog; 
         const { products } = await get<{ products: BackendProduct[] }>(`/v1/catalog/products?${q}`);
         if (!products.length) return config.fallback.products(tickers, kind);
         return products
-          .filter((p) => known(p.assetClass))
+          .filter((p) => known(p.assetClass) && fxKnown({ ticker: p.symbol, assetClass: p.assetClass }))
+          .map(fxNamed)
           .map((p) => ({
             rail: p.rail,
             productId: p.productId,

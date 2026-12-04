@@ -21,6 +21,8 @@ const KIND_OF: Record<AssetClass, EntityKind | undefined> = {
   private: "company",
   commodity: "commodity",
   crypto: "token",
+  fx: "macro",
+  rates: "macro",
   prediction: undefined,
 };
 

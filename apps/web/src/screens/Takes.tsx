@@ -25,7 +25,7 @@ export function Takes() {
     } catch (e) {
       setErr(explain(e));
     }
-  }, [auth]);
+  }, [auth.getToken, auth.authenticated]);
   useEffect(() => {
     void load();
   }, [load]);

@@ -1,7 +1,7 @@
 # Monktrader
 
 **Vibe investing.** Say what you think in one line. Monktrader turns it into a basket, and one "Want me to buy it?"
-later the orders go out across venues. Users pay nothing; the venues that receive the orders pay.
+later the orders go out across venues. The venues that receive the orders pay to receive them.
 
 Planning docs and meeting minutes live in the [Agentic-AdFi repo](https://github.com/soarewee/Agentic-AdFi) (Korean).
 

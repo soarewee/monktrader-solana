@@ -54,8 +54,9 @@ function WalletSetup() {
     }
   }, [auth]);
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    // Privy creates a new user's Solana wallet after login; fetching before that showed "no wallets" for a moment.
+    if (auth.walletsReady) void refresh();
+  }, [refresh, auth.walletsReady]);
 
   const delegate = async () => {
     setWorking(true);
@@ -271,8 +272,8 @@ function LivePositionsCard() {
     }
   }, [fetchRows]);
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (auth.walletsReady) void load();
+  }, [load, auth.walletsReady]);
 
   const idle = withdrawable(rows);
   const withdrawIdle = async (venues: WithdrawVenue[]) => {

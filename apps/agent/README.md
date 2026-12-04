@@ -145,6 +145,11 @@ takes are in `src/eval/takes.ts`; add one whenever a take goes wrong in a demo.
 turning reasoning off and pinning the hosts that may serve an open model. Which models to run first, and why, is in
 the [model research](https://github.com/soarewee/Agentic-AdFi/blob/main/docs/product/research/2026-11-monktrader-models/README.md) (Korean).
 
+Evidence comes from English Wikipedia and, when `MONK_TAVILY_API_KEY` is set, from a web search (Tavily) that
+returns each result's page text. A take that uses slang or sets a condition ("companies whose CEO ...") is first
+restated as a plain test a page could confirm; the basket shows it as `Read as: ...`, and a leg is kept only when
+its quoted sentences (one or two from the same page) show that test holds.
+
 Any OpenAI-compatible endpoint works as the model (`MONK_LLM_BASE_URL`, `MONK_LLM_MODEL`). The team chose
 "an open model like Qwen" without fixing a version or a host, so nothing here is tied to one provider. `take`
 goes on to quote when `MONK_BACKEND_TOKEN` (a logged-in user's Privy token) is set, and `--paper` also places the

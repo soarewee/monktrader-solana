@@ -1,8 +1,9 @@
 import type { Db } from "../db/db.js";
 import type { CatalogAssetClass, CatalogMarket, CatalogProduct } from "./normalize.js";
 
-/** What the agent names an entity as: a company/fund, a crypto token, or a commodity. */
-export type EntityKind = "company" | "token" | "commodity" | "cash";
+/** What the agent names an entity as: a company/fund, a crypto token, a commodity, a macro rate (a currency or a
+ *  yield), or cash (a stablecoin to earn on). */
+export type EntityKind = "company" | "token" | "commodity" | "macro" | "cash";
 /** The venue listing a sync source reads (one source per venue). */
 export type ProductSource = "jupiter" | "phoenix" | "pacifica" | "jupiter-lend" | "kamino";
 
@@ -88,6 +89,8 @@ const KIND_CLASSES: Record<EntityKind, Record<CatalogProduct["kind"], CatalogAss
   company: { perp: ["equity", "private"], spot: ["equity", "private"], earn: [] },
   commodity: { perp: ["commodity"], spot: ["equity"], earn: [] },
   token: { perp: ["crypto"], spot: ["crypto"], earn: [] },
+  // Currencies and yields trade as perps only; there is no spot token for them.
+  macro: { perp: ["fx", "rates"], spot: [], earn: [] },
   cash: { perp: [], spot: [], earn: ["cash"] },
 };
 /** Thin spot pools are where fake and rug tokens live: a spot row needs depth to count (PreStocks excepted). */

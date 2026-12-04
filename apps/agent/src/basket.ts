@@ -12,7 +12,7 @@ export type Venue = "jupiter" | "raydium" | "phoenix" | "pacifica" | "jupiter-le
 export type PredictionVenue = "jupiter";
 export const isPredictionRail = (rail: Rail): boolean => rail === "prediction";
 /** "private" is pre-IPO exposure: the backend caps it per leg and in total, and attaches a warning. */
-export type AssetClass = "equity" | "private" | "crypto" | "commodity" | "prediction";
+export type AssetClass = "equity" | "private" | "crypto" | "commodity" | "fx" | "rates" | "prediction";
 export type Side = "long" | "short";
 export type Outcome = "yes" | "no";
 
