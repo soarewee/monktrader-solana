@@ -4,7 +4,7 @@ import { type Model, askJson } from "./model.js";
 
 /**
  * Step 2 of the flow: one sentence in, a structured intent out. Anything the user did not say stays null,
- * so we know what to ask instead of guessing an amount for them.
+ * so a default is never mistaken for something they chose.
  */
 export const IntentSchema = z.object({
   /** The idea itself, in the user's words, without amount or mode. */
@@ -34,7 +34,7 @@ Return JSON:
 }
 Never invent an amount, a horizon or a mode. If earlier answers are given, merge them in.`;
 
-/** `prior` is what we already know; the new message can fill in or override it (e.g. the answer to our question). */
+/** `prior` is what we already know; the new message can fill in or override it (e.g. "leave out Tesla"). */
 export async function parseIntent(model: Model, message: string, prior?: Intent): Promise<Intent> {
   const user = prior
     ? `What we know so far: ${JSON.stringify(prior)}\nThe user now says: ${message}`
@@ -53,19 +53,6 @@ export async function parseIntent(model: Model, message: string, prior?: Intent)
     : intent;
 }
 
-/**
- * The single follow-up question, or null when nothing is missing. We ask once, for everything at once:
- * a no-brainer app does not interview its user.
- */
-export function followUp(intent: Intent): string | null {
-  const missing: string[] = [];
-  if (intent.amountUsd === null) missing.push("what budget");
-  if (intent.mode === null) missing.push("paper or live");
-  if (missing.length === 0) return null;
-  const line = missing.join(", and ");
-  return `${line.charAt(0).toUpperCase()}${line.slice(1)}?`;
-}
-
 export const DEFAULT_AMOUNT_USD = 100;
 
 export interface ReadyIntent extends Intent {
@@ -74,8 +61,9 @@ export interface ReadyIntent extends Intent {
 }
 
 /**
- * After the one question, whatever is still missing takes the safe default: virtual money, a small amount.
- * Live is never a default. The amount is clipped to the backend cap and `clipped` says so.
+ * The basket is built before anyone is asked about money, so whatever the line did not say takes the safe
+ * default: virtual money, a small amount. The user sets both on the basket screen, after seeing what they would
+ * own. Live is never a default. The amount is clipped to the backend cap and `clipped` says so.
  */
 export function withDefaults(intent: Intent): { intent: ReadyIntent; clipped: boolean } {
   const asked = intent.amountUsd ?? DEFAULT_AMOUNT_USD;

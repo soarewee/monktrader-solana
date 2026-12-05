@@ -9,7 +9,7 @@ import { Wallet } from "./screens/Wallet";
 
 /**
  * Screens follow Supertake's main flow (team decision 2026-11-25), with a wallet deposit where Supertake has
- * "connect a brokerage":  /  →  /c/:id (chat, one question, proposal)  →  /take/:id (amount, practice/real, activate)
+ * "connect a brokerage":  /  →  /c/:id (chat, proposal, then how much)  →  /take/:id (amount, practice/real, activate)
  *                         →  /takes (how it's doing)  ·  /wallet (real-money setup, positions)  ·  /explore (catalog)
  */
 export function App() {

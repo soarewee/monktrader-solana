@@ -19,8 +19,9 @@ export interface ServerConfig {
  * The API the chat UI talks to. The server keeps no conversation: the client holds `state` and the proposal
  * and sends them back.
  *
- * POST /v1/takes        { message, state? }                → { kind: "question", question, state }
- *                                                          | { kind: "proposal", proposal, notes, text }
+ * POST /v1/takes        { message, state? }                → { kind: "proposal", proposal, notes, text }
+ *                                                            `state` is `{ intent }` from the last proposal, so a
+ *                                                            follow-up line changes that take instead of starting over
  * POST /v1/takes/edit   { proposal, op: { type: "remove" | "flip", legId } | { type: "weight", legId, weight } }
  *                                                          → { proposal, text }
  * POST /v1/takes/quote  { proposal, user? }  + Authorization: Bearer <the user's Privy token>
@@ -58,7 +59,7 @@ export function createMonktraderServer(config: ServerConfig): Server {
       if (req.url === "/v1/takes") {
         if (typeof body.message !== "string" || !body.message.trim()) return send(400, { error: "no_message" });
         const turn = await takeTurn(config.agent, body.message, body.state as TakeState | undefined);
-        return send(200, turn.kind === "proposal" ? { ...turn, text: renderProposal(turn.proposal, turn.notes) } : turn);
+        return send(200, { ...turn, text: renderProposal(turn.proposal, turn.notes) });
       }
       if (req.url === "/v1/takes/edit") {
         const proposal = body.proposal as Proposal | undefined;

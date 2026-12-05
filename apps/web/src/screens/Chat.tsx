@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { BasketSummary, SidePill, Thinking, useElapsed } from "../components/ui";
+import { BasketSummary, QUICK_AMOUNTS, Segmented, SidePill, Thinking, useElapsed } from "../components/ui";
+import { checkAmount, minimumAmount } from "../lib/agent";
 import { isWaiting, send } from "../lib/conversation";
-import { count, pct, tickerOf, venueLabel } from "../lib/format";
+import { count, pct, tickerOf, usd, venueLabel } from "../lib/format";
 import { Link, navigate, useTitle } from "../lib/router";
-import { useTakes } from "../lib/store";
+import { takes, useTakes } from "../lib/store";
 import type { Take } from "../lib/types";
 
 /** What the agent is doing while it builds, shown as it goes (apps/agent: intent → research → catalog → basket). */
@@ -134,8 +135,53 @@ function ProposalCard({ take }: { take: Take }) {
         </div>
       )}
       {take.notes?.map((n) => <p key={n} className="fine">{n}</p>)}
-      <button className="btn btn-ink btn-block" onClick={() => navigate(`/take/${take.id}`)}>Start this take</button>
-      <p className="fine">Next, pick practice or real money and an amount. Nothing is bought until you confirm.</p>
+      {take.status === "active" ? (
+        <button className="btn btn-ink btn-block" onClick={() => navigate(`/take/${take.id}`)}>See how it's doing</button>
+      ) : (
+        <AskMoney take={take} />
+      )}
+    </div>
+  );
+}
+
+/**
+ * The one thing the agent asks, and it asks it here: after the basket is on screen, not before. How much, and
+ * practice or real money. Practice is what's selected until the user picks otherwise.
+ */
+function AskMoney({ take }: { take: Take }) {
+  const p = take.proposal!;
+  const [amountText, setAmountText] = useState(String(take.amountUsd));
+  const amount = Number(amountText.replace(/[^0-9.]/g, ""));
+  const problems = checkAmount(p, amount);
+  const setAmount = (text: string) => {
+    setAmountText(text);
+    const n = Number(text.replace(/[^0-9.]/g, ""));
+    if (n > 0) takes.update(take.id, { amountUsd: n });
+  };
+  return (
+    <div className="ask-money">
+      <p className="ask-q">How much do you want to put in, and with what?</p>
+      <div className="ask-row">
+        <div className="money">
+          <span>$</span>
+          <input inputMode="decimal" aria-label="Amount in dollars" value={amountText} onChange={(e) => setAmount(e.target.value)} />
+        </div>
+        <div className="chips" role="group" aria-label="Common amounts">
+          {QUICK_AMOUNTS.map((a) => (
+            <button key={a} type="button" className={`chip chip-pick ${amount === a ? "on" : ""}`} aria-pressed={amount === a} onClick={() => setAmount(String(a))}>{usd(a, 0)}</button>
+          ))}
+        </div>
+      </div>
+      <Segmented label="Fund it with" value={take.fund} onChange={(fund) => takes.update(take.id, { fund })} options={[{ value: "practice", label: "Practice money" }, { value: "real", label: "Real money" }]} />
+      {amountText && problems.length > 0 && (
+        <p className="note note-warn">
+          {amount >= 1 && amount < minimumAmount(p) ? `This basket needs at least ${usd(minimumAmount(p), 0)} so every position clears its venue minimum.` : problems[0]}
+        </p>
+      )}
+      <button className="btn btn-ink btn-block" onClick={() => navigate(`/take/${take.id}`)}>
+        {problems.length === 0 ? `Continue with ${usd(amount, amount % 1 ? 2 : 0)} of ${take.fund === "real" ? "real money" : "practice money"}` : "Continue"}
+      </button>
+      <p className="fine">Next you can change how it's split between positions. Nothing is bought until you confirm.</p>
     </div>
   );
 }

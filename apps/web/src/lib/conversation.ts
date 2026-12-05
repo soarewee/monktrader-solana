@@ -1,7 +1,7 @@
 import { agent } from "./agent";
 import { explain } from "./api";
 import { newId, takes } from "./store";
-import type { Proposal, Take } from "./types";
+import type { Proposal, Take, TakeState } from "./types";
 
 /** A take older than this with `pending` set lost its request (page reload); offer a retry instead of a spinner. */
 export const STALE_MS = 10 * 60_000;
@@ -37,14 +37,22 @@ export async function send(takeId: string, message: string, appendUser = true) {
     messages: appendUser ? [...t.messages, { role: "user", text: message, at: Date.now() }] : t.messages,
   }));
   try {
-    const turn = await agent.turn(message, take.state);
+    // The amount and practice or real money the user set on the basket are part of what we know, so a follow-up
+    // line keeps them instead of falling back to the defaults.
+    const state: TakeState | undefined =
+      take.state && take.proposal
+        ? { intent: { ...take.state.intent, amountUsd: take.amountUsd, mode: take.fund === "real" ? "live" : "paper" } }
+        : take.state;
+    const turn = await agent.turn(message, state);
     if (turn.kind === "question") {
       takes.update(takeId, (t) => ({
         state: turn.state,
-        messages: [...t.messages, { role: "agent", kind: "question", text: turn.question, options: turn.options ?? ["Build it now"], at: Date.now() }],
+        messages: [...t.messages, { role: "agent", kind: "question", text: turn.question, options: turn.options, at: Date.now() }],
       }));
     } else {
       takes.update(takeId, (t) => ({
+        // Kept so the next line ("leave out Tesla") changes this take instead of starting a new one.
+        state: { intent: turn.proposal.intent },
         proposal: turn.proposal,
         notes: turn.notes,
         title: titleFor(turn.proposal),

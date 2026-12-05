@@ -24,6 +24,9 @@ export function SidePill({ leg }: { leg: BasketLeg }) {
   return <span className={`pill pill-${tag}`}>{tag}</span>;
 }
 
+/** Amounts offered as one-tap choices next to the amount field. */
+export const QUICK_AMOUNTS = [50, 100, 250, 500];
+
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
   return (
     <div className="seg" role="radiogroup" aria-label={label}>

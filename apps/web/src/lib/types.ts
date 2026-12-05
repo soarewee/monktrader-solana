@@ -81,9 +81,9 @@ export interface Proposal {
   dropped: DroppedLink[];
 }
 
+/** The take as read so far. Sent back with the next line, so "leave out Tesla" changes this take instead of starting a new one. */
 export interface TakeState {
   intent: Intent;
-  asked: boolean;
 }
 
 export type TakeTurn =

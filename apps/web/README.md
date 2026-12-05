@@ -24,7 +24,7 @@ For a deployed domain, add it to Privy's allowed origins and ask the finance bac
 | Path | Screen | Supertake equivalent |
 | --- | --- | --- |
 | `/` | Home, the first screen: what Monktrader is, with the take box on top ("Your idea. Your next move."), a sample conversation, recent takes for returning visitors, then how it works, features and FAQ | landing page + `/new` |
-| `/c/:id` | Chat with the agent: one question with reply chips, a "Building your strategy" card while it works, the proposed basket, "Start this take" | `/c/:id` |
+| `/c/:id` | Chat with the agent: a "Building your strategy" card while it works, then the proposed basket. Nothing is asked before the basket; under it the card asks how much and practice or real money (practice is selected), then "Continue" | `/c/:id` |
 | `/take/:id` | The take: 1 how much, 2 practice or real money, what you'd own (live quotes, venue, side, reason, source, sponsor disclosure, flip/remove), activate. Practice → "It's yours". Real → approve, confirm with a 60 s price window, execute, per-leg results | `/take/:id` |
 | `/takes` | Practice PnL per take (from `GET /v1/paper/pnl`), real-money takes, drafts | `/takes`, dashboard |
 | `/wallet` | Real-money setup by `stage`, Polymarket signatures and deposit, Limitless (behind a flag), live positions, close-all with a confirm | "Connect a brokerage" |
@@ -90,4 +90,3 @@ Point `VITE_AGENT_URL` at the agent and the same screens use it.
   this app. The demo agent was run against the deployed backend's public routes only (catalog, candidates).
 - The Polymarket typed data is passed to `eth_signTypedData_v4` as the backend sends it; if Privy's provider wants
   `EIP712Domain` in `types`, that has to be added.
-- The real agent's question has no reply options, so the chat offers "Build it now" after it.

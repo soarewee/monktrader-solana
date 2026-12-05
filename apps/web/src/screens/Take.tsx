@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { BasketSummary, ErrorNote, Modal, Segmented, SidePill, useElapsed } from "../components/ui";
+import { BasketSummary, ErrorNote, Modal, QUICK_AMOUNTS, Segmented, SidePill, useElapsed } from "../components/ui";
 import { agent, checkAmount, minimumAmount } from "../lib/agent";
 import { ApiError, backend, explain } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -95,6 +95,10 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
 
   const setFund = (f: "practice" | "real") => takes.update(take.id, { fund: f });
   const commitAmount = () => amount > 0 && takes.update(take.id, { amountUsd: amount });
+  const pickAmount = (a: number) => {
+    setAmountText(String(a));
+    takes.update(take.id, { amountUsd: a });
+  };
   const quoteFor = (legId: string) => quote?.legs.find((q) => q.legId === legId);
   const execBasket = (): Basket => ({ ...(quote?.basket ?? sized.basket), notionalUsd: amount });
 
@@ -193,6 +197,11 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
             <div className="money">
               <span>$</span>
               <input id="amount" inputMode="decimal" value={amountText} onChange={(e) => setAmountText(e.target.value)} onBlur={commitAmount} />
+            </div>
+            <div className="chips" role="group" aria-label="Common amounts">
+              {QUICK_AMOUNTS.map((a) => (
+                <button key={a} type="button" className={`chip chip-pick ${amount === a ? "on" : ""}`} aria-pressed={amount === a} onClick={() => pickAmount(a)}>{usd(a, 0)}</button>
+              ))}
             </div>
             <p className="fine">At least {usd(minimumAmount(proposal), 0)} so every position clears its venue minimum. Up to $1,000 for now.</p>
             {amountText && problems.length > 0 && <ul className="note note-warn">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}

@@ -8,9 +8,9 @@ It does not execute trades or move money. The finance backend in [`apps/backend`
 (Hyperliquid, Jupiter, Privy wallets). The agent reaches it at `MONK_BACKEND_URL`.
 
 ```
-one line ─▶ intent ─▶ one question ─▶ research (source check) ─▶ product mapping ─▶ basket proposal
-                                                                                     │ user edits
-                          finance backend quotes ◀── quote every venue per leg ◀─────┘
+one line ─▶ intent ─▶ research (source check) ─▶ product mapping ─▶ basket proposal
+                                                                      │ user edits, sets amount and paper/live
+           finance backend quotes ◀── quote every venue per leg ◀─────┘
                                     │
                                     ▼
               pick the sponsored venue (best-execution floor) ─▶ quote screen: "Sponsored", fee, payback
@@ -24,7 +24,7 @@ one line ─▶ intent ─▶ one question ─▶ research (source check) ─▶
 | Step | File | What it does |
 | --- | --- | --- |
 | Intent | `src/intent.ts` | Pulls theme, direction (long/short), amount, horizon and paper/live out of the line. What the user did not say stays empty |
-| Question | `src/intent.ts` | Asks once, in one sentence, for whatever is missing. Still missing after that: paper and $100. Live is never a default |
+| Defaults | `src/intent.ts` | Nothing is asked before the basket is built. What the line did not say starts as paper and $100, and the user sets the amount and paper or live on the basket screen. Live is never a default |
 | Research | `src/research.ts` | Expands the theme into people → companies → things one can trade, holds the ideas to what venues list, and checks a source for every link |
 | Product mapping | `src/catalog.ts`, `src/compose.ts` | Looks up what venues actually list, from the finance backend's product catalog (falls back to the venues' public APIs). The model cannot write a product id |
 | Basket | `src/compose.ts` | Equal weights, venue minimums respected, pre-IPO legs held to the backend's caps (10% each, 20% together). Supports removing a leg, changing a weight, taking the other side |
@@ -113,7 +113,7 @@ The server keeps no conversation. The client holds `state` and `proposal` and se
 
 | Request | Body | Response |
 | --- | --- | --- |
-| `POST /v1/takes` | `{ message, state? }` | A question: `{ kind: "question", question, state }`. Otherwise `{ kind: "proposal", proposal, notes, text }` |
+| `POST /v1/takes` | `{ message, state? }`, where `state` is `{ intent }` from the last proposal, so a follow-up line changes that take | `{ kind: "proposal", proposal, notes, text }` |
 | `POST /v1/takes/edit` | `{ proposal, op }`, where `op` is `{ type: "remove" \| "flip", legId }` or `{ type: "weight", legId, weight }` | `{ proposal, text }` |
 | `POST /v1/takes/quote` | `{ proposal, user? }`, with the user's Privy token in the `Authorization` header. `user` is the user's EVM wallet address | Quote and sponsor per leg, `totals`, `text`. With `user`, each sponsored leg has `decision` (the Decision Record, its hash and tag) |
 | `GET /v1/adfi/universe` | | The venues this app can quote and the hash every record refers to |
@@ -130,7 +130,7 @@ pnpm --filter @monktrader/agent start                      # API server
 
 pnpm --filter @monktrader/agent monk products TSLA NVDA    # what venues list for a ticker (no model needed)
 pnpm --filter @monktrader/agent monk markets Tesla         # prediction markets for a keyword (Polymarket + Limitless via the backend router; Jupiter fallback)
-pnpm --filter @monktrader/agent monk take "I'm bullish on Elon Musk" --answer "\$100, paper"
+pnpm --filter @monktrader/agent monk take "I'm bullish on Elon Musk"
 pnpm --filter @monktrader/agent monk grade                 # grade the demo takes
 pnpm --filter @monktrader/agent monk grade --models qwen/a,deepseek/b --out grade.md   # same takes, several models
 ```

@@ -54,9 +54,7 @@ export async function runTakes(
     const agent = { ...deps, model };
     let run: TakeRun;
     try {
-      const turn = await takeTurn(agent, take.text);
-      const done = turn.kind === "question" ? await takeTurn(agent, "defaults are fine", turn.state) : turn;
-      if (done.kind !== "proposal") throw new Error("agent asked twice");
+      const done = await takeTurn(agent, take.text);
       run = {
         take: take.id,
         grade: grade(take, done.proposal),

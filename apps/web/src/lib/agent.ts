@@ -362,7 +362,7 @@ const demoAgent: AgentClient = {
         kind: "question",
         question:
           "I'm the demo agent, so I only know a few themes so far: AI and the companies it hurts, a wider war, Elon Musk, Nvidia, bitcoin, Fed rate cuts, the midterms, Korea's birth rate, humanoid robots and bald founders. Pick one to see a full basket. The real agent takes any idea once it's connected.",
-        state: { intent: { theme: message, stance: "long", amountUsd: null, horizon: null, mode: null, exclude: [] }, asked: false },
+        state: { intent: { theme: message, stance: "long", amountUsd: null, horizon: null, mode: null, exclude: [] } },
         options: DEMO_THEMES.slice(0, 4),
       };
     }
@@ -374,23 +374,15 @@ const demoAgent: AgentClient = {
       mode: parseMode(message) ?? prior?.mode ?? null,
       exclude: [],
     };
-    if (!state?.asked && (intent.amountUsd === null || intent.mode === null)) {
-      return {
-        kind: "question",
-        question: "Got it. How much do you want to put in, and practice or real money? If you'd rather just see it, I'll use $100 of practice money.",
-        state: { intent, asked: true },
-        options: ["$100, practice money", "$250, practice money", "Build it now"],
-      };
-    }
+    // Nothing is asked about money here: the amount and practice or real money are chosen once the basket is on
+    // screen. Until then it carries the safe defaults ($100, practice money).
     const notes: string[] = [];
-    if (intent.amountUsd === null) notes.push("No budget given, so this uses $100.");
     const asked = intent.amountUsd ?? 100;
     const amountUsd = Math.min(asked, MAX_NOTIONAL_USD);
     if (amountUsd < asked) notes.push(`Baskets are capped at $${MAX_NOTIONAL_USD} for now.`);
-    if (intent.mode === null) notes.push("No mode given, so this starts with practice money.");
     const proposal = await buildProposal(script, { ...intent, amountUsd, mode: intent.mode ?? "paper" });
     if (proposal.legs.length === 0) {
-      return { kind: "question", question: "I couldn't find anything we can trade for that right now. Try another angle.", state: { intent, asked: false }, options: DEMO_THEMES.slice(0, 3) };
+      return { kind: "question", question: "I couldn't find anything we can trade for that right now. Try another angle.", state: { intent }, options: DEMO_THEMES.slice(0, 3) };
     }
     return { kind: "proposal", proposal, notes };
   },

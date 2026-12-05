@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { checkBasket } from "../src/basket.js";
 import { type ProposedLeg, compose, flipLeg, removeLeg, setWeight } from "../src/compose.js";
 import type { ReadyIntent } from "../src/intent.js";
-import { followUp, withDefaults } from "../src/intent.js";
+import { withDefaults } from "../src/intent.js";
 import { DOGE_PERP, MCD_X, TSLA_PERP, TSLA_X } from "./fixture.js";
 
 const intent = (amountUsd: number): ReadyIntent => ({
@@ -86,11 +86,6 @@ describe("edits", () => {
 
 describe("intent", () => {
   const base = { theme: "x", stance: "long" as const, horizon: null, exclude: [] };
-  it("asks for everything missing in one question", () => {
-    expect(followUp({ ...base, amountUsd: null, mode: null })).toBe("What budget, and paper or live?");
-    expect(followUp({ ...base, amountUsd: 50, mode: null })).toBe("Paper or live?");
-    expect(followUp({ ...base, amountUsd: 50, mode: "live" })).toBeNull();
-  });
   it("never defaults to live and clips to the backend cap", () => {
     expect(withDefaults({ ...base, amountUsd: 5000, mode: null })).toEqual({
       intent: { ...base, amountUsd: 1000, mode: "paper" },

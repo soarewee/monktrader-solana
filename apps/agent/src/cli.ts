@@ -11,7 +11,7 @@ const USAGE = `pnpm monk <command>
 
   products <ticker...> [--kind company|token|commodity]   what the venues list for a ticker (no model needed)
   markets <keywords>                                      open prediction markets for a keyword (no model needed)
-  take "<one sentence>" [--answer "<reply>"] [--paper]    run the agent; quotes if MONK_BACKEND_TOKEN is set,
+  take "<one sentence>" [--paper]                         run the agent; quotes if MONK_BACKEND_TOKEN is set,
                                                           --paper also places the paper trade
   grade [--models a,b,c] [--only take-id,...] [--runs n] [--out f.md]  run the demo takes and score the baskets. --models runs
                                                           each model id on the same endpoint and compares score,
@@ -36,17 +36,8 @@ async function main(): Promise<void> {
     const markets = await liveCatalog().predictions(rest.join(" "));
     console.table(markets.map(({ rules: _rules, ...market }) => market));
   } else if (command === "take") {
-    const answer = flag("answer");
     const paper = has("paper");
-    const agent = agentFromEnv();
-    let turn = await takeTurn(agent, rest.join(" "));
-    if (turn.kind === "question") {
-      console.log(`MONK: ${turn.question}`);
-      // With no --answer we go on with the defaults, the way the app does when the user just taps through.
-      console.log(`YOU: ${answer ?? "(no answer)"}`);
-      turn = await takeTurn(agent, answer ?? "go ahead with the defaults", turn.state);
-    }
-    if (turn.kind !== "proposal") throw new Error("agent asked twice");
+    const turn = await takeTurn(agentFromEnv(), rest.join(" "));
     console.log(renderProposal(turn.proposal, turn.notes));
 
     // A dev-auth backend ignores the token and reads x-dev-user, which the client adds.

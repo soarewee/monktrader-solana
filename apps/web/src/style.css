@@ -104,6 +104,9 @@ p { margin: 0; }
 .chip { border: 1px solid var(--line-strong); background: var(--card); border-radius: 10px; padding: .5rem .8rem; font-size: .88rem; cursor: pointer; text-align: left; transition: transform 160ms var(--ease-out), border-color 150ms ease; }
 .chip:active { transform: scale(.97); }
 @media (hover: hover) and (pointer: fine) { .chip:hover { border-color: var(--ink); } }
+/* A chip that sets a value (an amount): the chosen one is filled. */
+.chip-pick { font: 600 .82rem/1 var(--mono); padding: .6rem .7rem; }
+.chip-pick.on { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
 .chip-static { font: 600 .72rem/1 var(--mono); padding: .4rem .55rem; border-radius: 6px; background: var(--skin); color: var(--robe); }
 .chip-warn { background: color-mix(in srgb, var(--short) 14%, transparent); color: var(--short); }
 
@@ -186,6 +189,11 @@ a.list-row:active b { color: var(--robe); }
 .legs-compact .tk { font-size: .78rem; color: var(--robe); font-weight: 600; }
 /* On a phone the basket uses the full width of the chat instead of sitting in the column beside the avatar. */
 @media (max-width: 640px) { .bubble-agent .proposal { margin-left: calc(-28px - .65rem); } }
+/* The question that follows the basket: how much, and practice or real money. */
+.ask-money { display: grid; gap: .7rem; grid-template-columns: minmax(0, 1fr); border-top: 1.5px solid var(--ink); padding-top: 1rem; }
+.ask-q { font-weight: 600; }
+.ask-row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.ask-row .money { width: 8.5rem; }
 .dropped { border-top: 1px dashed var(--line-strong); padding-top: .6rem; }
 .dropped ul { margin: .3rem 0 0; padding-left: 1.1rem; }
 

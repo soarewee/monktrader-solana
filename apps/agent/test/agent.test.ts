@@ -30,18 +30,15 @@ function elonAgent(pick?: unknown) {
 
 async function elonProposal(pick?: unknown) {
   const agent = elonAgent(pick);
-  const first = await takeTurn(agent, "I'm bullish on Elon Musk");
-  if (first.kind !== "question") throw new Error("expected a question");
-  const second = await takeTurn(agent, "$100, paper for now", first.state);
-  if (second.kind !== "proposal") throw new Error("expected a proposal");
-  return { first, proposal: second.proposal, notes: second.notes };
+  const turn = await takeTurn(agent, "I'm bullish on Elon Musk");
+  return { proposal: turn.proposal, notes: turn.notes };
 }
 
 describe("take → basket", () => {
-  it("asks once for what is missing, then proposes", async () => {
-    const { first, proposal } = await elonProposal();
-    expect(first.question).toBe("What budget, and paper or live?");
+  it("proposes from one line without asking about money: a small paper basket until the user says otherwise", async () => {
+    const { proposal, notes } = await elonProposal();
     expect(proposal.intent).toMatchObject({ theme: "bullish on Elon Musk", amountUsd: 100, mode: "paper" });
+    expect(notes).toEqual([]);
   });
 
   it("keeps only legs with a source we fetched and a venue that lists them", async () => {
@@ -67,14 +64,11 @@ describe("take → basket", () => {
     expect(proposal.legs[0].alternatives).toEqual([TSLA_X]);
   });
 
-  it("does not ask twice: defaults are paper and a small amount", async () => {
+  it("a follow-up line changes the same take: what the first line said is kept", async () => {
     const agent = elonAgent();
     const first = await takeTurn(agent, "I'm bullish on Elon Musk");
-    if (first.kind !== "question") throw new Error("expected a question");
-    const second = await takeTurn(agent, "idk you choose", first.state);
-    if (second.kind !== "proposal") throw new Error("expected a proposal");
-    expect(second.proposal.intent).toMatchObject({ amountUsd: 100, mode: "paper" });
-    expect(second.notes).toEqual(["No budget given, so this uses $100.", "No mode given, so this is a paper basket."]);
+    const second = await takeTurn(agent, "$100, paper for now", { intent: first.proposal.intent });
+    expect(second.proposal.intent).toMatchObject({ theme: "bullish on Elon Musk", amountUsd: 100, mode: "paper" });
   });
 
   it("adds a prediction market only from the ones the catalog returned", async () => {

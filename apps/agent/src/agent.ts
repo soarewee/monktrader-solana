@@ -8,13 +8,13 @@ import type { Backend, LegQuote } from "./backend.js";
 import { type Basket, type Rail, VENUE_MIN_USD } from "./basket.js";
 import type { Catalog } from "./catalog.js";
 import { type Proposal, type ProposedLeg, compose, mapToProducts, pickPrediction, routeTo } from "./compose.js";
-import { type Intent, type ReadyIntent, followUp, parseIntent, withDefaults } from "./intent.js";
+import { type Intent, type ReadyIntent, parseIntent, withDefaults } from "./intent.js";
 import type { Model } from "./model.js";
 import { type Searcher, research } from "./research.js";
 
 /**
  * The harness that takes a user from one sentence to "Want me to buy it?":
- * take → one question → sourced basket → quotes with the sponsored venue → paper or live.
+ * take → sourced basket → amount and paper or live → quotes with the sponsored venue.
  */
 
 export interface AgentDeps {
@@ -23,27 +23,26 @@ export interface AgentDeps {
   catalog: Catalog;
 }
 
-/** What the conversation remembers between turns. The client keeps it and sends it back. */
+/** What the conversation remembers between turns: the take as read so far. The client keeps it and sends it back. */
 export interface TakeState {
   intent: Intent;
-  /** We ask once. After that, defaults fill what is still missing. */
-  asked: boolean;
 }
 
-export type Turn =
-  | { kind: "question"; question: string; state: TakeState }
-  | { kind: "proposal"; proposal: Proposal; notes: string[] };
+export interface Turn {
+  kind: "proposal";
+  proposal: Proposal;
+  notes: string[];
+}
 
+/**
+ * One line in, a basket out. Nothing is asked first: how much to put in and whether it is paper or live are
+ * chosen on the basket screen, once the user has seen what they would own. Until then the basket carries the
+ * safe defaults (a small amount, paper).
+ */
 export async function takeTurn(deps: AgentDeps, message: string, state?: TakeState): Promise<Turn> {
   const intent = await parseIntent(deps.model, message, state?.intent);
-  const question = state?.asked ? null : followUp(intent);
-  if (question) return { kind: "question", question, state: { intent, asked: true } };
-
   const { intent: ready, clipped } = withDefaults(intent);
-  const notes: string[] = [];
-  if (intent.amountUsd === null) notes.push(`No budget given, so this uses $${ready.amountUsd}.`);
-  if (clipped) notes.push(`Baskets are capped at $${ready.amountUsd} for now.`);
-  if (intent.mode === null) notes.push("No mode given, so this is a paper basket.");
+  const notes = clipped ? [`Baskets are capped at $${ready.amountUsd} for now.`] : [];
   return { kind: "proposal", proposal: await propose(deps, ready), notes };
 }
 
