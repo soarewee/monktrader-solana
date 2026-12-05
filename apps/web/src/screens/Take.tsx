@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { AssetLogo, legSubject, legVenue } from "../components/AssetLogo";
 import { TakePerformance } from "../components/Performance";
 import { BasketSummary, ErrorNote, Modal, QUICK_AMOUNTS, Segmented, SidePill, useElapsed } from "../components/ui";
 import { agent, checkAmount, minimumAmount, venueMinimum } from "../lib/agent";
@@ -349,7 +350,7 @@ function LegRow({ leg, color, amount, quote, editable, onEdit, split }: { leg: P
   return (
     <li className={`leg ${open ? "open" : ""}`}>
       <button className="leg-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span className="dot" style={{ background: color }} />
+        <AssetLogo subject={legSubject(leg)} venue={legVenue(leg)} ring={color} size={36} />
         <span className="grow">
           <b>{leg.entity}</b>
           <span className="muted small block"><span className="mono">{tickerOf(leg)}</span> · {railKind(leg.rail)} · {venueLabel(leg)}</span>
@@ -425,6 +426,7 @@ function ApprovalModal({ approval, proposal, working, onCancel, onConfirm }: { a
           const leg = name(r.legId);
           return (
             <li key={r.legId}>
+              {leg && <AssetLogo subject={legSubject(leg)} venue={legVenue(leg)} size={28} />}
               <span className="grow">
                 <b>{leg?.entity ?? r.legId}</b>
                 <span className="muted small block">{leg ? venueLabel(leg) : ""}</span>
@@ -474,7 +476,12 @@ function DoneModal({ done, take, onClose }: { done: Done | null; take: TakeT; on
         <div className="chips center">
           {done.results.map((r) => {
             const leg = legName(r.legId);
-            return <span key={r.legId} className={`chip-static ${r.status === "filled" ? "" : "chip-warn"}`}>{leg ? tickerOf(leg) : r.legId}</span>;
+            return (
+              <span key={r.legId} className={`chip-static chip-logo ${r.status === "filled" ? "" : "chip-warn"}`}>
+                {leg && <AssetLogo subject={legSubject(leg)} size={18} />}
+                {leg ? tickerOf(leg) : r.legId}
+              </span>
+            );
           })}
         </div>
         {done.results.some((r) => r.status !== "filled") && (

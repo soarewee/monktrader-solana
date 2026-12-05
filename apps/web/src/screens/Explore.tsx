@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { AssetLogo } from "../components/AssetLogo";
 import { ErrorNote, Segmented } from "../components/ui";
 import { backend, explain } from "../lib/api";
 import { startTake } from "../lib/conversation";
+import { VENUE_NAMES } from "../lib/format";
 import { navigate, useTitle } from "../lib/router";
 
 /** Browse what Monktrader can trade (W48 frontend task 4). Catalog routes need no login and carry no prices. */
@@ -13,6 +15,8 @@ interface CatalogProduct {
   shortable: boolean;
   assetClass: string;
   liquidityUsd?: number;
+  venue?: string;
+  entityKey?: string;
 }
 interface CatalogMarket {
   venue: string;
@@ -84,6 +88,7 @@ function Markets() {
       <ul className="list">
         {rows?.map((m) => (
           <li key={`${m.venue}-${m.marketId}`} className="list-row">
+            <AssetLogo subject={{ rail: "prediction", productId: m.marketId, name: m.title }} size={44} square />
             <span className="grow">
               <b>{m.title}</b>
               <span className="muted small block">{m.venue === "jupiter" ? "Jupiter Prediction" : m.venue}{m.volume24hUsd ? ` · ${compact(m.volume24hUsd)} traded today` : ""}{m.closesAt ? ` · closes ${new Date(m.closesAt).toLocaleDateString()}` : ""}</span>
@@ -134,10 +139,11 @@ function Products() {
       {rows && rows.length === 0 && <p className="muted">Nothing listed for those tickers in this category.</p>}
       <ul className="list">
         {rows?.map((p) => (
-          <li key={p.productId} className="list-row">
+          <li key={`${p.venue ?? ""}-${p.productId}`} className="list-row">
+            <AssetLogo subject={{ rail: p.kind === "perp" ? "perp" : "spot", productId: p.productId, symbol: p.symbol, entityKey: p.entityKey, name: p.name }} venue={p.venue} size={40} />
             <span className="grow">
               <b>{p.name}</b>
-              <span className="muted small block"><span className="mono">{p.symbol}</span> · {p.kind === "perp" ? "Perp" : "Token"} · {p.shortable ? "Long or short" : "Long only"}{p.liquidityUsd ? ` · ${compact(p.liquidityUsd)} liquidity` : ""}</span>
+              <span className="muted small block"><span className="mono">{p.symbol}</span> · {p.kind === "perp" ? "Perp" : "Token"}{p.venue ? ` on ${VENUE_NAMES[p.venue] ?? p.venue}` : ""} · {p.shortable ? "Long or short" : "Long only"}{p.liquidityUsd ? ` · ${compact(p.liquidityUsd)} liquidity` : ""}</span>
             </span>
           </li>
         ))}

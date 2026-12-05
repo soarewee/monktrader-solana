@@ -1,9 +1,10 @@
 import { useEffect, useMemo } from "react";
-import { Delta, ResultHeadline, UpDownStrip } from "../components/charts";
+import { AssetLogo, positionSubject } from "../components/AssetLogo";
+import { Delta, ResultHeadline, UpDownStrip, priceLine, stripOrder } from "../components/charts";
 import { ErrorNote } from "../components/ui";
 import { useAuth } from "../lib/auth";
-import { count, shortDate, signedUsd, usd } from "../lib/format";
-import { type BasketResult, basketTitle, liveResult, paperResults, recordLive, useLivePositions, usePaperRows } from "../lib/performance";
+import { VENUE_NAMES, count, pct, railKind, shortDate, signedPct, signedUsd, tickerOf, usd, venueLabel } from "../lib/format";
+import { type BasketResult, type PositionResult, basketTitle, liveResult, paperResults, recordLive, useLivePositions, usePaperRows } from "../lib/performance";
 import { Link, useTitle } from "../lib/router";
 import { useTakes } from "../lib/store";
 import type { Take } from "../lib/types";
@@ -104,7 +105,7 @@ export function Takes() {
 }
 
 /** One basket's result, on its own: what it made or lost, the return, and how many of its positions are up. */
-function TakeCard({ result, take, real }: { result: BasketResult; take?: Take; real?: boolean }) {
+export function TakeCard({ result, take, real }: { result: BasketResult; take?: Take; real?: boolean }) {
   const empty = result.positions.length === 0;
   const body = (
     <>
@@ -123,9 +124,48 @@ function TakeCard({ result, take, real }: { result: BasketResult; take?: Take; r
         )}
       </div>
       {!empty && <UpDownStrip result={result} />}
+      {!empty && (
+        <ul className="pos-rows">
+          {stripOrder(result.positions).map((p) => <PositionRow key={p.legId} p={p} totalUsd={result.costUsd} />)}
+        </ul>
+      )}
       {empty && real && <p className="fine">The orders may still be waiting to fill, or the positions were closed.</p>}
     </>
   );
   // A basket with no take in this browser still opens: its positions are on the account.
   return <Link to={take ? `/take/${take.id}` : `/basket/${encodeURIComponent(result.id)}`} className="take-card">{body}</Link>;
+}
+
+/**
+ * One position in a take card: what it is, which way, and how it's doing. Pointing at it shows where it's held, its
+ * share of the take, the money in and now, the prices and the reason it's in the basket. On touch screens, where
+ * there is no pointing, the venue and share sit under the name instead.
+ */
+function PositionRow({ p, totalUsd }: { p: PositionResult; totalUsd: number }) {
+  const tag = p.outcome ?? p.side;
+  const frac = p.pnlUsd !== null && p.costUsd > 0 ? p.pnlUsd / p.costUsd : null;
+  const share = totalUsd > 0 ? p.costUsd / totalUsd : null;
+  const ticker = p.leg ? tickerOf(p.leg) : null;
+  const where = p.venue ? `${VENUE_NAMES[p.venue] ?? p.venue} ${railKind(p.rail).toLowerCase()}` : p.leg ? venueLabel(p.leg) : railKind(p.rail);
+  const price = priceLine(p);
+  return (
+    <li className="pos-row">
+      <AssetLogo subject={positionSubject(p)} venue={p.venue} size={30} />
+      <span className="pos-name">
+        <b>{p.name}</b>
+        {ticker && ticker !== p.name && !p.outcome && <span className="mono muted"> {ticker}</span>}
+        <span className="pos-meta muted small block">{where}{share !== null ? ` · ${pct(share)}` : ""}</span>
+      </span>
+      <span className={`pill pill-${tag}`}>{tag}</span>
+      <span className="pos-ret">{frac === null ? <span className="muted small">No price</span> : <Delta frac={frac} />}</span>
+      <span className="tip pos-tip" role="tooltip">
+        <b>{p.name}</b>
+        <span>{tag === "yes" || tag === "no" ? `Bet ${tag.toUpperCase()}` : tag === "long" ? "Long" : "Short"} on {where}</span>
+        {share !== null && <span>{pct(share)} of this take · {usd(p.costUsd)} in{p.pnlUsd !== null ? ` · worth ${usd(p.costUsd + p.pnlUsd)} now` : ""}</span>}
+        {p.pnlUsd !== null && <span>{signedUsd(p.pnlUsd)}{frac !== null ? ` (${signedPct(frac)})` : ""} so far</span>}
+        {price && <span>{price}</span>}
+        {p.leg?.why && <span className="pos-why">Why it's in: {p.leg.why}</span>}
+      </span>
+    </li>
+  );
 }

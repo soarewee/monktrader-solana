@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { backend, explain } from "./api";
 import { useAuth } from "./auth";
-import type { LivePosition, PaperRow, ProposedLeg, Side, Take } from "./types";
+import type { LivePosition, Outcome, PaperRow, ProposedLeg, Rail, Side, Take } from "./types";
 
 /**
  * How each basket is doing, on its own. The backend reports one row per position (`GET /v1/paper/pnl` for practice
@@ -19,6 +19,12 @@ export interface PositionResult {
   name: string;
   /** The leg it came from, when the take that placed it is in this browser. */
   leg?: ProposedLeg;
+  /** What it is, from the backend's own row, so it can be pictured even without the take. */
+  rail: Rail;
+  productId: string;
+  outcome?: Outcome;
+  /** The venue holding it, when known (the leg's routed venue, or the wallet's). */
+  venue?: string;
   side: Side;
   /** What went in: size × entry price. */
   costUsd: number;
@@ -86,6 +92,10 @@ export function paperResults(rows: PaperRow[], takes: Take[]): BasketResult[] {
         legId: r.legId,
         name: leg?.entity ?? rowName(r),
         leg,
+        rail: r.rail,
+        productId: r.productId,
+        outcome: r.outcome,
+        venue: leg ? leg.venue ?? leg.product?.venue : r.outcome ? "jupiter" : undefined,
         side: r.side,
         costUsd: (prior?.costUsd ?? 0) + cost,
         pnlUsd: prior ? (prior.pnlUsd === null || pnl === null ? null : prior.pnlUsd + pnl) : pnl,
@@ -110,7 +120,7 @@ export function liveResult(take: Take, positions: LivePosition[], others: Take[]
   for (const leg of legs) {
     const p = positions.find((x) => x.rail === leg.rail && x.productId === leg.productId && (leg.outcome ? true : x.side === leg.side));
     if (!p) continue;
-    found.push({ legId: leg.id, name: leg.entity, leg, side: leg.side, costUsd: p.size * p.entryPrice, pnlUsd: p.unrealizedPnlUsd, entryPrice: p.entryPrice, mark: p.markPrice, isPrediction: !!leg.outcome });
+    found.push({ legId: leg.id, name: leg.entity, leg, rail: leg.rail, productId: leg.productId, outcome: leg.outcome, venue: p.venue ?? leg.venue ?? leg.product?.venue, side: leg.side, costUsd: p.size * p.entryPrice, pnlUsd: p.unrealizedPnlUsd, entryPrice: p.entryPrice, mark: p.markPrice, isPrediction: !!leg.outcome });
   }
   const mine = new Set(legs.map((l) => `${l.rail}|${l.productId}`));
   const shared = others.some((t) => t.id !== take.id && t.status === "active" && t.fund === "real" && t.proposal?.legs.some((l) => mine.has(`${l.rail}|${l.productId}`)));

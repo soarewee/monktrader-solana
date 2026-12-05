@@ -14,7 +14,7 @@ const plurals = new Intl.PluralRules("en-US");
 /** A count with its noun: count(1, "position") is "1 position", count(3, "position") is "3 positions". */
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${plurals.select(n) === "one" ? one : many}`;
 
-const VENUE_NAMES: Record<string, string> = {
+export const VENUE_NAMES: Record<string, string> = {
   jupiter: "Jupiter", raydium: "Raydium", phoenix: "Phoenix", pacifica: "Pacifica", "jupiter-lend": "Jupiter Lend", kamino: "Kamino",
 };
 

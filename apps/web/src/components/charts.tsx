@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { count, shortDate, signedPct, signedUsd, usd } from "../lib/format";
 import type { BasketResult, PositionResult, Sample } from "../lib/performance";
+import { AssetLogo, positionSubject } from "./AssetLogo";
 
 /**
  * How a basket is doing, drawn. Three forms, each for one question:
@@ -44,7 +45,8 @@ export function ResultHeadline({ result, since }: { result: BasketResult; since?
   );
 }
 
-function priceLine(p: PositionResult): string | null {
+/** "Bought at $134.91 · now $131.80" (cents for prediction shares), or null with no price this time. */
+export function priceLine(p: PositionResult): string | null {
   if (p.mark === undefined) return null;
   const show = (v: number) => (p.isPrediction ? `${Math.round(v * 1000) / 10}¢` : usd(v, v < 1 ? 4 : 2));
   return `${p.side === "short" && !p.isPrediction ? "Shorted" : "Bought"} at ${show(p.entryPrice)} · now ${show(p.mark)}`;
@@ -80,7 +82,10 @@ export function ContributionBars({ positions }: { positions: PositionResult[] })
               tabIndex={0}
               aria-label={v === null ? `${p.name}: no price right now` : `${p.name}: ${v >= 0 ? "up" : "down"} ${usd(Math.abs(v))}${frac === null ? "" : `, ${signedPct(frac)}`}`}
             >
-              <span className="bar-name">{p.name}</span>
+              <span className="bar-who">
+                <AssetLogo subject={positionSubject(p)} size={22} />
+                <span className="bar-name">{p.name}</span>
+              </span>
               <span className="bar-track" aria-hidden="true">
                 {v !== null && Math.abs(v) > 0 && <i className={`cbar ${v < 0 ? "loss" : "gain"}`} style={{ left: `${v < 0 ? zero - width : zero}%`, width: `${width}%` }} />}
               </span>
@@ -230,12 +235,18 @@ export function TrendLine({ samples }: { samples: Sample[] }) {
  * One basket in a thin line: each segment is a position, as wide as the money in it, on the gain or the loss
  * colour. The caption says the same thing in words.
  */
+/** Gainers first, then flat, then losers: the strip's order, so a list beside it can read in the same order. */
+export function stripOrder(positions: PositionResult[]): PositionResult[] {
+  const up = positions.filter((p) => p.pnlUsd !== null && p.pnlUsd > 0);
+  const down = positions.filter((p) => p.pnlUsd !== null && p.pnlUsd < 0);
+  return [...up, ...positions.filter((p) => !up.includes(p) && !down.includes(p)), ...down];
+}
+
 export function UpDownStrip({ result }: { result: BasketResult }) {
-  const priced = result.positions.filter((p) => p.pnlUsd !== null);
-  const up = priced.filter((p) => p.pnlUsd! > 0);
-  const down = priced.filter((p) => p.pnlUsd! < 0);
+  const up = result.positions.filter((p) => p.pnlUsd !== null && p.pnlUsd > 0);
+  const down = result.positions.filter((p) => p.pnlUsd !== null && p.pnlUsd < 0);
   const flat = result.positions.length - up.length - down.length;
-  const ordered = [...up, ...result.positions.filter((p) => !up.includes(p) && !down.includes(p)), ...down];
+  const ordered = stripOrder(result.positions);
   const words = [up.length && `${up.length} up`, down.length && `${down.length} down`, flat && `${flat} flat`].filter(Boolean).join(" · ");
   return (
     <div className="strip-wrap">
