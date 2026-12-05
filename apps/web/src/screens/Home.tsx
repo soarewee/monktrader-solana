@@ -36,7 +36,7 @@ export function Home() {
       <section className="hero">
         <div className="wrap">
           <div className="hero-copy">
-            <p className="eyebrow">Vibe investing</p>
+            <p className="eyebrow hero-eyebrow">Vibe investing <span className="built-on"><img src="/logos/solana-mark.svg" alt="" width={14} height={14} />Built on Solana</span></p>
             <h1>Your idea. <span className="robe">Your next move.</span></h1>
             <p className="lede">Say what you believe. Monktrader turns it into positions across stocks, crypto and prediction markets.</p>
             <TakeBox id="take" onSubmit={go} rotate />
@@ -113,8 +113,8 @@ export function Home() {
             </div>
             <p className="eyebrow">Where to trade it · checks fees, liquidity and asset support</p>
             <div className="venues">
-              {VENUES.map(([name, kind, picked]) => (
-                <div key={name} className={`venue ${picked ? "picked" : ""}`}><span><b>{name}</b> · {kind}</span>{picked && <span className="pill pill-long">Picked</span>}</div>
+              {VENUES.map(([name, kind, picked, logo]) => (
+                <div key={name} className={`venue ${picked ? "picked" : ""}`}><span className="venue-name"><Logo src={logo} /><span><b>{name}</b> · {kind}</span></span>{picked && <span className="pill pill-long">Picked</span>}</div>
               ))}
             </div>
             <p className="fine">Example flow. Venues, rates and asset support not verified.</p>
@@ -178,16 +178,16 @@ export function Home() {
           <div className="legs-stack" aria-label="Example: one idea split three ways">
             <div className="q-head">“What if Russia escalates the war?”</div>
             <div className="frame legcard">
-              <div className="legcard-top"><b>Polymarket</b><span className="pill pill-yes">Predict</span></div>
+              <div className="legcard-top"><b className="with-logo"><Logo src="/logos/polymarket.png" />Polymarket</b><span className="pill pill-yes">Predict</span></div>
               <p className="legcard-text">Russia military action against an EU country by Dec 31, 2026?</p>
               <div className="odds"><span className="track"><i style={{ width: "10%" }} /></span><span className="mono">Yes 10%</span><span className="muted">Nov 25</span></div>
             </div>
             <div className="frame legcard">
-              <div className="legcard-top"><b>HelloTrade</b><span className="pill pill-long">Long</span></div>
+              <div className="legcard-top"><b className="with-logo"><Logo src="/logos/hellotrade.png" />HelloTrade</b><span className="pill pill-long">Long</span></div>
               <p className="legcard-text">WTI crude oil · example long</p>
             </div>
             <div className="frame legcard">
-              <div className="legcard-top"><b>Aave</b><span className="pill pill-deposit">Deposit</span></div>
+              <div className="legcard-top"><b className="with-logo"><Logo src="/logos/aave.png" />Aave</b><span className="pill pill-deposit">Deposit</span></div>
               <p className="legcard-text">Deposit USDC · keep cash stable</p>
             </div>
             <p className="fine">Polymarket odds as of Nov 25, 2026. Example only. Connections, asset support and availability not verified.</p>
@@ -260,7 +260,7 @@ export function Home() {
             </div>
             <div>
               {RECEIPT.map(([name, ticker, side, label]) => (
-                <div key={name} className="row"><span>{name} <span className="muted mono ticker">{ticker}</span></span><span className={`pill pill-${side}`}>{label}</span></div>
+                <div key={name} className="row"><span className="with-logo"><Logo src={LOGO[name]} /><span>{name} <span className="muted mono ticker">{ticker}</span></span></span><span className={`pill pill-${side}`}>{label}</span></div>
               ))}
             </div>
             <p className="fine">Sample card. Not a real user or result.</p>
@@ -425,6 +425,21 @@ const SAMPLES: Record<SampleKey, Sample> = {
 const CHIPS: [SampleKey, string][] = [["ai", "AI keeps getting better"], ["russia", "Russia escalates the war"], ["jensen", "Jensen’s back at Nvidia"], ["founders", "Bald founders"]];
 const COLORS = ["var(--b1)", "var(--b2)", "var(--b3)", "var(--b4)", "var(--b5)"];
 
+/** Logos for the names in the samples, the venue list and the receipt (files in /public/logos). Anything not listed
+ *  (WTI crude oil) keeps its colour dot. */
+const LOGO: Record<string, string> = {
+  Duolingo: "/logos/duolingo.png", Figma: "/logos/figma.png", NVIDIA: "/logos/nvidia.svg", "NVIDIA perp": "/logos/nvidia.svg",
+  "AI coding 1580": "/logos/polymarket.png", "Russia vs. EU country": "/logos/polymarket.png",
+  Amazon: "/logos/amazon.png", Coinbase: "/logos/coinbase.png", Spotify: "/logos/spotify.svg", Cash: "/logos/usdc.png",
+};
+
+/** A round logo. `ring` draws the leg's colour around it, so the logo still points to its slice of the bar. */
+function Logo({ src, ring }: { src?: string; ring?: string }) {
+  if (!src) return null;
+  const style = ring ? ({ "--ring": ring } as React.CSSProperties) : undefined;
+  return <img className={`logo ${ring ? "ringed" : ""}`} src={src} alt="" width={20} height={20} loading="lazy" style={style} />;
+}
+
 // The chips sit in the hero copy and the frame in the other column, so they share the playing sample through here.
 let playing: { key: SampleKey; run: number } = { key: "ai", run: 0 };
 const chipListeners = new Set<() => void>();
@@ -508,7 +523,14 @@ function SampleChat({ onBuild }: { onBuild: (text: string) => void }) {
                 <div>
                   {s.legs.map((l, k) => (
                     <div key={k} className="leg">
-                      <span className="leg-name"><span className="dot" style={{ background: color(l[2], k) }} />{l[0]}</span>
+                      <span className="leg-name">
+                        <span className="leg-mark">
+                          {LOGO[l[0]]
+                            ? <Logo src={LOGO[l[0]]} ring={color(l[2], k)} />
+                            : <span className="dot" style={{ background: color(l[2], k) }} />}
+                        </span>
+                        {l[0]}
+                      </span>
                       <span className="leg-side"><span className="mono">{l[3]}%</span><span className={`pill pill-${l[2]}`}>{l[2]}</span></span>
                       <span className="leg-meta"><span className="mono">{l[1]}</span><br />{l[4]}</span>
                     </div>
@@ -530,9 +552,10 @@ function SampleChat({ onBuild }: { onBuild: (text: string) => void }) {
 
 /* ---- Static content ---- */
 
-const VENUES: [string, string, boolean][] = [
-  ["Phoenix", "Perp DEX", true], ["Pacifica", "Perp DEX", false], ["Jupiter", "Swap aggregator", false],
-  ["Raydium", "Spot DEX", false], ["Jupiter Lend", "Stablecoin savings", false], ["Kamino", "Stablecoin savings", false],
+const VENUES: [string, string, boolean, string][] = [
+  ["Phoenix", "Perp DEX", true, "/logos/phoenix.png"], ["Pacifica", "Perp DEX", false, "/logos/pacifica.png"],
+  ["Jupiter", "Swap aggregator", false, "/logos/jupiter.png"], ["Raydium", "Spot DEX", false, "/logos/raydium.png"],
+  ["Jupiter Lend", "Stablecoin savings", false, "/logos/jupiter.png"], ["Kamino", "Stablecoin savings", false, "/logos/kamino.png"],
 ];
 
 const SAYINGS: [string, string][] = [

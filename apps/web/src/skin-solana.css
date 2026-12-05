@@ -1,0 +1,138 @@
+/* Solana skin. A layer over the brand colours in src/style.css, /landing.css and src/screens/home.css: it only
+   swaps colours (Solana purple #9945FF and green #14F195, near-black ground) and keeps every layout as it is.
+   It applies while <html data-skin="solana"> (index.html starts there; ?skin=brand switches back, see lib/skin.ts).
+   Every rule starts with html[data-skin="solana"] so it wins over the brand rules whatever order the files load in. */
+
+html[data-skin="solana"] {
+  --sol-purple: #9945FF;
+  --sol-green: #14F195;
+  --sol-grad: linear-gradient(90deg, #9945FF 0%, #14F195 100%);
+  --sol-grad-v: linear-gradient(180deg, #9945FF 0%, #14F195 100%);
+  /* Big gradient words. On a light ground the green end is darkened so the headline keeps 3:1. */
+  --sol-grad-text: linear-gradient(90deg, #8A3CF5 0%, #0E9F73 100%);
+  --shadow: #9945FF;
+  --focus-shadow: #14F195;
+  --night: #0C0A16;
+  --night-ink: #F4F1FF;
+}
+
+/* ---- Light ---- */
+html[data-skin="solana"],
+html[data-skin="solana"] .landing {
+  --paper: #F6F4FC;
+  --card: #FFFFFF;
+  --skin: #EEE7FD;
+  --ink: #100C1F;
+  --robe: #7C35F0;
+  --muted: #5D5774;
+  --line: rgba(16, 12, 31, .12);
+  --line-strong: rgba(16, 12, 31, .26);
+  --on-ink: #FFFFFF;
+  --long: #0A7F54; --short: #D1245A; --predict: #0B76A8; --warn: #9A6A0A; --deposit: #2775CA;
+  --b1: #9945FF; --b2: #0FB57A; --b3: #19A7E0; --b4: #DC1FFF; --b5: #100C1F; --b6: #5B6CFF; --cash: #CFC8E3;
+  --gain: #0A8A5A; --loss: #D1245A; --series: #7C35F0;
+  --t1: radial-gradient(90% 120% at 0% 0%, #9945FF 0%, transparent 65%), radial-gradient(80% 110% at 100% 100%, #14F195 0%, transparent 60%), #100C1F;
+  --t2: radial-gradient(90% 120% at 100% 0%, #DC1FFF 0%, transparent 62%), radial-gradient(80% 110% at 0% 100%, #9945FF 0%, transparent 60%), #100C1F;
+  --t3: radial-gradient(90% 120% at 0% 100%, #19A7E0 0%, transparent 62%), radial-gradient(80% 110% at 100% 0%, #9945FF 0%, transparent 60%), #100C1F;
+  --t4: radial-gradient(90% 120% at 100% 100%, #14F195 0%, transparent 60%), radial-gradient(80% 110% at 0% 0%, #19A7E0 0%, transparent 62%), #100C1F;
+  --t5: radial-gradient(100% 120% at 50% 0%, #9945FF 0%, transparent 62%), radial-gradient(80% 100% at 50% 100%, #14F195 0%, transparent 58%), #100C1F;
+  --t6: radial-gradient(90% 120% at 0% 0%, #14F195 0%, transparent 58%), radial-gradient(80% 110% at 100% 100%, #DC1FFF 0%, transparent 62%), #100C1F;
+  --logo-filter: none;
+}
+
+/* ---- Dark: the Solana look, near-black with the purple and green lit up ---- */
+@media (prefers-color-scheme: dark) {
+  html[data-skin="solana"],
+  html[data-skin="solana"] .landing {
+    --paper: #0C0A16;
+    --card: #15121F;
+    --skin: #261D3D;
+    --ink: #F4F1FF;
+    --robe: #B88CFF;
+    --muted: #A49EBB;
+    --line: rgba(244, 241, 255, .12);
+    --line-strong: rgba(244, 241, 255, .26);
+    --on-ink: #0C0A16;
+    --long: #14F195; --short: #FF5C8A; --predict: #4FD3FF; --warn: #F2C66D; --deposit: #6FA8F0;
+    --b1: #A970FF; --b2: #14F195; --b3: #3FD0FF; --b4: #E066FF; --b5: #F4F1FF; --b6: #8B98FF; --cash: #3B3554;
+    --gain: #14F195; --loss: #FF5C8A; --series: #B88CFF;
+    --t1: radial-gradient(90% 120% at 0% 0%, #9945FF 0%, transparent 65%), radial-gradient(80% 110% at 100% 100%, #14F195 0%, transparent 60%), #1B1630;
+    --t2: radial-gradient(90% 120% at 100% 0%, #DC1FFF 0%, transparent 62%), radial-gradient(80% 110% at 0% 100%, #9945FF 0%, transparent 60%), #1B1630;
+    --t3: radial-gradient(90% 120% at 0% 100%, #19A7E0 0%, transparent 62%), radial-gradient(80% 110% at 100% 0%, #9945FF 0%, transparent 60%), #1B1630;
+    --t4: radial-gradient(90% 120% at 100% 100%, #14F195 0%, transparent 60%), radial-gradient(80% 110% at 0% 0%, #19A7E0 0%, transparent 62%), #1B1630;
+    --t5: radial-gradient(100% 120% at 50% 0%, #9945FF 0%, transparent 62%), radial-gradient(80% 100% at 50% 100%, #14F195 0%, transparent 58%), #1B1630;
+    --t6: radial-gradient(90% 120% at 0% 0%, #14F195 0%, transparent 58%), radial-gradient(80% 110% at 100% 100%, #DC1FFF 0%, transparent 62%), #1B1630;
+    --sol-grad-text: linear-gradient(90deg, #A970FF 0%, #14F195 100%);
+    --logo-filter: invert(1);
+    color-scheme: dark;
+  }
+}
+
+/* ---- Offset shadows: purple instead of ink; green while you type ---- */
+html[data-skin="solana"] .composer,
+html[data-skin="solana"] .landing .take-field,
+html[data-skin="solana"] .landing .tile,
+html[data-skin="solana"] .landing .legcard { box-shadow: 4px 4px 0 var(--shadow); }
+html[data-skin="solana"] .proposal { box-shadow: 5px 5px 0 var(--shadow); }
+html[data-skin="solana"] .modal,
+html[data-skin="solana"] .landing .frame { box-shadow: 6px 6px 0 var(--shadow); }
+html[data-skin="solana"] .landing .demo { box-shadow: 8px 8px 0 var(--shadow); }
+html[data-skin="solana"] .composer:focus-within,
+html[data-skin="solana"] .landing .take-field:focus-within { border-color: var(--ink); box-shadow: 4px 4px 0 var(--focus-shadow); }
+
+/* ---- Buttons: the main action wears the gradient ---- */
+/* The gradient behind dark button text starts a step lighter than #9945FF, so the words keep 4.5:1. */
+html[data-skin="solana"] { --sol-grad-btn: linear-gradient(90deg, #A970FF 0%, #14F195 100%); }
+html[data-skin="solana"] .landing .take-field .btn-ink,
+html[data-skin="solana"] .landing .basket-foot .btn-ink,
+html[data-skin="solana"] .landing .closing .btn-ink { background: var(--sol-grad-btn); color: #100C1F; border-color: transparent; }
+/* In the app screens the main button is solid Solana purple (white text holds 5.8:1 on #7C35F0). */
+html[data-skin="solana"] .btn-ink,
+html[data-skin="solana"] .seg button.on { background: #7C35F0; color: #FFFFFF; border-color: transparent; }
+html[data-skin="solana"] .btn-ink:disabled { background: color-mix(in srgb, #7C35F0 45%, var(--paper)); }
+html[data-skin="solana"] .steps-v li.now .step-mark { background: #7C35F0; border-color: #7C35F0; color: #FFFFFF; }
+@media (prefers-color-scheme: dark) { html[data-skin="solana"] .steps-v li.done .step-mark { color: #0C0A16; } }
+html[data-skin="solana"] .landing .chip[aria-pressed="true"] { background: #7C35F0; color: #FFFFFF; border-color: #7C35F0; }
+html[data-skin="solana"] .drawer-item.on { background: color-mix(in srgb, #9945FF 16%, var(--card)); box-shadow: inset 3px 0 0 #9945FF; }
+@media (hover: hover) and (pointer: fine) {
+  html[data-skin="solana"] .btn-ink:not(:disabled):hover,
+  html[data-skin="solana"] .landing .btn-ink:hover { background: var(--sol-grad-btn); color: #100C1F; }
+  html[data-skin="solana"] .landing .take-field .btn-ink:hover,
+  html[data-skin="solana"] .landing .basket-foot .btn-ink:hover,
+  html[data-skin="solana"] .landing .closing .btn-ink:hover { background: var(--ink); color: var(--on-ink); }
+}
+
+/* ---- Chat bubbles: what you say is in Solana purple ---- */
+html[data-skin="solana"] .bubble-user,
+html[data-skin="solana"] .landing .msg-user,
+html[data-skin="solana"] .landing .idea-in { background: #7C35F0; color: #FFFFFF; }
+
+/* ---- Accents ---- */
+html[data-skin="solana"] .landing .hero h1 .robe {
+  width: fit-content; max-width: 100%;
+  background: var(--sol-grad-text); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+html[data-skin="solana"] .landing .ways li { border-left: 2px solid; border-image: var(--sol-grad-v) 1; }
+html[data-skin="solana"] .landing .tile-art { color: #FFFFFF; }
+html[data-skin="solana"] .landing .compare thead th:last-child { color: var(--robe); }
+html[data-skin="solana"] .landing .venue.picked { border-color: var(--long); background: color-mix(in srgb, var(--long) 9%, var(--card)); }
+html[data-skin="solana"] .bar i:first-child { border-radius: 99px 0 0 99px; }
+
+/* ---- The closing band stays night-dark in both modes, lit by the two Solana colours ---- */
+html[data-skin="solana"] .landing .closing {
+  background:
+    radial-gradient(55% 90% at 8% 0%, rgba(153, 69, 255, .42) 0%, transparent 70%),
+    radial-gradient(45% 80% at 100% 100%, rgba(20, 241, 149, .26) 0%, transparent 70%),
+    var(--night);
+  color: var(--night-ink);
+}
+html[data-skin="solana"] .landing .closing p { color: color-mix(in srgb, var(--night-ink) 74%, transparent); }
+html[data-skin="solana"] .landing .closing .take-field { background: #FFFFFF; border-color: var(--night-ink); box-shadow: 4px 4px 0 var(--sol-purple); }
+html[data-skin="solana"] .landing .closing .take-field:focus-within { box-shadow: 4px 4px 0 var(--sol-green); }
+html[data-skin="solana"] .landing .closing .take-field input { color: #100C1F; }
+html[data-skin="solana"] .landing .closing .take-field input::placeholder { color: #5D5774; }
+html[data-skin="solana"] .landing .closing .btn-line { border-color: color-mix(in srgb, var(--night-ink) 40%, transparent); color: var(--night-ink); }
+
+/* ---- The menu and top bar pick up a thin gradient edge ---- */
+html[data-skin="solana"] .topbar { border-bottom: 1px solid transparent; border-image: linear-gradient(90deg, color-mix(in srgb, #9945FF 55%, transparent), color-mix(in srgb, #14F195 55%, transparent)) 1; }
+html[data-skin="solana"] .topbar-sections a[aria-current] { border-bottom-color: var(--sol-purple); }

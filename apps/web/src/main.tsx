@@ -6,7 +6,12 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { API_URL, PRIVY_APP_ID } from "./lib/api";
 import { NoAuthProvider, PrivyAuthProvider } from "./lib/auth";
+import { applySkin } from "./lib/skin";
 import "./style.css";
+import "./skin-solana.css";
+
+const skin = applySkin();
+const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
 
 // Privy's signing screen (the user signs Phoenix withdrawals in the browser) reads the chain: simulate, blockhash,
 // balances. Those reads go through our backend's read-only proxy with the user's login, so no RPC key is in the page.
@@ -34,7 +39,9 @@ root.render(
         appId={PRIVY_APP_ID}
         config={{
           loginMethods: ["email", "google"],
-          appearance: { theme: "light", accentColor: "#874A26", logo: "/logo.png" },
+          appearance: skin === "solana"
+            ? { theme: prefersDark ? "dark" : "light", accentColor: "#9945FF", logo: "/logo.png" }
+            : { theme: "light", accentColor: "#874A26", logo: "/logo.png" },
           embeddedWallets: { solana: { createOnLogin: "all-users" } },
           solana: { rpcs: solanaRpcs },
         }}

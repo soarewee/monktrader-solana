@@ -66,10 +66,20 @@
   .leg-name .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; margin-right: 0; }
   .leg-side { display: flex; align-items: center; gap: .5rem; }
   .leg-side .mono { font-size: .82rem; }
-  .leg-meta { grid-column: 1 / -1; font-size: .8rem; color: var(--muted); padding-left: 1.1rem; }
+  .leg-meta { grid-column: 1 / -1; font-size: .8rem; color: var(--muted); padding-left: calc(20px + .5rem); }
+  .leg-mark { width: 20px; display: grid; place-items: center; flex: none; }
   .basket-foot { display: flex; gap: .5rem; flex-wrap: wrap; }
   .basket-foot .btn { flex: 1; min-height: 42px; font-size: .88rem; }
   .demo-note { margin-top: 1rem; text-align: center; }
+
+  /* Logos (Logo in Home.tsx): round, and where one stands in for a leg's colour dot, ringed in that colour. */
+  .logo { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; flex: none; display: block; background: #fff; }
+  .logo.ringed { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px var(--ring); }
+  .with-logo { display: inline-flex; align-items: center; gap: .5rem; min-width: 0; }
+  .venue-name { display: flex; align-items: center; gap: .6rem; min-width: 0; }
+  .hero-eyebrow { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+  .built-on { display: inline-flex; align-items: center; gap: .35rem; padding: .3rem .55rem; border: 1px solid var(--line-strong); border-radius: 999px; color: var(--ink); }
+  .built-on img { width: 14px; height: 14px; display: block; }
 
   /* Notice */
   .bubbles { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); margin-bottom: 1.5rem; }

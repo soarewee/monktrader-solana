@@ -36,6 +36,19 @@ export function Wallet() {
   return <WalletSetup />;
 }
 
+/** Privy makes a new user's Solana wallet just after the first login, and the backend can take a few seconds to see
+ *  it. Until then it answers no_wallets, so ask again a few times before telling the user to log in again. */
+async function untilWallet<T>(get: () => Promise<T>, tries = 6): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return await get();
+    } catch (e) {
+      if (!(e instanceof ApiError && e.code === "no_wallets") || i >= tries) throw e;
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+}
+
 function WalletSetup() {
   const auth = useAuth();
   const { addSigners } = useSigners();
@@ -48,7 +61,7 @@ function WalletSetup() {
   const refresh = useCallback(async () => {
     setLoadErr(null);
     try {
-      setOb(await backend<Onboarding>(await auth.getToken(), "/v1/onboarding"));
+      setOb(await untilWallet(async () => backend<Onboarding>(await auth.getToken(), "/v1/onboarding")));
     } catch (e) {
       setLoadErr(explain(e));
     }
@@ -266,7 +279,7 @@ function LivePositionsCard() {
   const load = useCallback(async () => {
     setErr(null);
     try {
-      setRows(await fetchRows());
+      setRows(await untilWallet(fetchRows));
     } catch (e) {
       setErr(explain(e));
     }
