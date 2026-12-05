@@ -261,13 +261,14 @@ async function topMarket(q: string, outcome: "yes" | "no", title?: RegExp): Prom
   return m ? { ...m, venue: "jupiter", yesAsk: NaN, noAsk: NaN, executable: true } : undefined;
 }
 
-const minFor = (leg: { rail: Rail }) => VENUE_MIN_USD[leg.rail];
+/** The least a leg can be, in dollars, for its venue to take the order. */
+export const venueMinimum = (leg: { rail: Rail }) => VENUE_MIN_USD[leg.rail];
 
 /** Equal weights that add up to exactly 1. Drops the last legs until every leg clears its venue minimum. */
 function weigh<T extends { rail: Rail }>(legs: T[], amount: number): { kept: (T & { weight: number })[]; cut: T[] } {
   const kept = [...legs];
   const cut: T[] = [];
-  while (kept.length > 1 && kept.some((l) => (amount / kept.length) < minFor(l))) cut.unshift(kept.pop()!);
+  while (kept.length > 1 && kept.some((l) => (amount / kept.length) < venueMinimum(l))) cut.unshift(kept.pop()!);
   const each = Math.floor((1 / kept.length) * 10_000) / 10_000;
   return {
     kept: kept.map((l, i) => ({ ...l, weight: i === kept.length - 1 ? Number((1 - each * (kept.length - 1)).toFixed(4)) : each })),
@@ -424,7 +425,7 @@ export function checkAmount(proposal: Proposal, amount: number): string[] {
   if (amount > MAX_NOTIONAL_USD) problems.push(`Baskets are capped at $${MAX_NOTIONAL_USD} for now.`);
   for (const leg of proposal.legs) {
     const usd = amount * leg.weight;
-    const min = VENUE_MIN_USD[leg.rail];
+    const min = venueMinimum(leg);
     if (usd < min) problems.push(`${leg.entity} gets $${usd.toFixed(2)}, under its venue minimum of $${min}.`);
   }
   return problems;
@@ -432,5 +433,5 @@ export function checkAmount(proposal: Proposal, amount: number): string[] {
 
 /** The smallest amount at which every leg clears its venue minimum. */
 export function minimumAmount(proposal: Proposal): number {
-  return Math.ceil(Math.max(...proposal.legs.map((l) => VENUE_MIN_USD[l.rail] / l.weight)));
+  return Math.ceil(Math.max(...proposal.legs.map((l) => venueMinimum(l) / l.weight)));
 }

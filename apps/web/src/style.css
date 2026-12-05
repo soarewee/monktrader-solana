@@ -87,6 +87,7 @@ p { margin: 0; }
 .btn-block { width: 100%; }
 .link-btn { background: none; border: 0; padding: 0; color: var(--robe); font-weight: 600; text-decoration: none; cursor: pointer; font-size: .9rem; justify-self: start; }
 .link-btn:not(:disabled):active { opacity: .6; }
+.link-btn:disabled { color: var(--muted); cursor: default; }
 @media (hover: hover) and (pointer: fine) { .link-btn:hover { text-decoration: underline; } }
 .danger { color: var(--short); border-color: color-mix(in srgb, var(--short) 45%, transparent); }
 .danger-fill { background: var(--short) !important; color: #fff !important; }
@@ -238,6 +239,26 @@ ul.note { padding-left: 1.6rem; }
 .leg-num { text-align: right; min-width: 4.5rem; font-size: .92rem; }
 .leg-body { padding: 0 0 1rem 1.4rem; font-size: .93rem; overflow-wrap: anywhere; }
 .leg-body p { max-width: 65ch; }
+/* Changing the split: a slider and two steppers under each position. The slider runs 0 to 100% on every row, so
+   thumbs line up and can be compared down the list. */
+.split-bar { display: flex; gap: 1rem; align-items: center; }
+.leg-split { padding: 0 0 .9rem 1.4rem; display: grid; gap: .4rem; grid-template-columns: minmax(0, 1fr); }
+.leg-split-row { display: flex; align-items: center; gap: .6rem; }
+.step-btn { position: relative; width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--card); font: 600 1.15rem/1 var(--body); cursor: pointer; transition: transform 160ms var(--ease-out), border-color 150ms ease; }
+.step-btn::after { content: ""; position: absolute; inset: -4px; }
+.step-btn:disabled { opacity: .35; cursor: not-allowed; }
+.step-btn:not(:disabled):active { transform: scale(.92); }
+@media (hover: hover) and (pointer: fine) { .step-btn:not(:disabled):hover { border-color: var(--ink); } }
+.split-slider { -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; height: 36px; margin: 0; background: transparent; cursor: pointer; touch-action: pan-y; }
+.split-slider::-webkit-slider-runnable-track { height: 6px; border-radius: 99px; background: linear-gradient(to right, var(--fill-color) calc(12px + (100% - 24px) * var(--f)), var(--line-strong) 0); }
+.split-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; margin-top: -9px; border-radius: 50%; background: var(--card); border: 2px solid var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .2); transition: transform 160ms var(--ease-out); }
+.split-slider:active::-webkit-slider-thumb { transform: scale(1.12); }
+.split-slider::-moz-range-track { height: 6px; border-radius: 99px; background: var(--line-strong); }
+.split-slider::-moz-range-progress { height: 6px; border-radius: 99px; background: var(--fill-color); }
+.split-slider::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: var(--card); border: 2px solid var(--ink); }
+.split-slider:focus-visible { outline: none; }
+.split-slider:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--robe); outline-offset: 2px; }
+.split-slider:focus-visible::-moz-range-thumb { outline: 2px solid var(--robe); outline-offset: 2px; }
 @starting-style { .leg-body.enter { transform: translateY(-4px); } }
 .path { font-family: var(--mono); color: var(--muted); font-size: .78rem; }
 .sponsor { font-size: .82rem; color: var(--muted); padding: 0 0 .8rem 1.4rem; display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }

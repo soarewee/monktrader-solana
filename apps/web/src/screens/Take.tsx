@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { BasketSummary, ErrorNote, Modal, QUICK_AMOUNTS, Segmented, SidePill, useElapsed } from "../components/ui";
-import { agent, checkAmount, minimumAmount } from "../lib/agent";
+import { agent, checkAmount, minimumAmount, venueMinimum } from "../lib/agent";
 import { ApiError, backend, explain } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { PALETTE, count, pct, railKind, tickerOf, usd, venueLabel } from "../lib/format";
 import { Link, navigate, useTitle } from "../lib/router";
 import { takes, useTakes } from "../lib/store";
 import type { Basket, ExecResult, Onboarding, Proposal, ProposedLeg, QuoteRow, QuoteView, Take as TakeT } from "../lib/types";
+import { isEvenSplit, setWeight, splitEvenly, weightRange, withWeights } from "../lib/weights";
 
 type Approval = QuoteView & { approvalId: string; expiresAt: number; maxDriftBps?: number };
 type Done = { mode: "practice" | "real"; results: ExecResult[]; basket: Basket };
@@ -99,6 +100,11 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
     setAmountText(String(a));
     takes.update(take.id, { amountUsd: a });
   };
+
+  // The split between positions. It starts equal; here the user moves one and the rest follow, so it always adds
+  // up to 100%. Done on this device (lib/weights.ts): a slider can't wait for a round trip on every step.
+  const [adjusting, setAdjusting] = useState(false);
+  const reweigh = (weights: number[]) => takes.update(take.id, { proposal: withWeights(proposal, weights) });
   const quoteFor = (legId: string) => quote?.legs.find((q) => q.legId === legId);
   const execBasket = (): Basket => ({ ...(quote?.basket ?? sized.basket), notionalUsd: amount });
 
@@ -237,22 +243,40 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
 
       <section className="take-own stack">
         <div className="row-between">
-          <h2>What you'd own</h2>
-          {quoting ? <span className="muted small">Checking prices…</span> : quote ? <span className="muted small">Live prices</span> : null}
+          <h2>{locked ? "What you own" : "What you'd own"}</h2>
+          {!locked && proposal.legs.length > 1 && (
+            <button type="button" className="btn btn-line btn-sm" aria-pressed={adjusting} onClick={() => setAdjusting(!adjusting)}>{adjusting ? "Done" : "Change the split"}</button>
+          )}
         </div>
         <BasketSummary legs={proposal.basket.legs} />
+        {adjusting && !locked && (
+          <div className="split-bar enter">
+            <p className="small muted grow">Drag a slider, or tap − and +. The other positions move with it, so the total stays 100%.</p>
+            <button type="button" className="link-btn" disabled={isEvenSplit(proposal.legs)} onClick={() => reweigh(splitEvenly(proposal.legs))}>Split evenly</button>
+          </div>
+        )}
         <ul className="legs">
           {proposal.legs.map((leg, i) => (
-            <LegRow key={leg.id} leg={leg} color={PALETTE[i % PALETTE.length]} amount={amount} quote={quoteFor(leg.id)} editable={!locked} onEdit={edit} />
+            <LegRow
+              key={leg.id}
+              leg={leg}
+              color={PALETTE[i % PALETTE.length]}
+              amount={amount}
+              quote={quoteFor(leg.id)}
+              editable={!locked}
+              onEdit={edit}
+              split={adjusting && !locked && proposal.legs.length > 1 ? { ...weightRange(proposal.legs, i), set: (w) => reweigh(setWeight(proposal.legs, i, w)) } : undefined}
+            />
           ))}
         </ul>
         <ErrorNote>{editErr}</ErrorNote>
         {!auth.authenticated && auth.configured && <p className="fine">Log in to see live prices and fees for each position.</p>}
         {quoteErr && <p className="note note-warn">Prices aren't available right now: {quoteErr}</p>}
         {quote?.warnings.map((w) => <p key={w} className="note note-warn">{w}</p>)}
+        {quoting && !quote && <p className="small muted">Checking prices…</p>}
         {quote && (
           <p className="small muted">
-            Estimated fees {usd(quote.totals.feeUsd)}
+            Live prices · estimated fees {usd(quote.totals.feeUsd)}
             {quote.totals.userPaybackUsd ? ` · you get ${usd(quote.totals.userPaybackUsd)} back from sponsored venues` : ""}
           </p>
         )}
@@ -302,9 +326,19 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
   }
 }
 
-function LegRow({ leg, color, amount, quote, editable, onEdit }: { leg: ProposedLeg; color: string; amount: number; quote?: QuoteRow; editable: boolean; onEdit: (op: any) => void }) {
+/** What the split controls need for one position: the range it can take and how to set it. */
+interface Split {
+  min: number;
+  max: number;
+  set(weight: number): void;
+}
+
+function LegRow({ leg, color, amount, quote, editable, onEdit, split }: { leg: ProposedLeg; color: string; amount: number; quote?: QuoteRow; editable: boolean; onEdit: (op: any) => void; split?: Split }) {
   const [open, setOpen] = useState(false);
   const q = quote?.quote;
+  const share = Math.round(leg.weight * 100);
+  const legUsd = amount * leg.weight;
+  const floor = venueMinimum(leg);
   return (
     <li className={`leg ${open ? "open" : ""}`}>
       <button className="leg-head" onClick={() => setOpen(!open)} aria-expanded={open}>
@@ -314,8 +348,30 @@ function LegRow({ leg, color, amount, quote, editable, onEdit }: { leg: Proposed
           <span className="muted small block"><span className="mono">{tickerOf(leg)}</span> · {railKind(leg.rail)} · {venueLabel(leg)}</span>
         </span>
         <SidePill leg={leg} />
-        <span className="leg-num mono">{pct(leg.weight)}<span className="muted small block">{amount > 0 ? usd(amount * leg.weight) : ""}</span></span>
+        <span className="leg-num mono">{pct(leg.weight)}<span className="muted small block">{amount > 0 ? usd(legUsd) : ""}</span></span>
       </button>
+      {split && (
+        <div className="leg-split">
+          <div className="leg-split-row">
+            <button type="button" className="step-btn" aria-label={`Less in ${leg.entity}`} disabled={leg.weight <= split.min + 0.0001} onClick={() => split.set((Math.ceil(leg.weight * 100 - 0.001) - 1) / 100)}>−</button>
+            <input
+              type="range"
+              className="split-slider"
+              min={0}
+              max={100}
+              step={1}
+              value={share}
+              style={{ "--f": leg.weight, "--fill-color": color } as React.CSSProperties}
+              aria-label={`Share of the basket in ${leg.entity}`}
+              aria-valuetext={`${pct(leg.weight)}${amount > 0 ? `, ${usd(legUsd)}` : ""}`}
+              onChange={(e) => split.set(Number(e.target.value) / 100)}
+            />
+            <button type="button" className="step-btn" aria-label={`More in ${leg.entity}`} disabled={leg.weight >= split.max - 0.0001} onClick={() => split.set((Math.floor(leg.weight * 100 + 0.001) + 1) / 100)}>+</button>
+          </div>
+          {amount > 0 && legUsd < floor && <p className="small bad">{usd(legUsd)} is under this venue's {usd(floor)} minimum. Give it more, raise the amount, or remove it.</p>}
+          {leg.assetClass === "private" && <p className="fine">Pre-IPO positions are held to {pct(split.max)} of a basket.</p>}
+        </div>
+      )}
       {quote?.sponsored && (
         <p className="sponsor"><span className="pill pill-soft">Sponsored · {quote.sponsored.advertiser.name}</span> {quote.sponsored.disclosure}</p>
       )}

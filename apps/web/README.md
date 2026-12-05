@@ -25,7 +25,7 @@ For a deployed domain, add it to Privy's allowed origins and ask the finance bac
 | --- | --- | --- |
 | `/` | Home, the first screen: what Monktrader is, with the take box on top ("Your idea. Your next move."), a sample conversation, recent takes for returning visitors, then how it works, features and FAQ | landing page + `/new` |
 | `/c/:id` | Chat with the agent: a "Building your strategy" card while it works, then the proposed basket. Nothing is asked before the basket; under it the card asks how much and practice or real money (practice is selected), then "Continue" | `/c/:id` |
-| `/take/:id` | The take: 1 how much, 2 practice or real money, what you'd own (live quotes, venue, side, reason, source, sponsor disclosure, flip/remove), activate. Practice → "It's yours". Real → approve, confirm with a 60 s price window, execute, per-leg results | `/take/:id` |
+| `/take/:id` | The take: 1 how much, 2 practice or real money, what you'd own (live quotes, venue, side, reason, source, sponsor disclosure, flip/remove), "Change the split" (a slider and −/+ per position, the rest follow so it stays 100%, `lib/weights.ts`), activate. Practice → "It's yours". Real → approve, confirm with a 60 s price window, execute, per-leg results. | `/take/:id` |
 | `/takes` | Practice PnL per take (from `GET /v1/paper/pnl`), real-money takes, drafts | `/takes`, dashboard |
 | `/wallet` | Real-money setup by `stage`, Polymarket signatures and deposit, Limitless (behind a flag), live positions, close-all with a confirm | "Connect a brokerage" |
 | `/explore` | Browse the product catalog and prediction markets; turn a market into a take | (not in Supertake) |
