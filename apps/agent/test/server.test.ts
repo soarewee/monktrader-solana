@@ -57,6 +57,12 @@ describe("monktrader server", () => {
     expect(quoted.body.text.endsWith("Want me to buy it?")).toBe(true);
     expect(quoted.body.totals.userPaybackUsd).toBeCloseTo(0.049);
 
+    // The web app sends the user's Solana address. It is not an EVM address, and the quote still comes.
+    const solana = await post("/v1/takes/quote", { proposal: edit.body.proposal, user: "AEyuNr1P5jWr3WcFH6XpdNVCpXWqj9fE567WyHA8QC8a" }, "privy-token");
+    expect(solana.status).toBe(200);
+    expect(solana.body.legs).toHaveLength(quoted.body.legs.length);
+    expect((await post("/v1/takes/quote", { proposal: edit.body.proposal, user: 42 }, "privy-token")).body.error).toBe("bad_user");
+
     // The same proposal through the weekly grader.
     const result = grade(DEMO_TAKES.find((t) => t.id === "bullish-elon")!, take.body.proposal);
     expect(result.score).toBe(1);

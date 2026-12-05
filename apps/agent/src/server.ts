@@ -82,10 +82,13 @@ export function createMonktraderServer(config: ServerConfig): Server {
         if (!Array.isArray(proposal?.legs) || proposal.legs.length !== proposal.basket?.legs?.length) {
           return send(400, { error: "bad_proposal" });
         }
-        if (body.user !== undefined && (typeof body.user !== "string" || !isAddress(body.user))) {
-          return send(400, { error: "bad_user", message: "user must be the user's EVM wallet address" });
+        if (body.user !== undefined && typeof body.user !== "string") {
+          return send(400, { error: "bad_user", message: "user must be the user's wallet address" });
         }
-        const quoted = await quote(config.quote, token, proposal, body.user);
+        // The address only binds a sponsored leg's Decision Record, which settles on an EVM chain. This build's users
+        // have a Solana wallet, so the web app sends that: the basket is quoted all the same, with no record.
+        const user = body.user !== undefined && isAddress(body.user) ? body.user : undefined;
+        const quoted = await quote(config.quote, token, proposal, user);
         return send(200, { ...quoted, text: renderQuote(quoted) });
       }
       return send(404, { error: "not_found" });
