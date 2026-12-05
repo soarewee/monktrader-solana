@@ -9,7 +9,13 @@
   /* Hero */
   .hero { padding-block: clamp(2.5rem, 6vw, 5rem) clamp(3rem, 6vw, 5.5rem); }
   .hero .wrap { display: grid; gap: clamp(2.5rem, 5vw, 4rem); align-items: center; }
-  @container (min-width: 980px) { .hero .wrap { grid-template-columns: 1fr 1fr; } }
+  /* Side by side, the sample is taller than a laptop screen. Centred against it, the headline started halfway down
+     and the box you type in fell below the fold. So the words start level with the sample's top and stay in view
+     while it scrolls past. */
+  @container (min-width: 980px) {
+    .hero .wrap { grid-template-columns: 1fr 1fr; align-items: start; }
+    .hero-copy { position: sticky; top: calc(56px + 1.5rem); margin-top: 74px; }
+  }
   .hero-copy { display: grid; gap: 1.5rem; min-width: 0; }
   .hero h1 { font-size: var(--step-4); font-stretch: 80%; font-weight: 900; letter-spacing: -.035em; line-height: .95; }
   .hero h1 .robe { color: var(--robe); display: block; }
@@ -132,6 +138,9 @@
   .receipt-top small { color: var(--muted); font-size: .85rem; }
   .ticker { font-size: .78rem; }
   .stamp { justify-self: end; transform: rotate(-6deg); border: 2px solid var(--short); color: var(--short); border-radius: 8px; padding: .3rem .6rem; font: 700 .75rem/1 var(--mono); letter-spacing: .08em; }
+
+  /* Features: six tiles. On a wide screen they sit three by two instead of four and two left over. */
+  @container (min-width: 980px) { #features .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
   /* FAQ */
   .faq { display: grid; max-width: 820px; border-top: 1px solid var(--line-strong); }

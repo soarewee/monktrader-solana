@@ -410,7 +410,9 @@ a.take-card:active { transform: scale(.985); }
   .take-side .dock { position: static; padding: 0; border: 0; background: transparent; }
   .take-side .dock > * { max-width: none; }
   .take-grid.is-active { grid-template-areas: "head side" "perf side" "own side"; }
-  .take-title { font-size: 4rem; }
+  .take-title { font-size: clamp(2.6rem, 3.6vw, 3.5rem); }
+  /* The conversation keeps a reading width instead of stretching across a wide screen. */
+  .page > .chat { max-width: 760px; }
   .take-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .page:has(.take-grid) { padding-bottom: 4rem; }
 
