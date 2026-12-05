@@ -3,7 +3,7 @@ import { BasketSummary, ErrorNote, Modal, Segmented, SidePill, useElapsed } from
 import { agent, checkAmount, minimumAmount } from "../lib/agent";
 import { ApiError, backend, explain } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { PALETTE, pct, railKind, tickerOf, usd, venueLabel } from "../lib/format";
+import { PALETTE, count, pct, railKind, tickerOf, usd, venueLabel } from "../lib/format";
 import { Link, navigate, useTitle } from "../lib/router";
 import { takes, useTakes } from "../lib/store";
 import type { Basket, ExecResult, Onboarding, Proposal, ProposedLeg, QuoteRow, QuoteView, Take as TakeT } from "../lib/types";
@@ -174,7 +174,7 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
       <header className="take-head stack-sm">
         <p className="eyebrow">{locked ? `Active · ${fund === "real" ? "Real money" : "Practice money"}` : "Draft"}</p>
         <h1 className="take-title">{take.title}</h1>
-        <p className="lede">A basket built from your idea: {proposal.legs.length} positions, each with a reason and a source.</p>
+        <p className="lede">A basket built from your idea: {count(proposal.legs.length, "position")}, each with a reason and a source.</p>
         <Link to={`/c/${take.id}`} className="link-btn">The chat that built it →</Link>
       </header>
 
@@ -185,7 +185,7 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
           <p className="muted">
             {fund === "practice"
               ? "Monktrader places these positions with practice money at real market prices. Nothing leaves your wallet."
-              : `You'll hold ${proposal.legs.length} positions in your own wallet, in your name. Nothing trades without your OK.`}
+              : `You'll hold ${count(proposal.legs.length, "position")} in your own wallet, in your name. Nothing trades without your OK.`}
           </p>
 
           <div className="field">
@@ -273,7 +273,7 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
           )}
           {step === "confirm" ? (
             <div className="stack-sm">
-              <p className="small">This will place {proposal.legs.length} practice orders, {usd(amount)} in all. Continue?</p>
+              <p className="small">This will place {count(proposal.legs.length, "practice order")}, {usd(amount)} in all. Continue?</p>
               <div className="row-gap">
                 <button className="btn btn-ink grow" onClick={activate}>Place practice orders</button>
                 <button className="btn btn-line" onClick={() => setStep("idle")}>Cancel</button>
@@ -311,7 +311,7 @@ function LegRow({ leg, color, amount, quote, editable, onEdit }: { leg: Proposed
         <p className="sponsor"><span className="pill pill-soft">Sponsored · {quote.sponsored.advertiser.name}</span> {quote.sponsored.disclosure}</p>
       )}
       {open && (
-        <div className="leg-body stack-sm">
+        <div className="leg-body stack-sm enter">
           <p>{leg.why}</p>
           {leg.path.length > 0 && <p className="path small">{leg.path.join(" → ")}</p>}
           {leg.evidence?.url && (
@@ -397,7 +397,7 @@ function DoneModal({ done, take, onClose }: { done: Done | null; take: TakeT; on
         <img src="/monk.png" alt="" width="84" height="76" />
         <h2>It's yours.</h2>
         <p>
-          You just put <b>{usd(done.basket.notionalUsd)}</b> of {done.mode === "practice" ? "practice money" : "real money"} behind “{take.title}”. {ok.length} of {done.results.length} orders went through.
+          You just put <b>{usd(done.basket.notionalUsd)}</b> of {done.mode === "practice" ? "practice money" : "real money"} behind “{take.title}”. {ok.length} of {count(done.results.length, "order")} went through.
         </p>
         <div className="chips center">
           {done.results.map((r) => {

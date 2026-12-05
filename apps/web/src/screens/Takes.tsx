@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ErrorNote } from "../components/ui";
 import { backend, explain } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { signedUsd, usd } from "../lib/format";
+import { count, signedUsd, usd } from "../lib/format";
 import { Link, useTitle } from "../lib/router";
 import { useTakes } from "../lib/store";
 import type { PaperRow } from "../lib/types";
@@ -68,7 +68,7 @@ export function Takes() {
                 <>
                   <span>
                     <b>{take?.title ?? basketId}</b>
-                    <span className="muted small block">{legs.length} positions · {usd(cost)} in{take ? "" : " · from another device"}</span>
+                    <span className="muted small block">{count(legs.length, "position")} · {usd(cost)} in{take ? "" : " · from another device"}</span>
                   </span>
                   <span className={`mono ${pnl >= 0 ? "ok" : "bad"}`}>{signedUsd(pnl)}<span className="muted small block right">{cost > 0 ? `${((pnl / cost) * 100).toFixed(2)}%` : ""}</span></span>
                 </>
@@ -95,7 +95,7 @@ export function Takes() {
           <div className="list">
             {drafts.map((t) => (
               <Link key={t.id} to={t.proposal ? `/take/${t.id}` : `/c/${t.id}`} className="list-row">
-                <span><b>{t.title}</b><span className="muted small block">{t.proposal ? `${t.proposal.legs.length} positions, not started` : "Conversation"}</span></span>
+                <span><b>{t.title}</b><span className="muted small block">{t.proposal ? `${count(t.proposal.legs.length, "position")}, not started` : "Conversation"}</span></span>
                 <span aria-hidden="true">→</span>
               </Link>
             ))}

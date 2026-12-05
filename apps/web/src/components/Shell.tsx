@@ -88,7 +88,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <button className="icon-btn" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)}>
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
           </button>
-          <Link to="/" className="brand"><img src="/logo.png" alt="monktrader" height="20" /></Link>
+          <Link to="/" className="brand"><img src="/logo.png" alt="monktrader" width="110" height="20" /></Link>
           {here === "/" && (
             <nav className="topbar-sections" aria-label="On this page">
               {HOME_SECTIONS.map(([id, label]) => (
@@ -108,7 +108,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
       <div className={`scrim ${open ? "on" : ""}`} onClick={() => setOpen(false)} />
       <nav className={`drawer ${open ? "on" : ""}`} aria-label="Menu" aria-hidden={!open && !desktop}>
-        <Link to="/" className="drawer-brand"><img src="/logo.png" alt="monktrader" height="22" /></Link>
+        <Link to="/" className="drawer-brand"><img src="/logo.png" alt="monktrader" width="121" height="22" /></Link>
         <button className="new-take" onClick={() => { setOpen(false); newTake(); }}>+ New take</button>
         {here === "/" && (
           <div className="drawer-group drawer-sections">

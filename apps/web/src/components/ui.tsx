@@ -47,7 +47,7 @@ export function BasketSummary({ legs }: { legs: BasketLeg[] }) {
   const b = buckets(legs);
   return (
     <div className="summary">
-      <p className="small"><b>{legs.length}</b> positions · <b>{b.length}</b> {b.length === 1 ? "bucket" : "buckets"}</p>
+      <p className="small"><b>{legs.length}</b> {legs.length === 1 ? "position" : "positions"} · <b>{b.length}</b> {b.length === 1 ? "bucket" : "buckets"}</p>
       <div className="bar" aria-hidden="true">{b.map((x) => <i key={x.key} style={{ flexGrow: x.weight, background: x.color }} />)}</div>
       <ul className="legend">
         {b.map((x) => (

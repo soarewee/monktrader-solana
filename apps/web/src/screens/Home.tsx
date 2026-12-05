@@ -499,8 +499,8 @@ function SampleChat({ onBuild }: { onBuild: (text: string) => void }) {
         <div className="demo-body">
           {lines.map((line, i) => {
             if (line.kind === "user") return <div key={i} className="msg-user fade-in">{line.text}</div>;
-            if (line.kind === "think") return <div key={i} className="msg-ai fade-in"><img src="/brand/mark.png" alt="" /><span className="thinking" aria-label="Thinking"><i /><i /><i /></span></div>;
-            if (line.kind === "ai") return <div key={i} className="msg-ai fade-in"><img src="/brand/mark.png" alt="" /><p>{line.text}</p></div>;
+            if (line.kind === "think") return <div key={i} className="msg-ai fade-in"><img src="/brand/mark.png" alt="" width={28} height={25} /><span className="thinking" aria-label="Thinking"><i /><i /><i /></span></div>;
+            if (line.kind === "ai") return <div key={i} className="msg-ai fade-in"><img src="/brand/mark.png" alt="" width={28} height={25} /><p>{line.text}</p></div>;
             return (
               <div key={i} className="basket fade-in">
                 <div><h3>{s.title}</h3><p className="fine" style={{ marginTop: ".25rem" }}>{summary} · $100 practice</p></div>

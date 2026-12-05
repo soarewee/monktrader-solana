@@ -23,12 +23,17 @@
   --step-0: 1rem; --step-1: 1.25rem; --step-3: clamp(2rem, 4.5vw, 3rem); --step-4: clamp(2.8rem, 7vw, 5.4rem);
   --radius: 10px;
   --max: 1160px;
+  /* Motion, the same values as the app's (src/style.css). */
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+  --ease-drawer: cubic-bezier(.32, .72, 0, 1);
 
   background: var(--paper); color: var(--ink); font: 400 var(--step-0)/1.6 var(--body); -webkit-font-smoothing: antialiased;
 
   *, *::before, *::after { box-sizing: border-box; }
   img { max-width: 100%; }
   a { color: inherit; }
+  button, a, summary { touch-action: manipulation; }
+  button { -webkit-user-select: none; user-select: none; }
   :focus-visible { outline: 2px solid var(--robe); outline-offset: 3px; border-radius: 4px; }
   .wrap {
     max-width: var(--max); margin-inline: auto;
@@ -49,12 +54,15 @@
   .fine { font-size: .8rem; color: var(--muted); line-height: 1.5; }
 
   /* Buttons */
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 44px; padding: .7rem 1.2rem; border-radius: 8px; font: 600 .95rem/1 var(--body); text-decoration: none; cursor: pointer; border: 1px solid transparent; transition: transform .15s ease, background .15s ease; white-space: nowrap; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 44px; padding: .7rem 1.2rem; border-radius: 8px; font: 600 .95rem/1 var(--body); text-decoration: none; cursor: pointer; border: 1px solid transparent; transition: transform 160ms var(--ease-out), background-color 150ms ease, border-color 150ms ease, color 150ms ease; white-space: nowrap; }
   .btn-ink { background: var(--ink); color: var(--on-ink); }
-  .btn-ink:hover { background: var(--robe); color: #FFF8EE; }
   .btn-line { border-color: var(--line-strong); background: transparent; color: var(--ink); }
-  .btn-line:hover { border-color: var(--ink); }
-  .btn:active { transform: translateY(1px); }
+  .btn:active { transform: scale(.97); }
+  /* Hover styles are for a mouse only; on a touch screen a tap would leave them stuck. */
+  @media (hover: hover) and (pointer: fine) {
+    .btn-ink:hover { background: var(--robe); color: #FFF8EE; }
+    .btn-line:hover { border-color: var(--ink); }
+  }
 
   /* Sections */
   section.block { padding-block: clamp(3.5rem, 8vw, 6.5rem); border-top: 1px solid var(--line); }
@@ -111,7 +119,7 @@
   .closing .take-field { border-color: var(--on-ink); box-shadow: 4px 4px 0 var(--robe); background: var(--paper); }
   .closing .take-field input { color: var(--ink); }
   .closing .btn-ink { background: var(--robe); color: #FFF8EE; }
-  .closing .btn-ink:hover { background: var(--paper); color: var(--ink); }
+  @media (hover: hover) and (pointer: fine) { .closing .btn-ink:hover { background: var(--paper); color: var(--ink); } }
   .closing .btn-line { border-color: color-mix(in srgb, var(--on-ink) 40%, transparent); color: var(--on-ink); }
 
   /* Footer */
@@ -121,11 +129,12 @@
   .foot-top img { height: 22px; width: auto; filter: var(--logo-filter); }
   .foot-top nav { display: flex; gap: 1.25rem; flex-wrap: wrap; }
   .foot-top a { text-decoration: none; }
-  .foot-top a:hover { color: var(--ink); }
+  .foot-top a:active { color: var(--ink); }
+  @media (hover: hover) and (pointer: fine) { .foot-top a:hover { color: var(--ink); } }
   .disclaimer { max-width: 92ch; line-height: 1.55; font-size: .8rem; }
 
-  .fade-in { animation: landing-up .35s ease both; }
-  @media (prefers-reduced-motion: reduce) { .fade-in { animation: none; } }
+  .fade-in { animation: landing-up 300ms var(--ease-out) both; }
+  @media (prefers-reduced-motion: reduce) { .fade-in { animation-name: landing-fade; } }
 
   /* Top bar and side menu: only the partner page has these; inside the app, the app's own (Shell.tsx) take over. */
   .nav { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: color-mix(in srgb, var(--paper) 90%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
@@ -133,29 +142,34 @@
   .nav-logo img { height: 26px; width: auto; display: block; filter: var(--logo-filter); }
   .nav-links { display: none; gap: 1.6rem; font-size: .92rem; color: var(--muted); }
   .nav-links a { text-decoration: none; }
-  .nav-links a:hover, .nav-links a[aria-current="page"] { color: var(--ink); }
+  .nav-links a[aria-current="page"] { color: var(--ink); }
+  @media (hover: hover) and (pointer: fine) { .nav-links a:hover { color: var(--ink); } }
   .nav-cta { display: flex; gap: .5rem; }
   .nav-cta .btn { min-height: 40px; padding: .55rem 1rem; font-size: .88rem; }
   .nav-cta .btn-line { display: none; }
   @media (min-width: 900px) { .nav-links { display: flex; } .nav-cta .btn-line { display: inline-flex; } }
   .nav-start { display: flex; align-items: center; gap: .35rem; }
   .nav-toggle { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin-left: -8px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ink); cursor: pointer; }
-  .nav-toggle:hover { background: var(--skin); }
+  .nav-toggle { transition: transform 160ms var(--ease-out); }
+  .nav-toggle:active { transform: scale(.92); }
+  @media (hover: hover) and (pointer: fine) { .nav-toggle:hover { background: var(--skin); } }
 
   /* A copy of the app's menu (src/style.css .drawer): slides out under 1024px, a fixed sidebar from 1024px. */
-  .site-scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, .35); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 30; }
-  .site-drawer { position: fixed; inset: 0 auto 0 0; width: min(86vw, 320px); background: var(--card); border-right: 1.5px solid var(--ink); z-index: 31; transform: translateX(-102%); visibility: hidden; transition: transform .22s ease, visibility .22s; display: flex; flex-direction: column; gap: 1.2rem; padding: calc(env(safe-area-inset-top, 0px) + 1rem) 1rem calc(env(safe-area-inset-bottom, 0px) + 1rem); overflow-y: auto; font-size: 1rem; line-height: 1.55; }
+  .site-scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, .35); opacity: 0; pointer-events: none; transition: opacity 200ms ease; z-index: 30; }
+  .site-drawer { position: fixed; inset: 0 auto 0 0; width: min(86vw, 320px); background: var(--card); border-right: 1.5px solid var(--ink); z-index: 31; transform: translateX(-102%); visibility: hidden; transition: transform 220ms var(--ease-drawer), visibility 220ms; display: flex; flex-direction: column; gap: 1.2rem; padding: calc(env(safe-area-inset-top, 0px) + 1rem) 1rem calc(env(safe-area-inset-bottom, 0px) + 1rem); overflow-y: auto; overscroll-behavior: contain; font-size: 1rem; line-height: 1.55; }
   &.menu-open .site-scrim { opacity: 1; pointer-events: auto; }
-  /* Visible at once when opening, so focus can move into it; on closing it hides after the slide. */
-  &.menu-open .site-drawer { transform: none; visibility: visible; transition: transform .22s ease; }
-  @media (prefers-reduced-motion: reduce) { .site-drawer, .site-scrim { transition: none; } }
+  /* Visible at once when opening, so focus can move into it; on closing it hides after the slide. Opening takes a
+     little longer than closing. */
+  &.menu-open .site-drawer { transform: none; visibility: visible; transition: transform 320ms var(--ease-drawer); }
+  @media (prefers-reduced-motion: reduce) { .site-drawer, &.menu-open .site-drawer { transition: none; } }
   .site-drawer-brand { display: none; }
   .site-drawer-brand img { height: 22px; width: auto; display: block; filter: var(--logo-filter); }
-  .site-new { background: var(--paper); border: 1px solid var(--line-strong); border-radius: 10px; padding: .7rem .9rem; font-weight: 600; text-decoration: none; color: var(--ink); }
-  .site-new:hover { border-color: var(--ink); }
+  .site-new { background: var(--paper); border: 1px solid var(--line-strong); border-radius: 10px; padding: .7rem .9rem; font-weight: 600; text-decoration: none; color: var(--ink); transition: transform 160ms var(--ease-out), border-color 150ms ease; }
+  .site-new:active { transform: scale(.97); }
   .site-group { display: grid; gap: .1rem; }
   .site-group a { text-decoration: none; color: var(--ink); padding: .55rem .6rem; border-radius: 8px; }
-  .site-group a:hover, .site-group a[aria-current="page"] { background: var(--skin); }
+  .site-group a:active, .site-group a[aria-current="page"] { background: var(--skin); }
+  @media (hover: hover) and (pointer: fine) { .site-new:hover { border-color: var(--ink); } .site-group a:hover { background: var(--skin); } }
   .site-group a[aria-current="page"] { font-weight: 600; }
   .site-spacer { flex: 1; }
   .site-account { display: flex; border-top: 1px solid var(--line); padding-top: 1rem; }
@@ -178,9 +192,10 @@
   }
 }
 @keyframes landing-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes landing-fade { from { opacity: 0; } }
 
 /* When .landing is the whole page (partners.html). */
-html:has(> body.landing) { scroll-behavior: smooth; }
+html:has(> body.landing) { scroll-behavior: smooth; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html:has(> body.landing) { scroll-behavior: auto; } }
 body.landing { margin: 0; }
 body.landing::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--paper); }

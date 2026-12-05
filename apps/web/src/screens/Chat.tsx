@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BasketSummary, SidePill, Thinking, useElapsed } from "../components/ui";
 import { isWaiting, send } from "../lib/conversation";
-import { pct, tickerOf, venueLabel } from "../lib/format";
+import { count, pct, tickerOf, venueLabel } from "../lib/format";
 import { Link, navigate, useTitle } from "../lib/router";
 import { useTakes } from "../lib/store";
 import type { Take } from "../lib/types";
@@ -23,7 +23,7 @@ export function Chat({ id }: { id: string }) {
   const waiting = take ? isWaiting(take) : false;
 
   useEffect(() => {
-    end.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    end.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "end" });
   }, [take?.messages.length, waiting]);
 
   if (!take) {
@@ -50,10 +50,10 @@ export function Chat({ id }: { id: string }) {
       <div className="chat-log">
         {take.messages.map((m, i) =>
           m.role === "user" ? (
-            <div key={i} className="bubble-user">{m.text}</div>
+            <div key={i} className="bubble-user enter">{m.text}</div>
           ) : (
-            <div key={i} className="bubble-agent">
-              <img src="/mark.png" alt="" className="avatar" />
+            <div key={i} className="bubble-agent enter">
+              <img src="/mark.png" alt="" className="avatar" width={28} height={25} />
               <div className="stack-sm">
                 <p className={m.kind === "error" ? "bad" : ""}>{m.text}</p>
                 {m.kind === "proposal" && take.proposal && i === take.messages.length - 1 && <ProposalCard take={take} />}
@@ -68,8 +68,8 @@ export function Chat({ id }: { id: string }) {
         )}
         {waiting && <Building take={take} />}
         {!waiting && take.pending && last.role === "user" && (
-          <div className="bubble-agent">
-            <img src="/mark.png" alt="" className="avatar" />
+          <div className="bubble-agent enter">
+            <img src="/mark.png" alt="" className="avatar" width={28} height={25} />
             <div className="stack-sm"><p className="muted">The reply got lost when the page reloaded.</p><div className="chips"><button className="chip" onClick={() => reply("Try again")}>Try again</button></div></div>
           </div>
         )}
@@ -87,10 +87,10 @@ export function Chat({ id }: { id: string }) {
 function Building({ take }: { take: Take }) {
   const elapsed = useElapsed(take.pending);
   // A question comes back fast; only show the build card once it's clearly building.
-  if (elapsed < 1800) return <div className="bubble-agent"><img src="/mark.png" alt="" className="avatar" /><Thinking /></div>;
+  if (elapsed < 1800) return <div className="bubble-agent enter"><img src="/mark.png" alt="" className="avatar" width={28} height={25} /><Thinking /></div>;
   const current = STAGES.filter((s) => elapsed >= s.at).length - 1;
   return (
-    <div className="build-card" role="status" aria-live="polite">
+    <div className="build-card enter" role="status" aria-live="polite">
       <p className="build-title"><span className="pulse" /> Building your strategy</p>
       <ol className="build-steps">
         {STAGES.map((s, i) => (
@@ -114,19 +114,18 @@ function ProposalCard({ take }: { take: Take }) {
       <ul className="legs-compact">
         {shown.map((l) => (
           <li key={l.id}>
-            <span className="mono tk">{tickerOf(l)}</span>
-            <span className="grow">
-              {l.entity}
-              <span className="muted small block">{l.why}</span>
-              <span className="muted small block">{venueLabel(l)}</span>
+            <span className="leg-line">
+              <b className="grow">{l.entity}</b>
+              <SidePill leg={l} />
+              <span className="mono">{pct(l.weight)}</span>
             </span>
-            <SidePill leg={l} />
-            <span className="mono">{pct(l.weight)}</span>
+            <span className="muted small"><span className="mono tk">{tickerOf(l)}</span> · {venueLabel(l)}</span>
+            <span className="muted small">{l.why}</span>
           </li>
         ))}
       </ul>
       {p.legs.length > 3 && (
-        <button className="link-btn" onClick={() => setAll(!all)}>{all ? "Hide positions" : `Show all ${p.legs.length} positions`}</button>
+        <button className="link-btn" onClick={() => setAll(!all)}>{all ? "Hide positions" : `Show all ${count(p.legs.length, "position")}`}</button>
       )}
       {p.dropped.length > 0 && (
         <div className="dropped">
