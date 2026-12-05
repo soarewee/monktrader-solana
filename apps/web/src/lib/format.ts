@@ -4,6 +4,11 @@ export const usd = (n: number, digits = 2) =>
   `${n < 0 ? "-" : ""}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 export const signedUsd = (n: number) => `${n >= 0 ? "+" : "-"}${usd(Math.abs(n))}`;
 export const pct = (w: number) => `${Math.round(w * 1000) / 10}%`;
+/** A return as a signed percentage: signedPct(0.0231) is "+2.31%". */
+export const signedPct = (frac: number) => `${frac >= 0 ? "+" : "-"}${Math.abs(frac * 100).toFixed(2)}%`;
+/** "Dec 3", and with `time`, "Dec 3, 3:42 PM". */
+export const shortDate = (ms: number, time = false) =>
+  new Date(ms).toLocaleString("en-US", time ? { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric" });
 
 const plurals = new Intl.PluralRules("en-US");
 /** A count with its noun: count(1, "position") is "1 position", count(3, "position") is "3 positions". */

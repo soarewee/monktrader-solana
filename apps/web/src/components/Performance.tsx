@@ -1,0 +1,86 @@
+import { useEffect, useMemo } from "react";
+import { useAuth } from "../lib/auth";
+import { count, shortDate } from "../lib/format";
+import { history, liveResult, paperResults, recordLive, useLivePositions, usePaperRows } from "../lib/performance";
+import { Link } from "../lib/router";
+import { useTakes } from "../lib/store";
+import type { Take } from "../lib/types";
+import { ContributionBars, ResultHeadline, TrendLine } from "./charts";
+import { ErrorNote } from "./ui";
+
+/** A trend line needs the opening point and at least two looks after it; fewer is just the headline drawn as a slope. */
+const MIN_POINTS = 3;
+
+/**
+ * One take's result on its own page: the headline, how it moved, and which positions did it. Practice takes read
+ * the paper book; real-money takes read the wallet's open positions in the products they bought.
+ */
+export function TakePerformance({ take }: { take: Take }) {
+  const auth = useAuth();
+  const all = useTakes();
+  const real = take.fund === "real";
+  const paper = usePaperRows(!real);
+  const live = useLivePositions(real);
+  const source = real ? live : paper;
+
+  const view = useMemo(() => {
+    if (real) return live.data ? liveResult(take, live.data, all) : null;
+    const result = paper.data ? paperResults(paper.data, all).find((r) => r.id === take.proposal?.basket.id) : undefined;
+    return result ? { result, missing: 0, shared: false } : null;
+  }, [real, live.data, paper.data, take, all]);
+  const result = view && view.result.positions.length > 0 ? view.result : null;
+
+  // Practice baskets get their sample when the paper book loads; a real-money take gets its own here.
+  useEffect(() => {
+    if (real && result && live.at) recordLive(result);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [real, live.at]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const samples = useMemo(() => (result ? history(result) : []), [result, source.at]);
+
+  return (
+    <section className={`card stack take-perf ${source.loading && result ? "is-loading" : ""}`} aria-busy={source.loading}>
+      <div className="row-between">
+        <p className="eyebrow">How it's doing · {real ? "real money" : "practice money"}</p>
+        {auth.authenticated && <button className="link-btn" onClick={source.reload} disabled={source.loading}>{source.loading ? "Refreshing…" : "Refresh"}</button>}
+      </div>
+
+      {!auth.authenticated ? (
+        <div className="stack-sm">
+          <p>{auth.configured ? "Log in to see how this take is doing." : "Login is off on this build, so there are no positions to show."}</p>
+          {auth.configured && <button className="btn btn-ink" onClick={auth.login}>Log in</button>}
+        </div>
+      ) : !source.data && source.error ? (
+        <ErrorNote>{source.error}</ErrorNote>
+      ) : !source.data ? (
+        <p className="muted">Getting today's prices…</p>
+      ) : !result ? (
+        <p className="muted">
+          {real
+            ? "No open positions for this take were found in your wallet. They may have been closed, or the orders are still waiting to fill."
+            : "No practice positions for this take were found on your account."}{" "}
+          {real && <Link to="/wallet" className="link-btn">Open your wallet →</Link>}
+        </p>
+      ) : (
+        <>
+          <ResultHeadline result={result} since={result.openedAt} />
+          {samples.length >= MIN_POINTS ? (
+            <TrendLine samples={samples} />
+          ) : (
+            <p className="fine">A line of how it moved appears here after you've checked back a couple of times. This device keeps one point each time you open this page.</p>
+          )}
+          <ContributionBars positions={result.positions} />
+          <ErrorNote>{source.error}</ErrorNote>
+          <p className="fine">
+            {real ? "Read from your wallet's open positions." : "Practice money at real market prices."}
+            {source.at ? ` Prices as of ${shortDate(source.at, true)}.` : ""}
+            {samples.length >= MIN_POINTS ? " The line joins the times you checked on this device; it doesn't show what happened in between." : ""}
+            {result.unpriced > 0 ? ` ${count(result.unpriced, "position")} had no price just now and ${result.unpriced === 1 ? "counts" : "count"} as flat.` : ""}
+            {view && view.missing > 0 ? ` ${count(view.missing, "position")} of this take ${view.missing === 1 ? "isn't" : "aren't"} open in your wallet.` : ""}
+            {view?.shared ? " Another real-money take holds some of the same products, and the wallet keeps one position per product, so those are counted in both." : ""}
+          </p>
+        </>
+      )}
+    </section>
+  );
+}

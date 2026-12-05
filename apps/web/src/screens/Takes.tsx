@@ -1,46 +1,52 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
+import { Delta, ResultHeadline, UpDownStrip } from "../components/charts";
 import { ErrorNote } from "../components/ui";
-import { backend, explain } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { count, signedUsd, usd } from "../lib/format";
+import { count, shortDate, signedUsd, usd } from "../lib/format";
+import { type BasketResult, liveResult, paperResults, recordLive, useLivePositions, usePaperRows } from "../lib/performance";
 import { Link, useTitle } from "../lib/router";
 import { useTakes } from "../lib/store";
-import type { PaperRow } from "../lib/types";
+import type { Take } from "../lib/types";
 
 export function Takes() {
   useTitle("Your takes");
   const auth = useAuth();
   const list = useTakes();
-  const [rows, setRows] = useState<PaperRow[] | null>(null);
-  const [total, setTotal] = useState(0);
-  const [err, setErr] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    if (!auth.authenticated) return;
-    setErr(null);
-    try {
-      const r = await backend<{ rows: PaperRow[]; totalPnlUsd: number }>(await auth.getToken(), "/v1/paper/pnl");
-      setRows(r.rows ?? []);
-      setTotal(r.totalPnlUsd ?? 0);
-    } catch (e) {
-      setErr(explain(e));
-    }
-  }, [auth.getToken, auth.authenticated]);
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  // Group the backend's paper rows by basket and match each basket to a take on this device.
-  const groups = new Map<string, PaperRow[]>();
-  for (const r of rows ?? []) groups.set(r.basketId, [...(groups.get(r.basketId) ?? []), r]);
   const drafts = list.filter((t) => t.status === "draft");
-  const realActive = list.filter((t) => t.status === "active" && t.fund === "real");
+  const realActive = list.filter((t) => t.status === "active" && t.fund === "real" && t.proposal);
+
+  const paper = usePaperRows();
+  const live = useLivePositions(realActive.length > 0);
+
+  // Each basket on its own, newest first, matched to the take on this device that placed it.
+  const practice = useMemo(
+    () => (paper.data ? paperResults(paper.data, list).sort((a, b) => (b.openedAt ?? 0) - (a.openedAt ?? 0)) : null),
+    [paper.data, list],
+  );
+  const real = useMemo(() => (live.data ? realActive.map((take) => ({ take, ...liveResult(take, live.data!, list) })) : null), [live.data, list]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    for (const r of real ?? []) if (r.result.positions.length > 0) recordLive(r.result);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live.at]);
+
+  const all: BasketResult | null = useMemo(() => {
+    if (!practice || practice.length === 0) return null;
+    const costUsd = practice.reduce((s, r) => s + r.costUsd, 0);
+    const pnlUsd = practice.reduce((s, r) => s + r.pnlUsd, 0);
+    return { id: "all", positions: [], costUsd, pnlUsd, returnFrac: costUsd > 0 ? pnlUsd / costUsd : null, openedAt: null, unpriced: 0 };
+  }, [practice]);
+
+  const loading = paper.loading || live.loading;
+  const reload = () => {
+    paper.reload();
+    live.reload();
+  };
 
   return (
-    <div className="stack-lg">
+    <div className="stack-lg takes">
       <header className="row-between">
         <h1>Your takes</h1>
-        {auth.authenticated && <button className="link-btn" onClick={load}>Refresh</button>}
+        {auth.authenticated && <button className="link-btn" onClick={reload} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button>}
       </header>
 
       {!auth.authenticated && (
@@ -51,40 +57,31 @@ export function Takes() {
       )}
 
       {auth.authenticated && (
-        <section className="stack">
-          <div className="pnl-hero">
-            <p className="eyebrow">Practice money</p>
-            <p className={`pnl-big mono ${total >= 0 ? "ok" : "bad"}`}>{rows ? signedUsd(total) : "…"}</p>
-            <p className="muted small">Profit or loss across all practice takes, at today's prices.</p>
-          </div>
-          <ErrorNote>{err}</ErrorNote>
-          {rows && groups.size === 0 && <p className="muted">No practice takes yet. <Link to="/" className="link-btn">Start one →</Link></p>}
-          <div className="list">
-            {[...groups.entries()].map(([basketId, legs]) => {
-              const take = list.find((t) => t.proposal?.basket.id === basketId);
-              const pnl = legs.reduce((s, l) => s + (l.pnlUsd ?? 0), 0);
-              const cost = legs.reduce((s, l) => s + l.size * l.entryPrice, 0);
-              const body = (
-                <>
-                  <span>
-                    <b>{take?.title ?? basketId}</b>
-                    <span className="muted small block">{count(legs.length, "position")} · {usd(cost)} in{take ? "" : " · from another device"}</span>
-                  </span>
-                  <span className={`mono ${pnl >= 0 ? "ok" : "bad"}`}>{signedUsd(pnl)}<span className="muted small block right">{cost > 0 ? `${((pnl / cost) * 100).toFixed(2)}%` : ""}</span></span>
-                </>
-              );
-              return take ? <Link key={basketId} to={`/take/${take.id}`} className="list-row">{body}</Link> : <div key={basketId} className="list-row">{body}</div>;
-            })}
-          </div>
+        <section className={`stack ${paper.loading && practice ? "is-loading" : ""}`} aria-busy={paper.loading}>
+          <p className="eyebrow">Practice money{practice && practice.length > 0 ? ` · ${count(practice.length, "take")}` : ""}</p>
+          {all ? <ResultHeadline result={all} /> : !paper.data && !paper.error ? <p className="muted">Getting today's prices…</p> : null}
+          <ErrorNote>{paper.error}</ErrorNote>
+          {practice && practice.length === 0 && <p className="muted">No practice takes yet. <Link to="/" className="link-btn">Start one →</Link></p>}
+          {practice && practice.length > 0 && (
+            <div className="take-cards">
+              {practice.map((r) => <TakeCard key={r.id} result={r} take={list.find((t) => t.proposal?.basket.id === r.id)} />)}
+            </div>
+          )}
+          {practice && practice.length > 0 && <p className="fine">Practice money at real market prices{paper.at ? `, as of ${shortDate(paper.at, true)}` : ""}. Open a take to see what moved it.</p>}
         </section>
       )}
 
-      {realActive.length > 0 && (
-        <section className="stack-sm">
-          <p className="eyebrow">Real money</p>
-          <div className="list">
-            {realActive.map((t) => <Link key={t.id} to={`/take/${t.id}`} className="list-row"><b>{t.title}</b><span aria-hidden="true">→</span></Link>)}
-          </div>
+      {auth.authenticated && realActive.length > 0 && (
+        <section className={`stack ${live.loading && real ? "is-loading" : ""}`} aria-busy={live.loading}>
+          <p className="eyebrow">Real money · {count(realActive.length, "take")}</p>
+          <ErrorNote>{live.error}</ErrorNote>
+          {!live.data && !live.error && <p className="muted">Reading your wallet…</p>}
+          {real && (
+            <div className="take-cards">
+              {real.map((r) => <TakeCard key={r.take.id} result={r.result} take={r.take} real />)}
+            </div>
+          )}
+          <p className="fine">Read from your wallet's open positions.</p>
           <Link to="/wallet" className="link-btn">Positions and close-all are in your wallet →</Link>
         </section>
       )}
@@ -104,4 +101,30 @@ export function Takes() {
       )}
     </div>
   );
+}
+
+/** One basket's result, on its own: what it made or lost, the return, and how many of its positions are up. */
+function TakeCard({ result, take, real }: { result: BasketResult; take?: Take; real?: boolean }) {
+  const empty = result.positions.length === 0;
+  const body = (
+    <>
+      <div className="take-card-top">
+        <span className="grow">
+          <b>{take?.title ?? "A take from another device"}</b>
+          <span className="muted small block">
+            {empty ? "No open positions found" : `${usd(result.costUsd)} in${result.openedAt ? ` · since ${shortDate(result.openedAt)}` : ""}`}
+          </span>
+        </span>
+        {!empty && (
+          <span className="take-card-num">
+            <span className="mono">{signedUsd(result.pnlUsd)}</span>
+            <span className="small block"><Delta frac={result.returnFrac} /></span>
+          </span>
+        )}
+      </div>
+      {!empty && <UpDownStrip result={result} />}
+      {empty && real && <p className="fine">The orders may still be waiting to fill, or the positions were closed.</p>}
+    </>
+  );
+  return take ? <Link to={`/take/${take.id}`} className="take-card">{body}</Link> : <div className="take-card">{body}</div>;
 }

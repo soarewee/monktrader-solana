@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
+import { TakePerformance } from "../components/Performance";
 import { BasketSummary, ErrorNote, Modal, QUICK_AMOUNTS, Segmented, SidePill, useElapsed } from "../components/ui";
 import { agent, checkAmount, minimumAmount, venueMinimum } from "../lib/agent";
 import { ApiError, backend, explain } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { PALETTE, count, pct, railKind, tickerOf, usd, venueLabel } from "../lib/format";
+import { PALETTE, count, pct, railKind, shortDate, tickerOf, usd, venueLabel } from "../lib/format";
 import { Link, navigate, useTitle } from "../lib/router";
 import { takes, useTakes } from "../lib/store";
 import type { Basket, ExecResult, Onboarding, Proposal, ProposedLeg, QuoteRow, QuoteView, Take as TakeT } from "../lib/types";
@@ -180,13 +181,15 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
   const walletReady = onboarding?.stage === "ready";
 
   return (
-    <div className="take take-grid">
+    <div className={`take take-grid ${locked ? "is-active" : ""}`}>
       <header className="take-head stack-sm">
         <p className="eyebrow">{locked ? `Active · ${fund === "real" ? "Real money" : "Practice money"}` : "Draft"}</p>
         <h1 className="take-title">{take.title}</h1>
         <p className="lede">A basket built from your idea: {count(proposal.legs.length, "position")}, each with a reason and a source.</p>
         <Link to={`/c/${take.id}`} className="link-btn">The chat that built it →</Link>
       </header>
+
+      {locked && <div className="take-perf-area"><TakePerformance take={take} /></div>}
 
       <aside className="take-side stack">
       {!locked && (
@@ -231,9 +234,13 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
       {locked && (
         <section className="card stack-sm">
           <h2>It's running</h2>
-          <p className="muted">See how it's doing on your takes page.</p>
-          <div className="row-gap">
-            <Link to="/takes" className="btn btn-ink">Your takes</Link>
+          <p className="muted">
+            {usd(take.amountUsd)} of {fund === "real" ? "real money" : "practice money"}{take.activatedAt ? `, since ${shortDate(take.activatedAt)}` : ""}.
+            {fund === "real" ? " Closing positions is done from your wallet." : ""}
+          </p>
+          <div className="row-gap wrap">
+            <Link to="/takes" className="btn btn-ink">All your takes</Link>
+            {fund === "real" && <Link to="/wallet" className="btn btn-line">Wallet</Link>}
             <button className="btn btn-line" onClick={() => takes.update(take.id, { status: "draft" })}>Invest again</button>
           </div>
         </section>

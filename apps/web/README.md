@@ -25,8 +25,8 @@ For a deployed domain, add it to Privy's allowed origins and ask the finance bac
 | --- | --- | --- |
 | `/` | Home, the first screen: what Monktrader is, with the take box on top ("Your idea. Your next move."), a sample conversation, recent takes for returning visitors, then how it works, features and FAQ | landing page + `/new` |
 | `/c/:id` | Chat with the agent: a "Building your strategy" card while it works, then the proposed basket. Nothing is asked before the basket; under it the card asks how much and practice or real money (practice is selected), then "Continue" | `/c/:id` |
-| `/take/:id` | The take: 1 how much, 2 practice or real money, what you'd own (live quotes, venue, side, reason, source, sponsor disclosure, flip/remove), "Change the split" (a slider and −/+ per position, the rest follow so it stays 100%, `lib/weights.ts`), activate. Practice → "It's yours". Real → approve, confirm with a 60 s price window, execute, per-leg results. | `/take/:id` |
-| `/takes` | Practice PnL per take (from `GET /v1/paper/pnl`), real-money takes, drafts | `/takes`, dashboard |
+| `/take/:id` | The take: 1 how much, 2 practice or real money, what you'd own (live quotes, venue, side, reason, source, sponsor disclosure, flip/remove), "Change the split" (a slider and −/+ per position, the rest follow so it stays 100%, `lib/weights.ts`), activate. Practice → "It's yours". Real → approve, confirm with a 60 s price window, execute, per-leg results. Once running it leads with how it's doing: profit or loss, a trend line, and a bar per position | `/take/:id` |
+| `/takes` | One card per running take with its own profit or loss, return and how many positions are up (practice from `GET /v1/paper/pnl`, real money from `GET /v1/live/positions`), then drafts | `/takes`, dashboard |
 | `/wallet` | Real-money setup by `stage`, Polymarket signatures and deposit, Limitless (behind a flag), live positions, close-all with a confirm | "Connect a brokerage" |
 | `/explore` | Browse the product catalog and prediction markets; turn a market into a take | (not in Supertake) |
 | `/partners` | For partners (venues). Plain HTML (`partners.html`) | (not in Supertake) |
@@ -90,3 +90,8 @@ Point `VITE_AGENT_URL` at the agent and the same screens use it.
   this app. The demo agent was run against the deployed backend's public routes only (catalog, candidates).
 - The Polymarket typed data is passed to `eth_signTypedData_v4` as the backend sends it; if Privy's provider wants
   `EIP712Domain` in `types`, that has to be added.
+- The backend has no price history, so the trend line on a running take is drawn from samples this device keeps
+  (`lib/performance.ts`, one per load). A new device starts with an empty line. A history route on the backend
+  would replace this.
+- A real-money take's result is read from the wallet's open positions in the products it bought. The wallet holds
+  one position per product, so two takes holding the same product show the same position; the page says so.

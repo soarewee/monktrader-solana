@@ -12,6 +12,10 @@
   --on-ink: #FBF0DF;
   --long: #2E7A4C; --short: #B4442E; --predict: #2F5DB8; --warn: #8A6A2E;
   --b1: #1C140D; --b2: #874A26; --b3: #C98A3B; --b4: #7A8051; --b5: #4B6584; --b6: #8A4B5E;
+  /* Results charts: a gain, a loss, and the trend line. These are not --long and --short: that pair is too close
+     for red-green colour-blind readers once it fills a bar. Each value here passed the palette checks (lightness,
+     chroma, colour-blind separation of the pair, 3:1 against --card and --paper); re-run them before changing one. */
+  --gain: #288159; --loss: #C03809; --series: #8E4A20;
   --logo-filter: none;
   --display: "Archivo", "Arial Black", "Helvetica Neue", sans-serif;
   --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -29,6 +33,7 @@
     --on-ink: #16100B;
     --long: #6CC28F; --short: #EE8A72; --predict: #8DADF0; --warn: #D9B56E;
     --b1: #F6E8D4; --b2: #D08A5A; --b3: #E2AE5C; --b4: #A8AE7A; --b5: #8FA6C6; --b6: #C98A9E;
+    --gain: #57AC82; --loss: #EC6D3D; --series: #D08A5A;
     --logo-filter: invert(1) sepia(.15);
     color-scheme: dark;
   }
@@ -279,9 +284,77 @@ ul.note { padding-left: 1.6rem; }
 .its-yours h2 { font-size: 2rem; }
 .status-list { margin: 0; padding-left: 1.1rem; display: grid; gap: .3rem; text-align: left; justify-self: stretch; }
 
-/* Takes */
-.pnl-hero { display: grid; gap: .3rem; }
-.pnl-big { font: 900 2.6rem/1 var(--display); font-stretch: 80%; letter-spacing: -.02em; }
+/* Results: how a take is doing (components/charts.tsx). Text stays in text colours; only marks wear --gain,
+   --loss and --series, and every figure also carries its sign. */
+.figure { font: 700 clamp(3rem, 11vw, 3.75rem)/1 var(--body); letter-spacing: -.035em; }
+.result-head { display: grid; gap: .5rem; }
+.result-line { display: flex; flex-wrap: wrap; gap: .2rem .75rem; align-items: baseline; font-size: .95rem; }
+/* Each fact stays whole when the line wraps on a phone; the dots between them are drawn, not typed. */
+.result-facts { display: flex; flex-wrap: wrap; gap: 0 .45rem; }
+.result-facts > span { white-space: nowrap; }
+.result-facts > span:not(:last-child)::after { content: "·"; margin-left: .45rem; }
+.delta { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.delta > span { font-size: .7em; }
+/* While new prices load, the last ones stay in place, dimmed: no skeleton, no jump. */
+.is-loading > :not(.row-between):not(.eyebrow) { opacity: .55; transition: opacity 150ms ease; }
+.take-perf { gap: 1.25rem; }
+
+.chart { margin: 0; display: grid; gap: .6rem; grid-template-columns: minmax(0, 1fr); }
+.chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: .3rem 1rem; flex-wrap: wrap; }
+.chart-title { font-weight: 600; font-size: .92rem; }
+.chart-legend { display: flex; gap: .9rem; font-size: .78rem; color: var(--muted); }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: .35rem; }
+.swatch.gain, .cbar.gain, .strip .gain { background: var(--gain); }
+.swatch.loss, .cbar.loss, .strip .loss { background: var(--loss); }
+
+/* Bars either side of a shared zero line. --zero is where that line sits, set from the data. */
+.bars { list-style: none; margin: 0; padding: 0; display: grid; }
+.bar-row { position: relative; display: grid; grid-template-columns: minmax(0, 36%) minmax(0, 1fr) auto; gap: .75rem; align-items: center; padding: .45rem 0; border-radius: 6px; }
+.bar-name { font-size: .88rem; line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.bar-track { position: relative; align-self: stretch; min-height: 12px; }
+.bar-track::before { content: ""; position: absolute; left: var(--zero); top: -.45rem; bottom: -.45rem; width: 1px; background: var(--line-strong); }
+.cbar { position: absolute; top: 50%; height: 12px; margin-top: -6px; min-width: 2px; transition: filter 150ms ease; }
+.cbar.gain { border-radius: 0 4px 4px 0; }
+.cbar.loss { border-radius: 4px 0 0 4px; }
+.bar-value { text-align: right; font-size: .88rem; line-height: 1.3; min-width: 4.4rem; }
+.bar-row:focus .cbar { filter: brightness(1.18); }
+@media (hover: hover) and (pointer: fine) { .bar-row:hover .cbar { filter: brightness(1.18); } }
+
+/* The detail shown for the bar or point under the pointer, or in focus. Everything in it is also on the page. */
+.tip { position: absolute; z-index: 5; pointer-events: none; display: grid; gap: .1rem; width: max-content; max-width: min(17rem, 78vw); padding: .55rem .7rem; border-radius: 10px; background: var(--ink); color: var(--on-ink); font-size: .78rem; line-height: 1.35; box-shadow: 0 6px 18px rgba(0, 0, 0, .2); opacity: 0; visibility: hidden; transition: opacity 120ms ease, visibility 120ms; }
+.tip b { font-size: .95rem; font-variant-numeric: tabular-nums; }
+.tip span { opacity: .82; overflow-wrap: anywhere; }
+.bar-row .tip { left: 0; max-width: 100%; bottom: calc(100% - .15rem); }
+.bar-row:focus .tip, .tip-on { opacity: 1; visibility: visible; }
+@media (hover: hover) and (pointer: fine) { .bar-row:hover .tip { opacity: 1; visibility: visible; } }
+
+.trend { position: relative; touch-action: pan-y; cursor: crosshair; border-radius: 8px; min-height: 184px; }
+.trend svg { display: block; }
+.t-grid { stroke: var(--line); stroke-width: 1; }
+.t-zero, .t-cross { stroke: var(--line-strong); stroke-width: 1; }
+.t-tick { font: 500 .68rem var(--mono); fill: var(--muted); }
+.t-area { fill: var(--series); opacity: .1; }
+.t-line { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.t-dot { fill: var(--series); stroke: var(--card); stroke-width: 2; }
+.trend .tip { top: -.35rem; transform: translateX(-50%); text-align: center; justify-items: center; transition: none; }
+.chart-table summary { font-size: .8rem; color: var(--muted); cursor: pointer; width: fit-content; -webkit-user-select: none; user-select: none; }
+.chart-table table { width: 100%; border-collapse: collapse; margin-top: .5rem; font-size: .82rem; }
+.chart-table th { font-weight: 500; color: var(--muted); }
+.chart-table th, .chart-table td { padding: .35rem 0; border-bottom: 1px solid var(--line); text-align: right; }
+.chart-table th:first-child, .chart-table td:first-child { text-align: left; }
+
+.strip-wrap { display: grid; gap: .4rem; }
+.strip { display: flex; gap: 2px; height: 8px; }
+.strip i { display: block; min-width: 3px; border-radius: 2px; }
+.strip .flat { background: var(--line-strong); }
+
+/* Takes: one card per basket, each with its own result */
+.take-cards { display: grid; gap: .8rem; grid-template-columns: minmax(0, 1fr); }
+.take-card { display: grid; gap: .8rem; grid-template-columns: minmax(0, 1fr); background: var(--card); border: 1px solid var(--line-strong); border-radius: 16px; padding: 1rem 1.1rem; text-decoration: none; transition: transform 160ms var(--ease-out), border-color 150ms ease; }
+a.take-card:active { transform: scale(.985); }
+@media (hover: hover) and (pointer: fine) { a.take-card:hover { border-color: var(--ink); } }
+.take-card-top { display: flex; gap: 1rem; align-items: flex-start; justify-content: space-between; line-height: 1.35; }
+.take-card-num { text-align: right; white-space: nowrap; font-weight: 600; }
 
 /* Wallet */
 .steps-v { list-style: none; margin: 0; padding: 0; display: grid; gap: .9rem; }
@@ -315,6 +388,9 @@ ul.note { padding-left: 1.6rem; }
 .take-head { grid-area: head; }
 .take-side { grid-area: side; }
 .take-own { grid-area: own; }
+/* A running take leads with how it's doing; the basket follows. */
+.take-grid.is-active { grid-template-areas: "head" "perf" "side" "own"; }
+.take-perf-area { grid-area: perf; min-width: 0; }
 .chat { max-width: 760px; margin: 0 auto; width: 100%; }
 
 @media (min-width: 1024px) {
@@ -333,7 +409,9 @@ ul.note { padding-left: 1.6rem; }
   .take-side { position: sticky; top: 80px; }
   .take-side .dock { position: static; padding: 0; border: 0; background: transparent; }
   .take-side .dock > * { max-width: none; }
+  .take-grid.is-active { grid-template-areas: "head side" "perf side" "own side"; }
   .take-title { font-size: 4rem; }
+  .take-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .page:has(.take-grid) { padding-bottom: 4rem; }
 
   .modal { width: min(100%, 520px); }

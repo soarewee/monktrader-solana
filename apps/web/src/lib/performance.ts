@@ -1,0 +1,192 @@
+import { useCallback, useEffect, useState } from "react";
+import { backend, explain } from "./api";
+import { useAuth } from "./auth";
+import type { LivePosition, PaperRow, ProposedLeg, Take } from "./types";
+
+/**
+ * How each basket is doing, on its own. The backend reports one row per position (`GET /v1/paper/pnl` for practice
+ * money, `GET /v1/live/positions` for the real wallet); here they are added up per basket and matched to the take
+ * that placed them.
+ *
+ * The backend has no price history, so the trend line is built on this device: each time results are loaded, one
+ * sample per basket is kept. The chart says so, and it only draws points that were really seen.
+ */
+
+export interface PositionResult {
+  legId: string;
+  name: string;
+  /** Ticker-ish label, when the take that placed it is on this device. */
+  leg?: ProposedLeg;
+  /** What went in: size × entry price. */
+  costUsd: number;
+  /** null when the venue gave no price this time. */
+  pnlUsd: number | null;
+  entryPrice: number;
+  mark?: number;
+  isPrediction: boolean;
+}
+
+export interface BasketResult {
+  id: string;
+  positions: PositionResult[];
+  costUsd: number;
+  pnlUsd: number;
+  /** pnl ÷ cost, or null when nothing went in. */
+  returnFrac: number | null;
+  openedAt: number | null;
+  /** Positions with no price right now. They count as flat in the total. */
+  unpriced: number;
+}
+
+const toMs = (v: string | number): number => (typeof v === "number" ? (v < 1e12 ? v * 1000 : v) : Date.parse(v));
+
+function total(id: string, positions: PositionResult[], openedAt: number | null): BasketResult {
+  const costUsd = positions.reduce((s, p) => s + p.costUsd, 0);
+  const pnlUsd = positions.reduce((s, p) => s + (p.pnlUsd ?? 0), 0);
+  return { id, positions, costUsd, pnlUsd, returnFrac: costUsd > 0 ? pnlUsd / costUsd : null, openedAt, unpriced: positions.filter((p) => p.pnlUsd === null).length };
+}
+
+/** Practice-money rows grouped by basket. A leg bought twice ("Invest again") is one position with both fills. */
+export function paperResults(rows: PaperRow[], takes: Take[]): BasketResult[] {
+  const byBasket = new Map<string, PaperRow[]>();
+  for (const r of rows) byBasket.set(r.basketId, [...(byBasket.get(r.basketId) ?? []), r]);
+  return [...byBasket.entries()].map(([basketId, list]) => {
+    const take = takes.find((t) => t.proposal?.basket.id === basketId);
+    const byLeg = new Map<string, PositionResult>();
+    for (const r of list) {
+      const leg = take?.proposal?.legs.find((l) => l.id === r.legId);
+      const prior = byLeg.get(r.legId);
+      const cost = r.size * r.entryPrice;
+      const pnl = r.pnlUsd ?? null;
+      byLeg.set(r.legId, {
+        legId: r.legId,
+        name: leg?.entity ?? r.productId,
+        leg,
+        costUsd: (prior?.costUsd ?? 0) + cost,
+        pnlUsd: prior ? (prior.pnlUsd === null || pnl === null ? null : prior.pnlUsd + pnl) : pnl,
+        // Bought more than once: the average price paid.
+        entryPrice: prior && prior.entryPrice > 0 ? (prior.costUsd + cost) / (prior.costUsd / prior.entryPrice + r.size) : r.entryPrice,
+        mark: r.mark,
+        isPrediction: !!r.outcome,
+      });
+    }
+    const opened = Math.min(...list.map((r) => toMs(r.openedAt)).filter(Number.isFinite));
+    return total(basketId, [...byLeg.values()], Number.isFinite(opened) ? opened : null);
+  });
+}
+
+/**
+ * A real-money take's result, read from the wallet's open positions in the products it bought. The wallet holds one
+ * position per product, so two takes that hold the same product see the same position; `shared` says when that is so.
+ */
+export function liveResult(take: Take, positions: LivePosition[], others: Take[]): { result: BasketResult; missing: number; shared: boolean } {
+  const legs = take.proposal?.legs ?? [];
+  const found: PositionResult[] = [];
+  for (const leg of legs) {
+    const p = positions.find((x) => x.rail === leg.rail && x.productId === leg.productId && (leg.outcome ? true : x.side === leg.side));
+    if (!p) continue;
+    found.push({ legId: leg.id, name: leg.entity, leg, costUsd: p.size * p.entryPrice, pnlUsd: p.unrealizedPnlUsd, entryPrice: p.entryPrice, mark: p.markPrice, isPrediction: !!leg.outcome });
+  }
+  const mine = new Set(legs.map((l) => `${l.rail}|${l.productId}`));
+  const shared = others.some((t) => t.id !== take.id && t.status === "active" && t.fund === "real" && t.proposal?.legs.some((l) => mine.has(`${l.rail}|${l.productId}`)));
+  return { result: total(`live:${take.id}`, found, take.activatedAt ?? null), missing: legs.length - found.length, shared };
+}
+
+// --- samples kept on this device, for the trend line ---
+
+export interface Sample {
+  at: number;
+  pnlUsd: number;
+  costUsd: number;
+}
+
+const KEY = "monktrader.results.v1";
+/** Loads closer together than this replace the last sample instead of adding one. */
+const MIN_GAP_MS = 60_000;
+const MAX_SAMPLES = 400;
+
+type Stored = Record<string, [number, number, number][]>;
+
+function readSamples(): Stored {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) ?? "{}") as Stored;
+  } catch {
+    return {};
+  }
+}
+
+function record(results: BasketResult[]) {
+  const all = readSamples();
+  const now = Date.now();
+  for (const r of results) {
+    // A sample with a missing price would draw a dip that never happened.
+    if (r.unpriced > 0 || r.positions.length === 0) continue;
+    const list = all[r.id] ?? [];
+    const last = list[list.length - 1];
+    if (last && now - last[0] < MIN_GAP_MS) list.pop();
+    list.push([now, Number(r.pnlUsd.toFixed(4)), Number(r.costUsd.toFixed(2))]);
+    all[r.id] = list.slice(-MAX_SAMPLES);
+  }
+  try {
+    localStorage.setItem(KEY, JSON.stringify(all));
+  } catch {
+    /* storage full or blocked: the line just won't grow this visit */
+  }
+}
+
+/**
+ * What the trend line draws: the moment the basket was opened (profit is zero by definition there), then every
+ * sample this device kept.
+ */
+export function history(result: BasketResult): Sample[] {
+  const kept = (readSamples()[result.id] ?? []).map(([at, pnlUsd, costUsd]) => ({ at, pnlUsd, costUsd }));
+  const start = result.openedAt !== null && (kept.length === 0 || result.openedAt < kept[0].at) ? [{ at: result.openedAt, pnlUsd: 0, costUsd: result.costUsd }] : [];
+  return [...start, ...kept];
+}
+
+// --- loading ---
+
+export interface Loaded<T> {
+  data: T | null;
+  error: string | null;
+  loading: boolean;
+  /** When the numbers on screen were read. */
+  at: number | null;
+  reload(): void;
+}
+
+function useLoad<T>(path: string, enabled: boolean, pick: (raw: any) => T, after?: (data: T) => void): Loaded<T> {
+  const auth = useAuth();
+  const [state, setState] = useState<{ data: T | null; error: string | null; loading: boolean; at: number | null }>({ data: null, error: null, loading: false, at: null });
+  const on = enabled && auth.authenticated;
+  const reload = useCallback(async () => {
+    if (!on) return;
+    // The last numbers stay on screen while the new ones load.
+    setState((s) => ({ ...s, loading: true, error: null }));
+    try {
+      const data = pick(await backend<any>(await auth.getToken(), path));
+      after?.(data);
+      setState({ data, error: null, loading: false, at: Date.now() });
+    } catch (e) {
+      setState((s) => ({ ...s, loading: false, error: explain(e) }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on, auth.getToken, path]);
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+  return { ...state, reload: () => void reload() };
+}
+
+/** Every practice position on this account. Each load keeps one sample per basket for the trend line. */
+export function usePaperRows(enabled = true): Loaded<PaperRow[]> {
+  return useLoad("/v1/paper/pnl", enabled, (raw) => (raw.rows ?? []) as PaperRow[], (rows) => record(paperResults(rows, [])));
+}
+
+/** The real wallet's open positions. Only asked for when a real-money take needs them. */
+export function useLivePositions(enabled: boolean): Loaded<LivePosition[]> {
+  return useLoad("/v1/live/positions", enabled, (raw) => (raw.positions ?? []) as LivePosition[]);
+}
+
+/** Keeps a sample for a real-money take, the same way practice baskets get one. */
+export const recordLive = (result: BasketResult) => record([result]);
