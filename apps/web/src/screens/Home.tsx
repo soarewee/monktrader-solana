@@ -148,14 +148,26 @@ export function Home() {
             <p>Any thought about the world works. Tap one to start it.</p>
           </div>
           <div className="ideas">
-            {SAYINGS.map(([say, topic]) => (
+            {SAYINGS.map(({ say, topic, img, query, picks }) => (
               <article key={say} className="idea">
+                <div className="idea-photo">
+                  <img className="idea-img" src={img} alt="" width={800} height={500} loading="lazy" decoding="async" />
+                  <span className="idea-scan" aria-hidden="true" />
+                  <span className="idea-search" aria-hidden="true"><i />Searching: {query}…</span>
+                  <ul className="idea-picks" aria-label="Sample picks">
+                    {picks.map(([t, side], k) => (
+                      <li key={t} className={`pill pill-${side}`} style={{ "--k": k } as React.CSSProperties}>{side === "short" ? "↓" : "↑"} {t}</li>
+                    ))}
+                  </ul>
+                  <img className="idea-monk" src="/ideas/monk-search-sm.png" alt="" width={116} height={120} loading="lazy" />
+                </div>
                 <span className="say">“{say}”</span>
                 <p className="eyebrow">{topic}</p>
                 <button className="btn btn-line" type="button" onClick={() => go(say)}>Try this take →</button>
               </article>
             ))}
           </div>
+          <p className="fine idea-credits">Photos via Wikimedia Commons: The White House (public domain), NASA (public domain), 极客湾Geekerwan (CC BY 3.0), Sikander (CC BY-SA 4.0). Picks are from the demo agent.</p>
         </div>
       </section>
 
@@ -563,11 +575,17 @@ const VENUES: [string, string, boolean, string][] = [
   ["Jupiter Lend", "Stablecoin savings", false, "/logos/jupiter.png"], ["Kamino", "Stablecoin savings", false, "/logos/kamino.png"],
 ];
 
-const SAYINGS: [string, string][] = [
-  ["Trump’s party lost the midterms. Which assets move?", "Politics"],
-  ["Which companies get hurt as AI improves?", "AI"],
-  ["Oil hits a record if Hormuz doesn’t reopen.", "Energy"],
-  ["If humanoid robots go mainstream by 2030, what should I buy?", "Robotics"],
+/* Each idea card has a photo the monk searches. On hover a scan passes over it and the picks from the demo agent's
+   basket for that idea (lib/agent.ts) come up as chips. Photo credits are in the fine print under the cards. */
+const SAYINGS: { say: string; topic: string; img: string; query: string; picks: [string, Side][] }[] = [
+  { say: "Trump’s party lost the midterms. Which assets move?", topic: "Politics", img: "/ideas/politics.jpg", query: "midterms",
+    picks: [["TRUMP", "short"], ["GOLD", "long"], ["TLT", "long"]] },
+  { say: "Which companies get hurt as AI improves?", topic: "AI", img: "/ideas/ai.jpg", query: "AI agents",
+    picks: [["CRM", "short"], ["IBM", "short"], ["NVDA", "long"]] },
+  { say: "Oil hits a record if Hormuz doesn’t reopen.", topic: "Energy", img: "/ideas/energy.jpg", query: "Strait of Hormuz",
+    picks: [["WTI", "long"], ["GOLD", "long"]] },
+  { say: "If humanoid robots go mainstream by 2030, what should I buy?", topic: "Robotics", img: "/ideas/robotics.jpg", query: "humanoid robots",
+    picks: [["TSLA", "long"], ["NVDA", "long"]] },
 ];
 
 const FEATURES: { tag: string; title: string; body: string; color: string; art: React.ReactNode }[] = [

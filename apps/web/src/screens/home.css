@@ -101,10 +101,44 @@
   .venue.picked { border: 1.5px solid var(--long); background: color-mix(in srgb, var(--long) 7%, var(--card)); color: var(--ink); }
 
   /* Say it your way */
-  .ideas { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
-  .idea { display: grid; gap: 1rem; grid-template-rows: auto 1fr auto; padding: 1.4rem; background: var(--card); border: 1px solid var(--line-strong); border-radius: 14px; min-width: 0; }
+  .ideas { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+  .idea { display: grid; gap: 1rem; grid-template-rows: auto auto 1fr auto; padding: 1.4rem; background: var(--card); border: 1px solid var(--line-strong); border-radius: 14px; min-width: 0; }
   .idea .say { font: 800 1.45rem/1.1 var(--display); font-stretch: 82%; letter-spacing: -.02em; color: var(--robe); text-wrap: balance; }
   .idea .btn { justify-self: start; min-height: 40px; padding: .55rem .95rem; font-size: .88rem; }
+
+  /* The photo the monk searches. It runs to the card's edges. On hover (or keyboard focus) a scan passes over it,
+     a "Searching" tag shows, and the picks rise in one by one. Touch screens show the tag and picks without motion. */
+  .idea-photo { position: relative; margin: -1.4rem -1.4rem 0; aspect-ratio: 2 / 1; border-radius: 13px 13px 0 0; overflow: hidden; background: var(--skin); }
+  .idea-img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 600ms var(--ease-out); }
+  .idea-scan { position: absolute; inset: 0; pointer-events: none; }
+  .idea-scan::before { content: ""; position: absolute; left: 0; right: 0; top: -30%; height: 30%; opacity: 0;
+    background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--robe) 45%, transparent) 85%, #fff 100%); }
+  .idea-search { position: absolute; top: .6rem; left: .6rem; display: inline-flex; align-items: center; gap: .4rem; max-width: calc(100% - 1.2rem);
+    padding: .32rem .6rem; border-radius: 999px; background: rgba(12, 10, 20, .72); color: #fff; font: 500 .68rem/1.2 var(--mono);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transform: translateY(-4px); transition: opacity 200ms, transform 200ms var(--ease-out); }
+  .idea-search i { width: .45rem; height: .45rem; flex: none; border-radius: 50%; background: #19FB9B; }
+  .idea-picks { position: absolute; left: .6rem; bottom: .6rem; display: flex; flex-wrap: wrap; gap: .3rem; max-width: calc(100% - 7rem); list-style: none; margin: 0; padding: 0; }
+  .idea-picks .pill { background: color-mix(in srgb, var(--card) 94%, transparent); box-shadow: 0 1px 4px rgba(0, 0, 0, .25);
+    opacity: 0; transform: translateY(8px); transition: opacity 220ms, transform 260ms var(--ease-out); }
+  .idea-monk { position: absolute; right: .4rem; bottom: .2rem; width: clamp(76px, 22%, 100px); height: auto; filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .4)); transform-origin: 70% 90%; transform: rotate(-4deg); }
+
+  @media (hover: hover) and (pointer: fine) {
+    .idea:hover .idea-img, .idea:focus-within .idea-img { transform: scale(1.04); }
+    .idea:hover .idea-scan::before, .idea:focus-within .idea-scan::before { animation: idea-scan 900ms var(--ease-out) 1; }
+    .idea:hover .idea-search, .idea:focus-within .idea-search { opacity: 1; transform: none; }
+    .idea:hover .idea-search i, .idea:focus-within .idea-search i { animation: idea-blink 900ms steps(2, jump-none) infinite; }
+    .idea:hover .idea-picks .pill, .idea:focus-within .idea-picks .pill { opacity: 1; transform: none; transition-delay: calc(650ms + var(--k) * 120ms); }
+    .idea:hover .idea-monk, .idea:focus-within .idea-monk { animation: idea-peer 1.6s ease-in-out infinite; }
+  }
+  @media (hover: none), (pointer: coarse) {
+    .idea-search, .idea-picks .pill { opacity: 1; transform: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .idea-img, .idea-search, .idea-picks .pill { transition: none; }
+    .idea:hover .idea-img, .idea:focus-within .idea-img { transform: none; }
+    .idea:hover .idea-scan::before, .idea:focus-within .idea-scan::before, .idea:hover .idea-monk, .idea:focus-within .idea-monk, .idea-search i { animation: none !important; }
+  }
+  .idea-credits { margin-top: 1rem; }
 
   /* Steps */
   .steps { display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; list-style: none; padding: 0; margin: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
@@ -165,4 +199,16 @@
 @keyframes take-flash {
   0%, 100% { box-shadow: 4px 4px 0 var(--robe); }
   50% { box-shadow: 4px 4px 0 var(--robe), 0 0 0 6px color-mix(in srgb, var(--robe) 30%, transparent); }
+}
+
+/* Idea cards: the scan passes once over the photo; the monk leans in and out with the magnifying glass. */
+@keyframes idea-scan {
+  0% { top: -30%; opacity: 1; }
+  100% { top: 100%; opacity: 1; }
+}
+@keyframes idea-blink { 50% { opacity: .25; } }
+@keyframes idea-peer {
+  0%, 100% { transform: rotate(-4deg) translate(0, 0); }
+  40% { transform: rotate(3deg) translate(-6px, -4px); }
+  70% { transform: rotate(-1deg) translate(-3px, -2px); }
 }
