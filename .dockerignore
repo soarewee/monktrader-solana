@@ -1,0 +1,12 @@
+# For builds whose context is the repository root (the agent and web images). apps/backend has its own.
+.git/
+**/node_modules/
+**/dist/
+**/.env
+**/.env.*
+**/.vercel/
+**/keys/
+**/data/
+apps/backend/
+docs/
+**/test/

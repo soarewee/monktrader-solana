@@ -1,0 +1,24 @@
+# The web app on Fly.io. Deploy from the repository root, passing the Privy app id of the app the backend uses:
+#   fly deploy -c fly.web.toml --build-arg VITE_PRIVY_APP_ID=<app id>
+app = "monktrader-solana-web"
+primary_region = "ams"
+
+[build]
+  dockerfile = "apps/web/Dockerfile"
+
+  [build.args]
+    VITE_API_URL = "https://monktrader-solana-api.fly.dev"
+    VITE_AGENT_URL = "https://monktrader-solana-agent.fly.dev"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Static files: the machine stops when nobody is visiting and starts on the next request.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[vm]]
+  cpu_kind = "shared"
+  cpus = 1
+  memory = "256mb"

@@ -1,0 +1,34 @@
+# The finance backend on Fly.io. Deploy from this folder: fly deploy
+# Amsterdam, like the Railway deployment: Jupiter Prediction blocks buys from the US, Korea and Australia.
+# Secrets are set with `fly secrets`, never here: DATABASE_URL, PRIVY_APP_ID, PRIVY_APP_SECRET, JUPITER_API_KEY,
+# HELIUS_RPC_URL, CATALOG_SYNC_TOKEN. Not secret but set the same way: DEV_SOL_ADDRESS, CORS_ORIGINS.
+app = "monktrader-solana-api"
+primary_region = "ams"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8787"
+  AUTH_MODE = "privy"
+  EXECUTION_MODE = "paper"
+  ALLOW_LIVE_TRADING = "false"
+
+[http_service]
+  internal_port = 8787
+  force_https = true
+  # Always on: approvals expire in a minute and the catalog syncs on a timer.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    path = "/health"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "60s"
+
+[[vm]]
+  cpu_kind = "shared"
+  cpus = 1
+  memory = "1gb"

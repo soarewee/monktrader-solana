@@ -1,0 +1,36 @@
+# The agent on Fly.io. Deploy from the repository root: fly deploy -c fly.agent.toml
+# Secrets are set with `fly secrets`, never here: MONK_LLM_API_KEY, MONK_TAVILY_API_KEY.
+app = "monktrader-solana-agent"
+primary_region = "ams"
+
+[build]
+  dockerfile = "apps/agent/Dockerfile"
+
+[env]
+  PORT = "8790"
+  MONK_LLM_BASE_URL = "https://openrouter.ai/api/v1"
+  MONK_LLM_MODEL = "deepseek/deepseek-v4.1-flash"
+  MONK_LLM_EXTRA_BODY = '{"reasoning":{"enabled":false}}'
+  MONK_BACKEND_URL = "https://monktrader-solana-api.fly.dev"
+
+[http_service]
+  internal_port = 8790
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  # A take is answered in one response after 60 to 100 seconds with no bytes in between.
+  [http_service.http_options]
+    idle_timeout = 600
+
+  [[http_service.checks]]
+    path = "/v1/health"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "30s"
+
+[[vm]]
+  cpu_kind = "shared"
+  cpus = 1
+  memory = "512mb"
