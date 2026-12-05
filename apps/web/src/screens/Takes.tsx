@@ -3,7 +3,7 @@ import { Delta, ResultHeadline, UpDownStrip } from "../components/charts";
 import { ErrorNote } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { count, shortDate, signedUsd, usd } from "../lib/format";
-import { type BasketResult, liveResult, paperResults, recordLive, useLivePositions, usePaperRows } from "../lib/performance";
+import { type BasketResult, basketTitle, liveResult, paperResults, recordLive, useLivePositions, usePaperRows } from "../lib/performance";
 import { Link, useTitle } from "../lib/router";
 import { useTakes } from "../lib/store";
 import type { Take } from "../lib/types";
@@ -18,7 +18,7 @@ export function Takes() {
   const paper = usePaperRows();
   const live = useLivePositions(realActive.length > 0);
 
-  // Each basket on its own, newest first, matched to the take on this device that placed it.
+  // Each basket on its own, newest first, matched to the take in this browser that placed it (when there is one).
   const practice = useMemo(
     () => (paper.data ? paperResults(paper.data, list).sort((a, b) => (b.openedAt ?? 0) - (a.openedAt ?? 0)) : null),
     [paper.data, list],
@@ -110,7 +110,7 @@ function TakeCard({ result, take, real }: { result: BasketResult; take?: Take; r
     <>
       <div className="take-card-top">
         <span className="grow">
-          <b>{take?.title ?? "A take from another device"}</b>
+          <b>{take?.title ?? basketTitle(result.id) ?? "Practice take"}</b>
           <span className="muted small block">
             {empty ? "No open positions found" : `${usd(result.costUsd)} in${result.openedAt ? ` · since ${shortDate(result.openedAt)}` : ""}`}
           </span>
@@ -126,5 +126,6 @@ function TakeCard({ result, take, real }: { result: BasketResult; take?: Take; r
       {empty && real && <p className="fine">The orders may still be waiting to fill, or the positions were closed.</p>}
     </>
   );
-  return take ? <Link to={`/take/${take.id}`} className="take-card">{body}</Link> : <div className="take-card">{body}</div>;
+  // A basket with no take in this browser still opens: its positions are on the account.
+  return <Link to={take ? `/take/${take.id}` : `/basket/${encodeURIComponent(result.id)}`} className="take-card">{body}</Link>;
 }

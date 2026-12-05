@@ -47,7 +47,7 @@ export function ResultHeadline({ result, since }: { result: BasketResult; since?
 function priceLine(p: PositionResult): string | null {
   if (p.mark === undefined) return null;
   const show = (v: number) => (p.isPrediction ? `${Math.round(v * 1000) / 10}¢` : usd(v, v < 1 ? 4 : 2));
-  return `${p.leg?.side === "short" && !p.isPrediction ? "Shorted" : "Bought"} at ${show(p.entryPrice)} · now ${show(p.mark)}`;
+  return `${p.side === "short" && !p.isPrediction ? "Shorted" : "Bought"} at ${show(p.entryPrice)} · now ${show(p.mark)}`;
 }
 
 /** Each position's profit or loss as a bar from the zero line: right is a gain, left is a loss. Best first. */

@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 
 /**
- * A tiny history router for the app's screens: /, /c/:id, /take/:id, /takes, /wallet, /explore. /partners is a
+ * A tiny history router for the app's screens: /, /c/:id, /take/:id, /basket/:id, /takes, /wallet, /explore. /partners is a
  * separate HTML page (partners.html), so links to it are plain <a> tags, not <Link>.
  */
 const listeners = new Set<() => void>();

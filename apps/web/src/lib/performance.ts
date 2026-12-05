@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { backend, explain } from "./api";
 import { useAuth } from "./auth";
-import type { LivePosition, PaperRow, ProposedLeg, Take } from "./types";
+import type { LivePosition, PaperRow, ProposedLeg, Side, Take } from "./types";
 
 /**
  * How each basket is doing, on its own. The backend reports one row per position (`GET /v1/paper/pnl` for practice
  * money, `GET /v1/live/positions` for the real wallet); here they are added up per basket and matched to the take
- * that placed them.
+ * that placed them. Takes are kept in the browser and positions on the account, so a practice basket can turn up
+ * with no take here (started in another browser, or this one's storage was cleared); it is still shown, named
+ * from what the backend's rows say.
  *
  * The backend has no price history, so the trend line is built on this device: each time results are loaded, one
  * sample per basket is kept. The chart says so, and it only draws points that were really seen.
@@ -15,8 +17,9 @@ import type { LivePosition, PaperRow, ProposedLeg, Take } from "./types";
 export interface PositionResult {
   legId: string;
   name: string;
-  /** Ticker-ish label, when the take that placed it is on this device. */
+  /** The leg it came from, when the take that placed it is in this browser. */
   leg?: ProposedLeg;
+  side: Side;
   /** What went in: size × entry price. */
   costUsd: number;
   /** null when the venue gave no price this time. */
@@ -46,6 +49,27 @@ function total(id: string, positions: PositionResult[], openedAt: number | null)
   return { id, positions, costUsd, pnlUsd, returnFrac: costUsd > 0 ? pnlUsd / costUsd : null, openedAt, unpriced: positions.filter((p) => p.pnlUsd === null).length };
 }
 
+/**
+ * What to call a basket whose take isn't in this browser. The agent names a basket after the take's theme
+ * ("quantum-computing-was-scam-1a2b3c4d"), so the id still says what it was about. null when the id says nothing.
+ */
+export function basketTitle(id: string): string | null {
+  const slug = /^(.+)-[0-9a-f]{8}$/.exec(id)?.[1];
+  if (!slug || slug === "take") return null;
+  // The agent cuts the theme at 32 characters, so a slug that long may end in half a word: drop it.
+  const cut = slug.length >= 32 && slug.includes("-");
+  const words = (cut ? slug.slice(0, slug.lastIndexOf("-")) : slug).replace(/-/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1) + (cut ? "…" : "");
+}
+
+/** A position's name from the backend's row alone: leg ids are "long-nvda", "short-xyz:tsla", "yes-<market id>". */
+function rowName(r: PaperRow): string {
+  if (r.outcome) return `Prediction market · ${r.outcome === "yes" ? "Yes" : "No"}`;
+  const symbol = /^(?:long|short)-(.+)$/.exec(r.legId)?.[1];
+  if (symbol) return symbol.slice(symbol.lastIndexOf(":") + 1).toUpperCase();
+  return r.productId.length > 16 ? `${r.productId.slice(0, 8)}…` : r.productId;
+}
+
 /** Practice-money rows grouped by basket. A leg bought twice ("Invest again") is one position with both fills. */
 export function paperResults(rows: PaperRow[], takes: Take[]): BasketResult[] {
   const byBasket = new Map<string, PaperRow[]>();
@@ -60,8 +84,9 @@ export function paperResults(rows: PaperRow[], takes: Take[]): BasketResult[] {
       const pnl = r.pnlUsd ?? null;
       byLeg.set(r.legId, {
         legId: r.legId,
-        name: leg?.entity ?? r.productId,
+        name: leg?.entity ?? rowName(r),
         leg,
+        side: r.side,
         costUsd: (prior?.costUsd ?? 0) + cost,
         pnlUsd: prior ? (prior.pnlUsd === null || pnl === null ? null : prior.pnlUsd + pnl) : pnl,
         // Bought more than once: the average price paid.
@@ -85,7 +110,7 @@ export function liveResult(take: Take, positions: LivePosition[], others: Take[]
   for (const leg of legs) {
     const p = positions.find((x) => x.rail === leg.rail && x.productId === leg.productId && (leg.outcome ? true : x.side === leg.side));
     if (!p) continue;
-    found.push({ legId: leg.id, name: leg.entity, leg, costUsd: p.size * p.entryPrice, pnlUsd: p.unrealizedPnlUsd, entryPrice: p.entryPrice, mark: p.markPrice, isPrediction: !!leg.outcome });
+    found.push({ legId: leg.id, name: leg.entity, leg, side: leg.side, costUsd: p.size * p.entryPrice, pnlUsd: p.unrealizedPnlUsd, entryPrice: p.entryPrice, mark: p.markPrice, isPrediction: !!leg.outcome });
   }
   const mine = new Set(legs.map((l) => `${l.rail}|${l.productId}`));
   const shared = others.some((t) => t.id !== take.id && t.status === "active" && t.fund === "real" && t.proposal?.legs.some((l) => mine.has(`${l.rail}|${l.productId}`)));

@@ -13,21 +13,23 @@ const MIN_POINTS = 3;
 
 /**
  * One take's result on its own page: the headline, how it moved, and which positions did it. Practice takes read
- * the paper book; real-money takes read the wallet's open positions in the products they bought.
+ * the paper book; real-money takes read the wallet's open positions in the products they bought. A practice basket
+ * with no take in this browser is shown by its `basketId` alone.
  */
-export function TakePerformance({ take }: { take: Take }) {
+export function TakePerformance({ take, basketId }: { take?: Take; basketId?: string }) {
   const auth = useAuth();
   const all = useTakes();
-  const real = take.fund === "real";
+  const real = take?.fund === "real";
+  const id = take?.proposal?.basket.id ?? basketId;
   const paper = usePaperRows(!real);
   const live = useLivePositions(real);
   const source = real ? live : paper;
 
   const view = useMemo(() => {
-    if (real) return live.data ? liveResult(take, live.data, all) : null;
-    const result = paper.data ? paperResults(paper.data, all).find((r) => r.id === take.proposal?.basket.id) : undefined;
+    if (real && take) return live.data ? liveResult(take, live.data, all) : null;
+    const result = paper.data ? paperResults(paper.data, all).find((r) => r.id === id) : undefined;
     return result ? { result, missing: 0, shared: false } : null;
-  }, [real, live.data, paper.data, take, all]);
+  }, [real, live.data, paper.data, take, id, all]);
   const result = view && view.result.positions.length > 0 ? view.result : null;
 
   // Practice baskets get their sample when the paper book loads; a real-money take gets its own here.
