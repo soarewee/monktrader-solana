@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AssetLogo, positionSubject } from "../components/AssetLogo";
 import { Delta, ResultHeadline, UpDownStrip, priceLine, stripOrder } from "../components/charts";
 import { ErrorNote } from "../components/ui";
@@ -107,6 +107,7 @@ export function Takes() {
 /** One basket's result, on its own: what it made or lost, the return, and how many of its positions are up. */
 export function TakeCard({ result, take, real }: { result: BasketResult; take?: Take; real?: boolean }) {
   const empty = result.positions.length === 0;
+  const [pointed, setPointed] = useState<string | null>(null);
   const body = (
     <>
       <div className="take-card-top">
@@ -123,10 +124,10 @@ export function TakeCard({ result, take, real }: { result: BasketResult; take?: 
           </span>
         )}
       </div>
-      {!empty && <UpDownStrip result={result} />}
+      {!empty && <UpDownStrip result={result} active={pointed} />}
       {!empty && (
-        <ul className="pos-rows">
-          {stripOrder(result.positions).map((p) => <PositionRow key={p.legId} p={p} totalUsd={result.costUsd} />)}
+        <ul className="pos-rows" onPointerLeave={() => setPointed(null)}>
+          {stripOrder(result.positions).map((p) => <PositionRow key={p.legId} p={p} totalUsd={result.costUsd} onPoint={setPointed} />)}
         </ul>
       )}
       {empty && real && <p className="fine">The orders may still be waiting to fill, or the positions were closed.</p>}
@@ -137,11 +138,12 @@ export function TakeCard({ result, take, real }: { result: BasketResult; take?: 
 }
 
 /**
- * One position in a take card: what it is, which way, and how it's doing. Pointing at it shows where it's held, its
- * share of the take, the money in and now, the prices and the reason it's in the basket. On touch screens, where
- * there is no pointing, the venue and share sit under the name instead.
+ * One position in a take card: what it is, which way, what it's worth now and how it's doing. Pointing at it lights
+ * its segment in the strip above and shows where it's held, its share of the take, the money in, the prices and the
+ * reason it's in the basket. On touch screens, where there is no pointing, the venue and share sit under the name
+ * instead. With no price yet, the value column shows the money in, dimmed.
  */
-function PositionRow({ p, totalUsd }: { p: PositionResult; totalUsd: number }) {
+function PositionRow({ p, totalUsd, onPoint }: { p: PositionResult; totalUsd: number; onPoint: (legId: string) => void }) {
   const tag = p.outcome ?? p.side;
   const frac = p.pnlUsd !== null && p.costUsd > 0 ? p.pnlUsd / p.costUsd : null;
   const share = totalUsd > 0 ? p.costUsd / totalUsd : null;
@@ -149,7 +151,7 @@ function PositionRow({ p, totalUsd }: { p: PositionResult; totalUsd: number }) {
   const where = p.venue ? `${VENUE_NAMES[p.venue] ?? p.venue} ${railKind(p.rail).toLowerCase()}` : p.leg ? venueLabel(p.leg) : railKind(p.rail);
   const price = priceLine(p);
   return (
-    <li className="pos-row">
+    <li className="pos-row" onPointerEnter={(e) => e.pointerType === "mouse" && onPoint(p.legId)}>
       <AssetLogo subject={positionSubject(p)} venue={p.venue} size={30} />
       <span className="pos-name">
         <b>{p.name}</b>
@@ -157,6 +159,9 @@ function PositionRow({ p, totalUsd }: { p: PositionResult; totalUsd: number }) {
         <span className="pos-meta muted small block">{where}{share !== null ? ` · ${pct(share)}` : ""}</span>
       </span>
       <span className={`pill pill-${tag}`}>{tag}</span>
+      <span className={`pos-val mono${p.pnlUsd === null ? " muted" : ""}`} title={p.pnlUsd === null ? "Money in (no price yet)" : "Worth now"}>
+        {usd(p.costUsd + (p.pnlUsd ?? 0))}
+      </span>
       <span className="pos-ret">{frac === null ? <span className="muted small">No price</span> : <Delta frac={frac} />}</span>
       <span className="tip pos-tip" role="tooltip">
         <b>{p.name}</b>

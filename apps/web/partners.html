@@ -1,10 +1,26 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-skin="solana">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#FBF0DF">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#16100B">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F6F4FC">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0C0A16">
+<script>
+/* The same colour choice as the app (src/lib/skin.ts): ?skin=brand or ?skin=solana, remembered on this device,
+   Solana by default. Runs before the page paints so it never flashes the other colours. */
+(function () {
+  var KEY = "monktrader.skin", ok = function (s) { return s === "solana" || s === "brand"; };
+  var pick = new URLSearchParams(location.search).get("skin");
+  try { if (ok(pick)) localStorage.setItem(KEY, pick); else pick = localStorage.getItem(KEY); } catch (e) {}
+  var skin = ok(pick) ? pick : "solana";
+  document.documentElement.dataset.skin = skin;
+  if (skin === "brand") {
+    var metas = document.querySelectorAll('meta[name="theme-color"]');
+    if (metas[0]) metas[0].content = "#FBF0DF";
+    if (metas[1]) metas[1].content = "#16100B";
+  }
+})();
+</script>
 <meta name="claude:viewport-fit-sides" content="cover">
 <title>Monktrader for Partners</title>
 <meta name="description" content="Monktrader routes orders from traders with clear intent to partner perp DEXs, prediction markets and DeFi protocols. Pay for volume, not views.">
@@ -13,6 +29,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..900&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="/landing.css">
+<link rel="stylesheet" href="/src/skin-solana.css">
 <style>
 /* Page styles, under .landing like /landing.css so they keep winning over it. */
 .landing {
@@ -42,6 +59,7 @@
 .checks li { display: grid; grid-template-columns: 1.2rem 1fr; gap: .4rem; }
 .checks .x { color: var(--short); font-weight: 700; }
 .checks .v { color: #8FD6A8; font-weight: 700; }
+.vs-volume { background: #8FD6A8; color: #14301F; }
 .vs-card.ads .checks { color: var(--muted); }
 
 .two-col { display: grid; gap: 1rem; }
@@ -101,6 +119,62 @@
 .contact-line { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
 .contact-line code { font: 500 1rem/1 var(--mono); background: var(--paper); color: var(--ink); padding: .75rem 1rem; border-radius: 8px; user-select: all; }
 }
+/* ---- Solana skin, toned down for partners ----
+   The app's Solana colours (src/skin-solana.css) with less shine: deep indigo where the brand page has black, solid
+   purple instead of the purple-to-green gradient, calm tiles, and a closing band with only a faint glow. Rules start
+   with html[data-skin="solana"] body.landing so they win over the app skin whatever order the files load in. */
+html[data-skin="solana"] body.landing {
+  --deep: #1E1742;
+  --deep-ink: #FFFFFF;
+  --shadow: #2D2163;
+  --frame-line: #2A2060;
+  --t1: linear-gradient(150deg, #4B3393 0%, #1E4E57 100%);
+  --t2: linear-gradient(150deg, #5A2E86 0%, #2B2160 100%);
+  --t3: linear-gradient(150deg, #2D5A92 0%, #262C63 100%);
+  --t4: linear-gradient(150deg, #1E6857 0%, #193F4C 100%);
+  --t5: linear-gradient(150deg, #5233A6 0%, #2A1F5E 100%);
+  --t6: linear-gradient(150deg, #22675C 0%, #3A2470 100%);
+}
+@media (prefers-color-scheme: dark) {
+  /* A night with a little indigo in it, not the app's near-black. */
+  html[data-skin="solana"] body.landing {
+    --paper: #110E22;
+    --card: #19152D;
+    --skin: #2A2147;
+    --deep: #261D50;
+    --deep-ink: #F4F1FF;
+    --shadow: #3B2E80;
+    --frame-line: var(--ink);
+  }
+}
+html[data-skin="solana"] body.landing .hero h1 .robe { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: var(--robe); }
+html[data-skin="solana"] body.landing .frame,
+html[data-skin="solana"] body.landing .tile { border-color: var(--frame-line); box-shadow: 5px 5px 0 var(--shadow); }
+html[data-skin="solana"] body.landing .tile { box-shadow: 4px 4px 0 var(--shadow); }
+html[data-skin="solana"] body.landing .vs-card.mt { background: var(--deep); color: var(--deep-ink); box-shadow: 6px 6px 0 color-mix(in srgb, var(--robe) 55%, var(--shadow)); }
+html[data-skin="solana"] body.landing .quotes div,
+html[data-skin="solana"] body.landing .tree-foot,
+html[data-skin="solana"] body.landing .branch .kind,
+html[data-skin="solana"] body.landing .chat-line .me { background: var(--deep); color: var(--deep-ink); }
+html[data-skin="solana"] body.landing .quotes div:nth-child(2) { background: #7C35F0; color: #FFFFFF; }
+html[data-skin="solana"] body.landing .checks .v { color: #6FE3B4; }
+html[data-skin="solana"] body.landing .venue-box .checks .v { color: var(--long); }
+html[data-skin="solana"] body.landing .vs-volume { background: #6FE3B4; color: #0B3326; }
+html[data-skin="solana"] body.landing .ledger .total { border-top-color: var(--frame-line); }
+@media (hover: hover) and (pointer: fine) {
+  html[data-skin="solana"] body.landing .btn-ink:hover { background: #6226D2; color: #FFFFFF; }
+}
+html[data-skin="solana"] body.landing .closing {
+  background:
+    radial-gradient(60% 110% at 0% 0%, rgba(124, 53, 240, .28) 0%, transparent 70%),
+    radial-gradient(40% 80% at 100% 100%, rgba(20, 241, 149, .07) 0%, transparent 70%),
+    #120E26;
+}
+html[data-skin="solana"] body.landing .closing .btn-ink { background: #7C35F0; color: #FFFFFF; }
+@media (hover: hover) and (pointer: fine) {
+  html[data-skin="solana"] body.landing .closing .btn-ink:hover { background: #8F55F5; color: #FFFFFF; }
+}
+html[data-skin="solana"] body.landing .contact-line code { background: rgba(244, 241, 255, .1); color: #F4F1FF; }
 </style>
 </head>
 <body class="landing">
@@ -165,7 +239,7 @@
           </ul>
         </div>
         <div class="vs-card mt">
-          <div class="vs-head"><span class="brand"><img src="/brand/monk.png" alt="" width="30" height="27"><h3>Monktrader</h3></span><span class="pill" style="background:#8FD6A8;color:#14301F">Volume</span></div>
+          <div class="vs-head"><span class="brand"><img src="/brand/monk.png" alt="" width="30" height="27"><h3>Monktrader</h3></span><span class="pill vs-volume">Volume</span></div>
           <ul class="checks">
             <li><span class="v">✓</span>Fee tier or volume-based incentive</li>
             <li><span class="v">✓</span>Users who already have an idea</li>

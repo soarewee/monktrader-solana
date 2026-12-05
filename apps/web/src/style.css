@@ -346,19 +346,37 @@ ul.note { padding-left: 1.6rem; }
 .strip-wrap { display: grid; gap: .4rem; }
 .strip { display: flex; gap: 2px; height: 8px; }
 .strip i { display: block; min-width: 3px; border-radius: 2px; }
-.strip .flat { background: var(--line-strong); }
+.strip .flat, .swatch.flat { background: var(--line-strong); }
+.strip i { transition: opacity 150ms ease; }
+.strip.has-active i:not(.on) { opacity: .28; }
+/* The strip's key: each colour with its count, then what the width means. */
+.strip-key { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .9rem; }
+.strip-key > span { display: inline-flex; align-items: center; white-space: nowrap; }
+.strip-key .swatch { margin-right: .3rem; }
+.strip-width { color: var(--muted); }
 
 /* Takes: one card per basket, each with its own result */
 .take-cards { display: grid; gap: .8rem; grid-template-columns: minmax(0, 1fr); }
-.take-card { display: grid; gap: .8rem; grid-template-columns: minmax(0, 1fr); background: var(--card); border: 1px solid var(--line-strong); border-radius: 16px; padding: 1rem 1.1rem; text-decoration: none; transition: transform 160ms var(--ease-out), border-color 150ms ease; }
+.take-card { container-type: inline-size; display: grid; gap: .8rem; grid-template-columns: minmax(0, 1fr); background: var(--card); border: 1px solid var(--line-strong); border-radius: 16px; padding: 1rem 1.1rem; text-decoration: none; transition: transform 160ms var(--ease-out), border-color 150ms ease; }
 a.take-card:active { transform: scale(.985); }
 @media (hover: hover) and (pointer: fine) { a.take-card:hover { border-color: var(--ink); } }
 .take-card-top { display: flex; gap: 1rem; align-items: flex-start; justify-content: space-between; line-height: 1.35; }
 .take-card-num { text-align: right; white-space: nowrap; font-weight: 600; }
 
-/* A take card's positions: picture, name, direction, return. The rest shows on pointing (see .pos-tip). */
+/* A take card's positions: picture, name, direction, worth now, return. The rest shows on pointing (see .pos-tip).
+   In a narrow card the worth and the return stack in one column so the name keeps its room. */
 .pos-rows { list-style: none; margin: -.2rem 0 0; padding: 0; display: grid; }
-.pos-row { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto 5.6rem; gap: .65rem; align-items: center; padding: .5rem .35rem; margin: 0 -.35rem; border-radius: 10px; border-top: 1px solid var(--line); }
+.pos-row { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto 5.2rem; grid-template-areas: "logo name tag val ret"; gap: .65rem; align-items: center; padding: .5rem .35rem; margin: 0 -.35rem; border-radius: 10px; border-top: 1px solid var(--line); }
+.pos-row > .asset-logo { grid-area: logo; }
+.pos-row > .pos-name { grid-area: name; }
+.pos-row > .pill { grid-area: tag; }
+.pos-val { grid-area: val; text-align: right; font-size: .85rem; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pos-row > .pos-ret { grid-area: ret; }
+@container (max-width: 400px) {
+  .pos-row { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "logo name tag val" "logo name tag ret"; row-gap: 0; }
+  .pos-row > .pos-val, .pos-row > .pos-ret { align-self: end; }
+  .pos-row > .pos-ret { align-self: start; font-size: .78rem; }
+}
 .pos-row:first-child { border-top: 0; }
 .pos-name { min-width: 0; line-height: 1.3; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pos-name .mono { font-size: .72rem; }

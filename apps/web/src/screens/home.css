@@ -100,16 +100,21 @@
   .venue b { color: var(--ink); font-weight: 600; }
   .venue.picked { border: 1.5px solid var(--long); background: color-mix(in srgb, var(--long) 7%, var(--card)); color: var(--ink); }
 
-  /* Say it your way */
-  .ideas { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
-  .idea { display: grid; gap: 1rem; grid-template-rows: auto auto 1fr auto; padding: 1.4rem; background: var(--card); border: 1px solid var(--line-strong); border-radius: 14px; min-width: 0; }
+  /* Say it your way. Four tall cards side by side on a wide page, two by two on a tablet, one under another on a
+     phone (where the photo goes square so the four don't make a long scroll). */
+  .ideas { --pad: 1.4rem; display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
+  @container (min-width: 560px) { .ideas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @container (min-width: 1000px) { .ideas { --pad: 1.1rem; grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .idea { display: grid; gap: .9rem; grid-template-rows: auto auto 1fr auto; padding: var(--pad); background: var(--card); border: 1px solid var(--line-strong); border-radius: 14px; min-width: 0; }
   .idea .say { font: 800 1.45rem/1.1 var(--display); font-stretch: 82%; letter-spacing: -.02em; color: var(--robe); text-wrap: balance; }
+  @container (min-width: 1000px) { .idea .say { font-size: 1.22rem; } }
   .idea .btn { justify-self: start; min-height: 40px; padding: .55rem .95rem; font-size: .88rem; }
 
   /* The photo the monk searches. It runs to the card's edges. On hover (or keyboard focus) a scan passes over it,
      a "Searching" tag shows, and the picks rise in one by one. Touch screens show the tag and picks without motion. */
-  .idea-photo { position: relative; margin: -1.4rem -1.4rem 0; aspect-ratio: 2 / 1; border-radius: 13px 13px 0 0; overflow: hidden; background: var(--skin); }
-  .idea-img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 600ms var(--ease-out); }
+  .idea-photo { position: relative; margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 0; aspect-ratio: 1 / 1; border-radius: 13px 13px 0 0; overflow: hidden; background: var(--skin); }
+  @container (min-width: 560px) { .idea-photo { aspect-ratio: 4 / 5; } }
+  .idea-img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; transition: transform 600ms var(--ease-out); }
   .idea-scan { position: absolute; inset: 0; pointer-events: none; }
   .idea-scan::before { content: ""; position: absolute; left: 0; right: 0; top: -30%; height: 30%; opacity: 0;
     background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--robe) 45%, transparent) 85%, #fff 100%); }

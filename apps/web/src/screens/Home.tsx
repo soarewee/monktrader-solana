@@ -151,7 +151,7 @@ export function Home() {
             {SAYINGS.map(({ say, topic, img, query, picks }) => (
               <article key={say} className="idea">
                 <div className="idea-photo">
-                  <img className="idea-img" src={img} alt="" width={800} height={500} loading="lazy" decoding="async" />
+                  <img className="idea-img" src={img} alt="" width={600} height={750} loading="lazy" decoding="async" />
                   <span className="idea-scan" aria-hidden="true" />
                   <span className="idea-search" aria-hidden="true"><i />Searching: {query}…</span>
                   <ul className="idea-picks" aria-label="Sample picks">
@@ -167,7 +167,7 @@ export function Home() {
               </article>
             ))}
           </div>
-          <p className="fine idea-credits">Photos via Wikimedia Commons: The White House (public domain), NASA (public domain), 极客湾Geekerwan (CC BY 3.0), Sikander (CC BY-SA 4.0). Picks are from the demo agent.</p>
+          <p className="fine idea-credits">Photos via Wikimedia Commons: The White House (public domain), Petiatil (public domain), NASA (public domain), Sikander (CC BY-SA 4.0). Picks are from the demo agent.</p>
         </div>
       </section>
 

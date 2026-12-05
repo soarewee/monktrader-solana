@@ -231,10 +231,6 @@ export function TrendLine({ samples }: { samples: Sample[] }) {
   );
 }
 
-/**
- * One basket in a thin line: each segment is a position, as wide as the money in it, on the gain or the loss
- * colour. The caption says the same thing in words.
- */
 /** Gainers first, then flat, then losers: the strip's order, so a list beside it can read in the same order. */
 export function stripOrder(positions: PositionResult[]): PositionResult[] {
   const up = positions.filter((p) => p.pnlUsd !== null && p.pnlUsd > 0);
@@ -242,20 +238,31 @@ export function stripOrder(positions: PositionResult[]): PositionResult[] {
   return [...up, ...positions.filter((p) => !up.includes(p) && !down.includes(p)), ...down];
 }
 
-export function UpDownStrip({ result }: { result: BasketResult }) {
-  const up = result.positions.filter((p) => p.pnlUsd !== null && p.pnlUsd > 0);
-  const down = result.positions.filter((p) => p.pnlUsd !== null && p.pnlUsd < 0);
-  const flat = result.positions.length - up.length - down.length;
+/**
+ * One basket in a thin line: each segment is a position, as wide as the money in it, on the gain or the loss
+ * colour. The key under it names each colour with its count and says what the width means, so the line reads on its
+ * own. `active` is the position being pointed at in a list beside it: its segment stays lit and the rest fade.
+ */
+export function UpDownStrip({ result, active }: { result: BasketResult; active?: string | null }) {
+  const up = result.positions.filter((p) => p.pnlUsd !== null && p.pnlUsd > 0).length;
+  const down = result.positions.filter((p) => p.pnlUsd !== null && p.pnlUsd < 0).length;
+  const flat = result.positions.length - up - down;
   const ordered = stripOrder(result.positions);
-  const words = [up.length && `${up.length} up`, down.length && `${down.length} down`, flat && `${flat} flat`].filter(Boolean).join(" · ");
+  const tone = (p: PositionResult) => (p.pnlUsd === null || p.pnlUsd === 0 ? "flat" : p.pnlUsd > 0 ? "gain" : "loss");
+  const keys: [string, number, string][] = [["gain", up, "up"], ["loss", down, "down"], ["flat", flat, "flat"]];
   return (
     <div className="strip-wrap">
-      <div className="strip" aria-hidden="true">
+      <div className={`strip${active ? " has-active" : ""}`} aria-hidden="true">
         {ordered.map((p) => (
-          <i key={p.legId} className={p.pnlUsd === null || p.pnlUsd === 0 ? "flat" : p.pnlUsd > 0 ? "gain" : "loss"} style={{ flexGrow: Math.max(p.costUsd, 0.01) }} title={`${p.name}: ${p.pnlUsd === null ? "no price" : signedUsd(p.pnlUsd)}`} />
+          <i key={p.legId} className={`${tone(p)}${p.legId === active ? " on" : ""}`} style={{ flexGrow: Math.max(p.costUsd, 0.01) }} title={`${p.name}: ${p.pnlUsd === null ? "no price" : signedUsd(p.pnlUsd)}`} />
         ))}
       </div>
-      <p className="fine">{count(result.positions.length, "position")}: {words}</p>
+      <p className="fine strip-key">
+        {keys.filter(([, n]) => n > 0).map(([cls, n, word]) => (
+          <span key={cls}><i className={`swatch ${cls}`} aria-hidden="true" />{n} {word}</span>
+        ))}
+        <span className="strip-width">Width = money in</span>
+      </p>
     </div>
   );
 }
