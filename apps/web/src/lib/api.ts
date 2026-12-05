@@ -81,7 +81,7 @@ export function explain(err: unknown): string {
     case "upstream_unavailable":
       return "A venue or wallet service is down for a moment. Try again shortly.";
     case "funding_refused":
-      return err.message || "That amount is too small to send to Polymarket after fees (about $2.60 must arrive).";
+      return err.message || "That amount is too small to send to the prediction market after fees (about $2.60 must arrive).";
     default:
       return err.message;
   }

@@ -86,7 +86,7 @@ function Markets() {
           <li key={`${m.venue}-${m.marketId}`} className="list-row">
             <span className="grow">
               <b>{m.title}</b>
-              <span className="muted small block">{m.venue === "jupiter" ? "Polymarket via Jupiter" : m.venue}{m.volume24hUsd ? ` · ${compact(m.volume24hUsd)} traded today` : ""}{m.closesAt ? ` · closes ${new Date(m.closesAt).toLocaleDateString()}` : ""}</span>
+              <span className="muted small block">{m.venue === "jupiter" ? "Jupiter Prediction" : m.venue}{m.volume24hUsd ? ` · ${compact(m.volume24hUsd)} traded today` : ""}{m.closesAt ? ` · closes ${new Date(m.closesAt).toLocaleDateString()}` : ""}</span>
             </span>
             <button className="btn btn-line btn-sm" onClick={() => navigate(`/c/${startTake(`I think this will happen: ${m.title}`).id}`)}>Make it a take</button>
           </li>

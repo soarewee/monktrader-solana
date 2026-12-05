@@ -73,7 +73,8 @@ export async function quoteFromBackend(basket: Basket, token: string): Promise<Q
 interface ScriptLink {
   entity: string;
   ticker: string;
-  kind: "company" | "token" | "commodity";
+  /** The catalog's kind: `macro` is a currency pair, `cash` is USDC savings (Jupiter Lend or Kamino). */
+  kind: "company" | "token" | "commodity" | "macro" | "cash";
   side: Side;
   why: string;
   path: string[];
@@ -92,41 +93,59 @@ interface Script {
 
 const wiki = (page: string) => `https://en.wikipedia.org/wiki/${page}`;
 
-// The first script whose `match` fits is used, so narrower themes come before broader ones (AI losers before AI).
+/** USDC savings. The router picks the better rate of Jupiter Lend and Kamino. */
+const cash = (why: string, path: string[] = ["The rest of the money", "stays in", "USDC savings"]): ScriptLink =>
+  ({ entity: "Cash", ticker: "USDC", kind: "cash", side: "long", why, path, wiki: "USDC_(cryptocurrency)" });
+
+// Every script mixes the three ways to act: a long or short on a name Phoenix lists, a Jupiter Prediction market, and
+// USDC savings. The first script whose `match` fits is used, so narrower themes come before broader ones (AI losers
+// before AI, rate cuts before the Fed in general).
 const SCRIPTS: Script[] = [
   {
     match: /(hurt|lose|loser|threat|replac|disrupt|피해|손해|타격).*(\bai\b|인공지능)|(\bai\b|인공지능).*(hurt|lose|loser|threat|replac|disrupt|피해|손해|타격)/i,
     theme: "Companies AI hurts",
     stance: "mixed",
     links: [
-      { entity: "ServiceNow", ticker: "NOW", kind: "company", side: "short", why: "Charges per seat for office workflows. If AI agents do that work, companies need fewer seats.", path: ["AI agents", "replace", "per-seat software"], wiki: "ServiceNow" },
-      { entity: "Zoom", ticker: "ZM", kind: "company", side: "short", why: "AI meeting tools come built into Microsoft's and Google's suites, squeezing a standalone video app.", path: ["AI in office suites", "bundles", "video meetings"], wiki: "Zoom_Communications" },
-      { entity: "Duolingo", ticker: "DUOL", kind: "company", side: "short", why: "AI tutors now hold real conversations, overlapping paid language apps.", path: ["AI tutors", "compete with", "Duolingo"], wiki: "Duolingo" },
+      { entity: "Salesforce", ticker: "CRM", kind: "company", side: "short", why: "Charges per seat for sales and support software. If AI agents do that work, companies need fewer seats.", path: ["AI agents", "replace", "per-seat software"], wiki: "Salesforce" },
+      { entity: "IBM", ticker: "IBM", kind: "company", side: "short", why: "Much of its revenue is consulting and IT services, the kind of work AI agents now take on.", path: ["AI agents", "take on", "IT services"], wiki: "IBM" },
       { entity: "NVIDIA", ticker: "NVDA", kind: "company", side: "long", why: "The other side of the same idea: better AI needs more chips. It also cushions the basket if AI stocks rally.", path: ["AI improves", "runs on", "NVIDIA GPUs"], wiki: "Nvidia" },
+      cash("Kept stable and earning while the shift plays out."),
     ],
+    prediction: { q: "AI bubble", title: /AI bubble burst/i, outcome: "no", why: "Bets the AI boom holds, which is what squeezes these companies." },
   },
   {
-    match: /\bai\b|artificial intel|llm|chatgpt|인공지능/i,
+    match: /\bai\b|artificial intel|llm|chatgpt|anthropic|claude|인공지능/i,
     theme: "AI will keep getting better",
     stance: "mixed",
     links: [
-      { entity: "NVIDIA", ticker: "NVDA", kind: "company", side: "long", why: "Training and inference run on its chips, so more AI means more orders.", path: ["AI keeps improving", "runs on", "NVIDIA GPUs"], wiki: "Nvidia" },
-      { entity: "Microsoft", ticker: "MSFT", kind: "company", side: "long", why: "Sells AI to businesses through Azure and Copilot.", path: ["AI keeps improving", "sold through", "Microsoft Azure"], wiki: "Microsoft" },
-      { entity: "Duolingo", ticker: "DUOL", kind: "company", side: "short", why: "AI tutors now hold real conversations, overlapping paid language apps.", path: ["AI tutors", "compete with", "Duolingo"], wiki: "Duolingo" },
-      { entity: "Figma", ticker: "FIG", kind: "company", side: "short", why: "AI tools that draw screens from a sentence overlap its core product.", path: ["AI design tools", "compete with", "Figma"], wiki: "Figma" },
+      { entity: "Anthropic", ticker: "ANT", kind: "company", side: "long", why: "Makes Claude. Better models bring more business customers.", path: ["AI keeps improving", "built by", "Anthropic"], wiki: "Anthropic" },
+      { entity: "SK hynix", ticker: "SKHY", kind: "company", side: "long", why: "Every new model needs more of its high-bandwidth memory.", path: ["AI keeps improving", "needs", "high-bandwidth memory"], wiki: "SK_Hynix" },
+      { entity: "Salesforce", ticker: "CRM", kind: "company", side: "short", why: "AI agents do the work its per-seat software charges for.", path: ["AI agents", "replace", "per-seat software"], wiki: "Salesforce" },
+      cash("Kept stable and earning while you watch."),
     ],
-    prediction: { q: "AI", outcome: "yes", why: "Bets on AI progress itself, not on one company." },
+    prediction: { q: "AI bubble", title: /AI bubble burst/i, outcome: "no", why: "Bets the boom doesn't pop this year." },
   },
   {
-    match: /russia|ukraine|\bwar\b|escalat|전쟁|러시아/i,
+    match: /hormuz|\boil\b|crude|유가|원유|석유|호르무즈/i,
+    theme: "Oil hits a record if Hormuz doesn't reopen",
+    stance: "long",
+    links: [
+      { entity: "WTI crude oil", ticker: "WTI", kind: "commodity", side: "long", why: "A fifth of the world's oil passes through the Strait of Hormuz, so a long closure squeezes supply.", path: ["Hormuz stays shut", "cuts", "oil supply"], wiki: "Strait_of_Hormuz" },
+      { entity: "Gold", ticker: "GOLD", kind: "commodity", side: "long", why: "Money tends to move into gold when conflict risk rises.", path: ["Conflict risk", "lifts demand for", "gold"], wiki: "Gold_as_an_investment" },
+      cash("Keeps the rest stable and earning."),
+    ],
+    prediction: { q: "Crude Oil all time high", title: /2027/, outcome: "yes", why: "Bets on the record itself, not just a higher price." },
+  },
+  {
+    match: /russia|ukraine|nato|\bwar\b|escalat|전쟁|러시아/i,
     theme: "Russia escalates the war",
     stance: "long",
     links: [
-      { entity: "Crude oil", ticker: "CL", kind: "commodity", side: "long", why: "Oil is usually the next thing to move when a war widens.", path: ["War widens", "disrupts", "oil supply"], wiki: "Price_of_oil" },
+      { entity: "WTI crude oil", ticker: "WTI", kind: "commodity", side: "long", why: "Oil is usually the next thing to move when a war widens.", path: ["War widens", "disrupts", "oil supply"], wiki: "Price_of_oil" },
       { entity: "Gold", ticker: "GOLD", kind: "commodity", side: "long", why: "Money tends to move into gold when conflict risk rises.", path: ["Conflict risk", "lifts demand for", "gold"], wiki: "Gold_as_an_investment" },
-      { entity: "Lockheed Martin", ticker: "LMT", kind: "company", side: "long", why: "European governments are buying more of the missiles and jets it builds.", path: ["Rearmament", "orders from", "Lockheed Martin"], wiki: "Lockheed_Martin" },
+      cash("Keeps the rest stable and earning."),
     ],
-    prediction: { q: "Russia NATO", outcome: "yes", why: "Bets on the escalation itself instead of a price." },
+    prediction: { q: "Russia NATO", title: /NATO x Russia/i, outcome: "yes", why: "Bets on the escalation itself instead of a price." },
   },
   {
     match: /elon|musk|tesla|spacex|일론|머스크/i,
@@ -134,17 +153,22 @@ const SCRIPTS: Script[] = [
     stance: "long",
     links: [
       { entity: "Tesla", ticker: "TSLA", kind: "company", side: "long", why: "Musk is CEO, and the stock trades on his plans.", path: ["Elon Musk", "CEO of", "Tesla"], wiki: "Tesla,_Inc." },
+      { entity: "SpaceX", ticker: "SPCX", kind: "company", side: "long", why: "His rocket and Starlink company, which also owns xAI since February 2026.", path: ["Elon Musk", "CEO of", "SpaceX"], wiki: "SpaceX" },
       { entity: "Dogecoin", ticker: "DOGE", kind: "token", side: "long", why: "His favorite memecoin; it tends to move on his posts.", path: ["Elon Musk", "promotes", "Dogecoin"], wiki: "Dogecoin" },
+      cash("Kept stable while you watch."),
     ],
+    prediction: { q: "Tesla SpaceX merger", title: /June 30, 2027/, outcome: "yes", why: "Bets on him folding his companies together." },
   },
   {
     match: /nvidia|nvda|jensen|엔비디아|젠슨/i,
-    theme: "Nvidia keeps winning",
+    theme: "Nvidia bounces back now that Jensen is back",
     stance: "long",
     links: [
-      { entity: "NVIDIA", ticker: "NVDA", kind: "company", side: "long", why: "The direct way to back the company.", path: ["Nvidia", "is", "NVIDIA"], wiki: "Nvidia" },
+      { entity: "NVIDIA", ticker: "NVDA", kind: "company", side: "long", why: "The direct way to back the rebound.", path: ["Jensen returns", "leads", "NVIDIA"], wiki: "Nvidia" },
       { entity: "TSMC", ticker: "TSM", kind: "company", side: "long", why: "Manufactures Nvidia's chips, so it grows with Nvidia's orders.", path: ["NVIDIA", "chips made by", "TSMC"], wiki: "TSMC" },
+      cash("A cushion while government inquiries continue."),
     ],
+    prediction: { q: "Jensen Huang out as NVIDIA CEO again", title: /March 31, 2027/, outcome: "no", why: "Bets that he stays in the job." },
   },
   {
     match: /bitcoin|\bbtc\b|crypto|비트코인|코인/i,
@@ -154,19 +178,32 @@ const SCRIPTS: Script[] = [
       { entity: "Bitcoin", ticker: "BTC", kind: "token", side: "long", why: "The direct way to back the idea.", path: ["Bitcoin", "is", "BTC"], wiki: "Bitcoin" },
       { entity: "Coinbase", ticker: "COIN", kind: "company", side: "long", why: "Earns more when crypto trading picks up.", path: ["Crypto trading", "runs through", "Coinbase"], wiki: "Coinbase" },
       { entity: "Strategy", ticker: "MSTR", kind: "company", side: "long", why: "Holds bitcoin on its balance sheet, so it moves with the price.", path: ["Bitcoin", "held by", "Strategy"], wiki: "Strategy_Inc." },
+      cash("Kept stable in case the climb takes a while."),
     ],
-    // Only "reach"/"above" markets: the first search hit can be a "dip to $X" market, the opposite of this take.
-    prediction: { q: "Bitcoin", title: /Will (the price of )?Bitcoin (reach|be above|hit) \$/i, outcome: "yes", why: "Bets on a price level directly." },
+    prediction: { q: "When will Bitcoin hit", title: /December 31, 2027/, outcome: "yes", why: "Bets on a price level directly." },
   },
   {
-    match: /\bfed\b|rate cut|interest rate|금리/i,
-    theme: "The Fed keeps cutting rates",
+    match: /rate cuts?|cut(ting|s)? rates|금리 ?인하/i,
+    theme: "The Fed starts cutting rates",
     stance: "long",
     links: [
+      { entity: "Long-term Treasuries", ticker: "TLT", kind: "company", side: "long", why: "Bond prices rise when rates fall, and long bonds move the most.", path: ["Rate cuts", "lift", "bond prices"], wiki: "United_States_Treasury_security" },
       { entity: "Gold", ticker: "GOLD", kind: "commodity", side: "long", why: "Lower rates make gold, which pays no interest, more attractive.", path: ["Rate cuts", "lift", "gold"], wiki: "Gold_as_an_investment" },
       { entity: "Bitcoin", ticker: "BTC", kind: "token", side: "long", why: "Cheaper money has tended to lift crypto.", path: ["Rate cuts", "lift", "risk assets"], wiki: "Bitcoin" },
+      cash("Kept stable while you wait for the decision."),
     ],
-    prediction: { q: "Fed rate cut", outcome: "yes", why: "Bets on the cuts themselves." },
+    prediction: { q: "Fed Decision in January", title: /25 bps decrease/i, outcome: "yes", why: "Bets on the cut itself." },
+  },
+  {
+    match: /\bfed\b|interest rate|rate hike|hikes? rates|금리|연준/i,
+    theme: "The Fed hikes again in January",
+    stance: "mixed",
+    links: [
+      { entity: "Long-term Treasuries", ticker: "TLT", kind: "company", side: "short", why: "Long bonds usually fall when rates rise.", path: ["Rate hike", "pushes down", "bond prices"], wiki: "United_States_Treasury_security" },
+      { entity: "US dollar vs. yen", ticker: "USDJPY", kind: "macro", side: "long", why: "A wider rate gap with Japan tends to lift the dollar.", path: ["US rates rise", "widen the gap with", "Japan"], wiki: "Carry_(investment)" },
+      cash("Most of it stays stable and earning while you wait."),
+    ],
+    prediction: { q: "Fed Decision in January", title: /25 bps increase/i, outcome: "yes", why: "Bets on the decision itself, not a price." },
   },
   {
     match: /midterm|trump|republican|democrat|congress|중간선거|트럼프|공화당|민주당/i,
@@ -176,18 +213,9 @@ const SCRIPTS: Script[] = [
       { entity: "TRUMP memecoin", ticker: "TRUMP", kind: "token", side: "short", why: "Trades on Trump's political standing, so a loss for his party tends to weigh on it.", path: ["Midterm loss", "weakens", "Trump's brand"], wiki: "$Trump" },
       { entity: "Gold", ticker: "GOLD", kind: "commodity", side: "long", why: "A divided government means policy fights and gridlock, and money tends to move into gold when policy is uncertain.", path: ["Divided Congress", "raises", "policy uncertainty"], wiki: "Gold_as_an_investment" },
       { entity: "Long-term US Treasuries", ticker: "TLT", kind: "company", side: "long", why: "Gridlock makes big new tax cuts and spending less likely, which can hold long-term yields down and lift bond prices.", path: ["Gridlock", "limits", "new deficit spending"], wiki: "United_States_Treasury_security" },
+      cash("Kept stable while Washington sorts itself out."),
     ],
-    prediction: { q: "Which party wins 2028 US Presidential Election", title: /Democrats win the 2028 US Presidential/i, outcome: "yes", why: "Bets on the swing carrying on to the next presidential race." },
-  },
-  {
-    match: /birth ?rate|fertility|\baging\b|\bageing\b|korea|저출산|출산율|출생률|고령화|한국/i,
-    theme: "Korea's birth rate is too low",
-    stance: "mixed",
-    links: [
-      { entity: "South Korean stocks (MSCI Korea)", ticker: "EWY", kind: "company", side: "short", why: "Fewer young workers and shoppers weigh on Korea's long-run growth, and this fund holds the whole market.", path: ["Low birth rate", "shrinks", "Korea's workforce"], wiki: "Demographics_of_South_Korea" },
-      { entity: "Teradyne", ticker: "TER", kind: "company", side: "long", why: "Owns Universal Robots, a maker of factory robot arms. Places short of workers automate more.", path: ["Fewer workers", "drives", "factory automation"], wiki: "Teradyne" },
-      { entity: "Eli Lilly", ticker: "LLY", kind: "company", side: "long", why: "An older population spends more on medicine, and Lilly is one of the largest drugmakers.", path: ["Aging population", "spends more on", "medicine"], wiki: "Eli_Lilly_and_Company" },
-    ],
+    prediction: { q: "Which party wins 2028 US Presidential Election", title: /Democrat/i, outcome: "yes", why: "Bets on the swing carrying on to the next presidential race." },
   },
   {
     match: /humanoid|robot|optimus|휴머노이드|로봇/i,
@@ -196,7 +224,7 @@ const SCRIPTS: Script[] = [
     links: [
       { entity: "Tesla", ticker: "TSLA", kind: "company", side: "long", why: "Is building the Optimus humanoid robot and plans to make it at scale.", path: ["Humanoid robots", "built by", "Tesla (Optimus)"], wiki: "Optimus_(robot)" },
       { entity: "NVIDIA", ticker: "NVDA", kind: "company", side: "long", why: "Sells the chips and software that robot makers train and run their robots on.", path: ["Humanoid robots", "run on", "NVIDIA chips"], wiki: "Nvidia" },
-      { entity: "Teradyne", ticker: "TER", kind: "company", side: "long", why: "Owns Universal Robots, one of the largest makers of robot arms that work next to people.", path: ["Robots at work", "made by", "Teradyne"], wiki: "Teradyne" },
+      cash("2030 is a long way off, so part of it stays stable."),
     ],
   },
   {
@@ -206,15 +234,15 @@ const SCRIPTS: Script[] = [
     links: [
       { entity: "Amazon", ticker: "AMZN", kind: "company", side: "long", why: "Jeff Bezos founded it. A haircut says little about returns, so this is a fun basket, not a thesis.", path: ["Bald founder", "Jeff Bezos", "Amazon"], wiki: "Amazon_(company)" },
       { entity: "Coinbase", ticker: "COIN", kind: "company", side: "long", why: "Brian Armstrong co-founded it. It's a crypto exchange, so it also moves with crypto trading.", path: ["Bald founder", "Brian Armstrong", "Coinbase"], wiki: "Coinbase" },
-      { entity: "Spotify", ticker: "SPOT", kind: "company", side: "long", why: "Daniel Ek co-founded it.", path: ["Bald founder", "Daniel Ek", "Spotify"], wiki: "Spotify" },
+      cash("Kept stable, since this one is for fun."),
     ],
   },
 ];
 
 export const DEMO_THEMES = [
-  "AI will keep getting better", "What if Russia escalates the war?", "I'm betting on Elon Musk", "Bitcoin keeps climbing",
-  "Nvidia keeps winning", "The Fed keeps cutting rates", "Which companies get hurt as AI improves?",
-  "Trump's party lost the midterms", "Korea's birth rate is way too low", "Humanoid robots go mainstream by 2030", "Bullish on bald founders",
+  "AI will keep getting better", "What if Russia escalates the war?", "The Fed hikes again in January", "Nvidia bounces back now that Jensen is back",
+  "Oil hits a record if Hormuz doesn't reopen", "Which companies get hurt as AI improves?", "I'm betting on Elon Musk", "Bitcoin keeps climbing",
+  "Trump's party lost the midterms", "Humanoid robots go mainstream by 2030", "Bullish on bald founders",
 ];
 
 const findScript = (text: string) => SCRIPTS.find((s) => s.match.test(text));
@@ -320,8 +348,8 @@ async function buildProposal(script: Script, intent: Proposal["intent"]): Promis
         sources: [market.url],
         why: script.prediction.why,
         path: [script.theme, "decided by", market.title],
-        evidence: { url: market.url, title: "Polymarket market (via Jupiter)", quote: "" },
-        productName: `Polymarket via Jupiter · ${outcome.toUpperCase()}`,
+        evidence: { url: market.url, title: "Jupiter Prediction market", quote: "" },
+        productName: `Jupiter Prediction · ${outcome.toUpperCase()}`,
         alternatives: [],
       });
     }
@@ -362,7 +390,7 @@ const demoAgent: AgentClient = {
       return {
         kind: "question",
         question:
-          "I'm the demo agent, so I only know a few themes so far: AI and the companies it hurts, a wider war, Elon Musk, Nvidia, bitcoin, Fed rate cuts, the midterms, Korea's birth rate, humanoid robots and bald founders. Pick one to see a full basket. The real agent takes any idea once it's connected.",
+          "I'm the demo agent, so I only know a few themes so far: AI and the companies it hurts, a wider war, oil and Hormuz, Elon Musk, Nvidia, bitcoin, the Fed, the midterms, humanoid robots and bald founders. Pick one to see a full basket. The real agent takes any idea once it's connected.",
         state: { intent: { theme: message, stance: "long", amountUsd: null, horizon: null, mode: null, exclude: [] } },
         options: DEMO_THEMES.slice(0, 4),
       };

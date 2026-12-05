@@ -79,7 +79,7 @@ export function Home() {
           <div>
             <div className="bubbles">
               <div className="bubble"><p className="eyebrow">AI tutor</p><p>My friends are learning English with AI these days.</p></div>
-              <div className="bubble"><p className="eyebrow">Group chat</p><p>Polymarket links keep popping up in our group chat.</p></div>
+              <div className="bubble"><p className="eyebrow">Group chat</p><p>Prediction market links keep popping up in our group chat.</p></div>
               <div className="bubble"><p className="eyebrow">Run club</p><p>Everyone I know joined a running crew.</p></div>
             </div>
             <div className="frame ask">
@@ -130,7 +130,7 @@ export function Home() {
             <p>You don’t need a ticker or an exchange name. You need an opinion.</p>
           </div>
           <ol className="steps">
-            <li className="step"><span className="step-n">01</span><h3>Say it</h3><p>Type the idea as it comes to you. No tickers, no exchange names.</p><span className="quote">“Korea’s birth rate is way too low.”</span></li>
+            <li className="step"><span className="step-n">01</span><h3>Say it</h3><p>Type the idea as it comes to you. No tickers, no exchange names.</p><span className="quote">“The Fed isn’t done hiking.”</span></li>
             <li className="step"><span className="step-n">02</span><h3>Dig in together</h3><p>See the people, companies and events tied to your idea, with the evidence behind each.</p></li>
             <li className="step"><span className="step-n">03</span><h3>See the basket</h3><p>Every asset shows its direction, amount, the reason it’s there, and where to buy it.</p></li>
             <li className="step"><span className="step-n">04</span><h3>One tap</h3><p>Answer “Buy as is?” once, and orders go out to every venue at the same time.</p></li>
@@ -178,19 +178,19 @@ export function Home() {
           <div className="legs-stack" aria-label="Example: one idea split three ways">
             <div className="q-head">“What if Russia escalates the war?”</div>
             <div className="frame legcard">
-              <div className="legcard-top"><b className="with-logo"><Logo src="/logos/polymarket.png" />Polymarket</b><span className="pill pill-yes">Predict</span></div>
-              <p className="legcard-text">Russia military action against an EU country by Dec 31, 2026?</p>
-              <div className="odds"><span className="track"><i style={{ width: "10%" }} /></span><span className="mono">Yes 10%</span><span className="muted">Nov 25</span></div>
+              <div className="legcard-top"><b className="with-logo"><Logo src="/logos/jupiter.png" />Jupiter Prediction</b><span className="pill pill-yes">Predict</span></div>
+              <p className="legcard-text">NATO x Russia military clash by Dec 31, 2026?</p>
+              <div className="odds"><span className="track"><i style={{ width: "14%" }} /></span><span className="mono">Yes 14%</span><span className="muted">Dec 6</span></div>
             </div>
             <div className="frame legcard">
-              <div className="legcard-top"><b className="with-logo"><Logo src="/logos/hellotrade.png" />HelloTrade</b><span className="pill pill-long">Long</span></div>
-              <p className="legcard-text">WTI crude oil · example long</p>
+              <div className="legcard-top"><b className="with-logo"><Logo src="/logos/phoenix.png" />Phoenix</b><span className="pill pill-long">Long</span></div>
+              <p className="legcard-text">WTI crude oil · WTIOIL perp</p>
             </div>
             <div className="frame legcard">
-              <div className="legcard-top"><b className="with-logo"><Logo src="/logos/aave.png" />Aave</b><span className="pill pill-deposit">Deposit</span></div>
-              <p className="legcard-text">Deposit USDC · keep cash stable</p>
+              <div className="legcard-top"><b className="with-logo"><Logo src="/logos/kamino.png" />Kamino</b><span className="pill pill-deposit">Deposit</span></div>
+              <p className="legcard-text">Deposit USDC · keep cash stable and earning</p>
             </div>
-            <p className="fine">Polymarket odds as of Nov 25, 2026. Example only. Connections, asset support and availability not verified.</p>
+            <p className="fine">Jupiter Prediction odds as of Dec 6, 2026. Example only. Rates and availability not verified.</p>
           </div>
         </div>
       </section>
@@ -256,7 +256,7 @@ export function Home() {
             <div className="receipt-top">
               <small>Practice amount</small>
               <span className="big mono">$100.00</span>
-              <small>Virtual money · 2 short, 1 prediction, 1 long</small>
+              <small>Virtual money · 2 long, 1 short, 1 prediction</small>
             </div>
             <div>
               {RECEIPT.map(([name, ticker, side, label]) => (
@@ -318,7 +318,7 @@ const jump = (id: string) => (e: React.MouseEvent) => {
   document.getElementById(id)?.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth" });
 };
 
-const PLACEHOLDERS = ["What do you think will happen?", "AI will keep getting better", "Korea’s birth rate is way too low", "Humanoid robots by 2030"];
+const PLACEHOLDERS = ["What do you think will happen?", "AI will keep getting better", "The Fed isn’t done hiking", "Humanoid robots by 2030"];
 
 /**
  * The take box. With `rotate`, the placeholder cycles through example takes (index 0 is the prompt, the rest are
@@ -370,67 +370,72 @@ function TakeBox({ id, onSubmit, rotate }: { id: string; onSubmit: (text: string
 
 type Side = "long" | "short" | "yes" | "no" | "deposit";
 type Sample = { say: string; reply: string; answer?: string; title: string; legs: [string, string, Side, number, string][]; note: string };
-type SampleKey = "ai" | "russia" | "jensen" | "founders";
+type SampleKey = "ai" | "russia" | "jensen" | "fed";
 
+// Every sample mixes the three ways to act: a Jupiter Prediction market, a long or short on a Phoenix perp, and USDC
+// on Kamino or Jupiter Lend. Tickers are Phoenix's active markets and odds are Jupiter's ask, both read on Dec 6, 2026.
 const SAMPLES: Record<SampleKey, Sample> = {
   ai: {
     say: "AI will keep getting better. What do you recommend?",
-    reply: "Here’s my take. AI tutors and AI design tools are eating into paid apps, and more AI means more chips. I’d also bet on the progress itself.",
+    reply: "Here’s my take. Better models need more memory chips, and Anthropic itself now trades. Software that charges per seat is exposed to AI agents. I’d also bet the boom doesn’t pop this year.",
     title: "Here’s my take.",
     legs: [
-      ["Duolingo", "DUOL · Perp DEX", "short", 25, "AI tutors now hold real conversations, overlapping paid language apps."],
-      ["Figma", "FIG · Perp DEX", "short", 20, "AI tools that draw screens from one line overlap design tools’ core feature."],
-      ["AI coding 1580", "Polymarket · Dec 31 · Yes 23.8%", "yes", 15, "Bets directly on AI passing a 1580 coding score this year."],
-      ["NVIDIA", "NVDA · Perp DEX", "long", 30, "Training and inference need more chips as AI improves."],
-      ["Cash", "USDC deposit", "deposit", 10, "Kept stable while you watch."],
+      ["Anthropic", "ANT · Phoenix perp", "long", 25, "Makes Claude. Better models, more customers."],
+      ["SK hynix", "SKHY · Phoenix perp", "long", 20, "Every new model needs more high-bandwidth memory."],
+      ["Salesforce", "CRM · Phoenix perp", "short", 20, "AI agents do the work its per-seat software charges for."],
+      ["AI bubble bursts by Dec 31?", "Jupiter Prediction · No 72%", "no", 15, "Bets the boom holds through year-end."],
+      ["Cash", "USDC · Kamino deposit", "deposit", 20, "Kept stable and earning while you watch."],
     ],
-    note: "Sample. Polymarket odds as of Nov 25, 2026. Example weights. Venues and asset support not verified.",
+    note: "Sample. Phoenix markets and Jupiter Prediction odds as of Dec 6, 2026. Example weights. Rates and availability not verified.",
   },
   russia: {
     say: "What if Russia escalates the war?",
-    reply: "One idea, three ways to act: predict the escalation itself, trade the oil price that would move next, and keep the rest of your cash stable.",
+    reply: "One idea, three ways to act: predict the clash itself, trade the oil and gold that would move next, and keep the rest of your cash stable.",
     title: "One idea. Different ways to act.",
     legs: [
-      ["Russia vs. EU country", "Polymarket · Dec 31, 2026 · Yes 10%", "yes", 30, "Bets on the event itself, not a price."],
-      ["WTI crude oil", "HelloTrade · Perp", "long", 40, "Oil is usually the next thing to move when a war widens."],
-      ["Cash", "USDC · Aave deposit", "deposit", 30, "Keeps the rest stable and earning."],
+      ["NATO x Russia clash", "Jupiter Prediction · Dec 31 · Yes 14%", "yes", 25, "Bets on the event itself, not a price."],
+      ["WTI crude oil", "WTIOIL · Phoenix perp", "long", 30, "Oil is usually the next thing to move when a war widens."],
+      ["Gold", "GOLD · Phoenix perp", "long", 15, "Money tends to move into gold when conflict risk rises."],
+      ["Cash", "USDC · Kamino deposit", "deposit", 30, "Keeps the rest stable and earning."],
     ],
-    note: "Sample. Polymarket odds as of Nov 25, 2026. Example weights. Connections and availability not verified.",
+    note: "Sample. Phoenix markets and Jupiter Prediction odds as of Dec 6, 2026. Example weights. Rates and availability not verified.",
   },
   jensen: {
     say: "Nvidia bounces back now that Jensen is back",
-    reply: "Jensen Huang resigned as CEO on Nov 12, and the board reinstated him on Nov 23. Government inquiries are still open, so the story may not be over. I’d go long, keep it moderate, and hold a cash cushion.",
+    reply: "Jensen Huang resigned as CEO on Nov 12, and the board reinstated him on Nov 23. Government inquiries are still open, so the story may not be over. I’d go long, bet that he stays, and hold a cash cushion.",
     title: "Jensen’s comeback",
     legs: [
-      ["NVIDIA", "NVDAx · Tokenized stock", "long", 50, "Spot exposure to the company."],
-      ["NVIDIA perp", "NVDA · Perp DEX", "long", 20, "Extra exposure to the rebound."],
-      ["Cash", "USDC deposit", "deposit", 30, "Cushion while inquiries continue."],
+      ["NVIDIA", "NVDA · Phoenix perp", "long", 50, "Rebound bet on the company."],
+      ["Jensen out again by Mar 31?", "Jupiter Prediction · No 67%", "no", 20, "Bets that he stays in the job."],
+      ["Cash", "USDC · Jupiter Lend deposit", "deposit", 30, "Cushion while inquiries continue."],
     ],
-    note: "Sample. Example weights. Venues and asset support not verified.",
+    note: "Sample. Phoenix markets and Jupiter Prediction odds as of Dec 6, 2026. Example weights. Rates and availability not verified.",
   },
-  founders: {
-    say: "Bullish on founders that are bald",
-    reply: "Jeff Bezos, Brian Armstrong and Daniel Ek give us Amazon, Coinbase and Spotify. A haircut alone tells us little about returns. Coinbase is a crypto exchange. Keep it in the basket?",
-    answer: "Keep all three",
-    title: "Bald founders",
+  fed: {
+    say: "The Fed hikes again in January",
+    reply: "A December hike is nearly priced in, so January is the open question. Jupiter puts it at about 54%. I’d bet on the decision and short long-term Treasuries, which usually fall when rates rise. Add the dollar against the yen too?",
+    answer: "Add it",
+    title: "One more hike",
     legs: [
-      ["Amazon", "AMZNx · Tokenized stock", "long", 30, "Jeff Bezos founded it."],
-      ["Coinbase", "COINx · Tokenized stock", "long", 30, "Brian Armstrong co-founded it."],
-      ["Spotify", "SPOTx · Tokenized stock", "long", 30, "Daniel Ek co-founded it."],
-      ["Cash", "USDC deposit", "deposit", 10, "Kept stable."],
+      ["Fed hikes in January", "Jupiter Prediction · Jan 27 · Yes 54%", "yes", 25, "Bets on the decision itself, not a price."],
+      ["Long-term Treasuries", "TLT · Phoenix perp", "short", 25, "Long bonds usually fall when rates rise."],
+      ["US dollar vs. yen", "USDJPY · Phoenix perp", "long", 15, "A wider rate gap tends to lift the dollar."],
+      ["Cash", "USDC · Jupiter Lend deposit", "deposit", 35, "Most of it stays stable and earning while you wait."],
     ],
-    note: "Sample. Example weights. Venues and asset support not verified.",
+    note: "Sample. Phoenix markets and Jupiter Prediction odds as of Dec 6, 2026. Example weights. Rates and availability not verified.",
   },
 };
-const CHIPS: [SampleKey, string][] = [["ai", "AI keeps getting better"], ["russia", "Russia escalates the war"], ["jensen", "Jensen’s back at Nvidia"], ["founders", "Bald founders"]];
+const CHIPS: [SampleKey, string][] = [["ai", "AI keeps getting better"], ["russia", "Russia escalates the war"], ["jensen", "Jensen’s back at Nvidia"], ["fed", "The Fed hikes again"]];
 const COLORS = ["var(--b1)", "var(--b2)", "var(--b3)", "var(--b4)", "var(--b5)"];
 
-/** Logos for the names in the samples, the venue list and the receipt (files in /public/logos). Anything not listed
- *  (WTI crude oil) keeps its colour dot. */
+/** Logos for the names in the samples, the venue list and the receipt (files in /public/logos; the asset icons are
+ *  Phoenix's own). Prediction legs show the Jupiter mark. Anything not listed keeps its colour dot. */
+const JUP = "/logos/jupiter.png";
 const LOGO: Record<string, string> = {
-  Duolingo: "/logos/duolingo.png", Figma: "/logos/figma.png", NVIDIA: "/logos/nvidia.svg", "NVIDIA perp": "/logos/nvidia.svg",
-  "AI coding 1580": "/logos/polymarket.png", "Russia vs. EU country": "/logos/polymarket.png",
-  Amazon: "/logos/amazon.png", Coinbase: "/logos/coinbase.png", Spotify: "/logos/spotify.svg", Cash: "/logos/usdc.png",
+  Anthropic: "/logos/anthropic.svg", "SK hynix": "/logos/skhynix.svg", Salesforce: "/logos/salesforce.svg", NVIDIA: "/logos/nvidia.svg",
+  "WTI crude oil": "/logos/wti.svg", Gold: "/logos/gold.svg", "Long-term Treasuries": "/logos/tlt.svg", "US dollar vs. yen": "/logos/usdjpy.svg",
+  "AI bubble bursts by Dec 31?": JUP, "NATO x Russia clash": JUP, "Jensen out again by Mar 31?": JUP, "Fed hikes in January": JUP,
+  Cash: "/logos/usdc.png",
 };
 
 /** A round logo. `ring` draws the leg's colour around it, so the logo still points to its slice of the bar. */
@@ -561,7 +566,7 @@ const VENUES: [string, string, boolean, string][] = [
 const SAYINGS: [string, string][] = [
   ["Trump’s party lost the midterms. Which assets move?", "Politics"],
   ["Which companies get hurt as AI improves?", "AI"],
-  ["Korea’s birth rate is way too low.", "Demographics"],
+  ["Oil hits a record if Hormuz doesn’t reopen.", "Energy"],
   ["If humanoid robots go mainstream by 2030, what should I buy?", "Robotics"],
 ];
 
@@ -581,8 +586,8 @@ const FEATURES: { tag: string; title: string; body: string; color: string; art: 
 ];
 
 const RECEIPT: [string, string, Side, string][] = [
-  ["Duolingo", "DUOL", "short", "Short"], ["Figma", "FIG", "short", "Short"],
-  ["AI coding 1580", "Polymarket", "yes", "Yes"], ["NVIDIA", "NVDA", "long", "Long"],
+  ["Anthropic", "ANT", "long", "Long"], ["SK hynix", "SKHY", "long", "Long"],
+  ["Salesforce", "CRM", "short", "Short"], ["AI bubble bursts by Dec 31?", "Jupiter", "no", "No"],
 ];
 
 const FAQ: [string, string][] = [

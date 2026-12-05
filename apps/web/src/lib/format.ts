@@ -20,10 +20,10 @@ const VENUE_NAMES: Record<string, string> = {
 
 /** Where the leg is bought, in words. The router names the venue in the quote; before a quote, the rail's kind. */
 export function venueLabel(leg: Pick<BasketLeg, "rail" | "venue" | "productId">): string {
-  if (leg.venue) return leg.rail === "prediction" ? `Polymarket via ${VENUE_NAMES[leg.venue] ?? leg.venue}` : (VENUE_NAMES[leg.venue] ?? leg.venue);
+  if (leg.venue) return leg.rail === "prediction" ? `${VENUE_NAMES[leg.venue] ?? leg.venue} Prediction` : (VENUE_NAMES[leg.venue] ?? leg.venue);
   switch (leg.rail) {
     case "prediction":
-      return "Polymarket via Jupiter";
+      return "Jupiter Prediction";
     case "spot":
       return "Solana token (best of Jupiter, Raydium)";
     case "perp":
@@ -42,7 +42,7 @@ export function tickerOf(leg: ProposedLeg | BasketLeg): string {
   const p = (leg as ProposedLeg).product;
   if (p?.symbol) return p.symbol;
   if (leg.rail === "perp") return leg.productId;
-  if (leg.outcome) return `POLY ${leg.outcome.toUpperCase()}`;
+  if (leg.outcome) return `JUP ${leg.outcome.toUpperCase()}`;
   return leg.entity.slice(0, 8);
 }
 
