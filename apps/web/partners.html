@@ -125,20 +125,17 @@
 .alts::before { content: ""; position: absolute; top: 0; left: calc((100% - 4px) / 6); right: calc((100% - 4px) / 6); height: var(--stem); border: 1.5px solid var(--tree-line); border-bottom: 0; border-radius: 6px 6px 0 0; }
 .alts li { position: relative; display: grid; justify-items: center; align-content: start; gap: .3rem; min-width: 0; }
 .alts li.on::before { content: ""; position: absolute; top: calc(-1 * var(--stem)); left: calc(50% - 1px); width: 2px; height: var(--stem); background: var(--long); }
-.alts img, .alts i { width: clamp(26px, 4.6vw, 36px); height: clamp(26px, 4.6vw, 36px); border-radius: 50%; object-fit: cover; }
+.alts img { width: clamp(26px, 4.6vw, 36px); height: clamp(26px, 4.6vw, 36px); border-radius: 50%; object-fit: cover; }
 .alts img { filter: grayscale(1); opacity: .5; box-shadow: 0 0 0 2px var(--line-strong); }
 .alts li.on img { filter: none; opacity: 1; box-shadow: 0 0 0 2px var(--long), 0 0 0 5px color-mix(in srgb, var(--long) 16%, transparent); }
 .alts span { font-size: .62rem; line-height: 1.2; color: var(--muted); overflow-wrap: anywhere; }
 .alts li.on span { color: var(--ink); font-weight: 700; }
-/* The open slot: where a new partner would sit. */
-.alts li.open i { display: grid; place-items: center; font: 600 1rem/1 var(--mono); font-style: normal; color: var(--robe); border: 1.5px dashed var(--robe); background: color-mix(in srgb, var(--robe) 6%, transparent); box-sizing: border-box; }
-.alts li.open span { color: var(--robe); font-weight: 600; }
 /* On a phone a small circle is too narrow for its name: the names go (the big logo above already says which one
-   was picked, and the note below says what the dashed slot is). Each circle keeps its name as a tooltip. */
+   was picked). Each circle keeps its name as a tooltip. */
 @container (max-width: 460px) {
   .alts span { display: none; }
   .alts { padding-bottom: .1rem; }
-  .alts img, .alts i { width: 24px; height: 24px; }
+  .alts img { width: 24px; height: 24px; }
   .alts li.on img { box-shadow: 0 0 0 2px var(--long), 0 0 0 4px color-mix(in srgb, var(--long) 16%, transparent); }
 }
 .tree-foot { background: var(--ink); color: var(--on-ink); border-radius: 12px; padding: .9rem 1rem; font-size: .88rem; display: grid; gap: .3rem; }
@@ -500,7 +497,7 @@ html[data-skin="solana"] body.landing .contact-line code { background: rgba(244,
                 <ul class="alts" aria-label="Perp DEX venues">
                   <li title="Pacifica"><img src="/logos/pacifica.png" alt="" width="36" height="36" /><span>Pacifica</span></li>
                   <li class="on" title="Phoenix"><img src="/logos/phoenix.png" alt="" width="36" height="36" /><span>Phoenix</span></li>
-                  <li class="open" title="Your venue"><i aria-hidden="true">+</i><span>Your venue</span></li>
+                  <li title="Drift"><img src="/logos/drift.png" alt="" width="36" height="36" /><span>Drift</span></li>
                 </ul>
               </div>
               <div class="branch">
@@ -511,7 +508,7 @@ html[data-skin="solana"] body.landing .contact-line code { background: rgba(244,
                 <ul class="alts" aria-label="Token swap venues">
                   <li title="Raydium"><img src="/logos/raydium.png" alt="" width="36" height="36" /><span>Raydium</span></li>
                   <li class="on" title="Jupiter"><img src="/logos/jupiter.png" alt="" width="36" height="36" /><span>Jupiter</span></li>
-                  <li class="open" title="Your venue"><i aria-hidden="true">+</i><span>Your venue</span></li>
+                  <li title="Orca"><img src="/logos/orca.png" alt="" width="36" height="36" /><span>Orca</span></li>
                 </ul>
               </div>
               <div class="branch">
@@ -522,12 +519,12 @@ html[data-skin="solana"] body.landing .contact-line code { background: rgba(244,
                 <ul class="alts" aria-label="Deposit venues">
                   <li title="Jupiter Lend"><img src="/logos/jupiter.png" alt="" width="36" height="36" /><span>Jupiter Lend</span></li>
                   <li class="on" title="Kamino"><img src="/logos/kamino.png" alt="" width="36" height="36" /><span>Kamino</span></li>
-                  <li class="open" title="Your venue"><i aria-hidden="true">+</i><span>Your venue</span></li>
+                  <li title="marginfi"><img src="/logos/marginfi.png" alt="" width="36" height="36" /><span>marginfi</span></li>
                 </ul>
               </div>
             </div>
-            <div class="tree-foot"><b>Sponsored venues get the order</b><span style="opacity:.8">With no preference set, each part of the basket goes to the sponsored venue, labeled as sponsored. Every copy of the idea is routed the same way, so a fun idea keeps sending new orders. The open slot in each branch is where your venue would sit.</span></div>
-            <p class="fine">Illustrative. Every venue shown is one Monktrader can route to on Solana; the sponsorships are examples, not actual partners.</p>
+            <div class="tree-foot"><b>Sponsored venues get the order</b><span style="opacity:.8">With no preference set, each part of the basket goes to the sponsored venue, labeled as sponsored. Every copy of the idea is routed the same way, so a fun idea keeps sending new orders.</span></div>
+            <p class="fine">Illustrative. Monktrader routes to Phoenix, Pacifica, Jupiter, Raydium, Kamino and Jupiter Lend today; Drift, Orca and marginfi are added as examples. No venue shown is an actual partner.</p>
           </div>
         </div>
 
