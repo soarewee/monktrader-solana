@@ -18,6 +18,12 @@ export const DEFAULT_LIMITS: BasketLimits = {
   weightSumTolerance: 0.001,
 };
 
+/**
+ * Practice money moves no funds, so a practice basket can be far larger. Quotes still walk the real order book,
+ * so a leg too big for a thin market is refused at quote time rather than filled at a price nobody could get.
+ */
+export const PAPER_LIMITS: BasketLimits = { ...DEFAULT_LIMITS, maxNotionalUsd: 100_000 };
+
 export class BasketValidationError extends Error {
   constructor(public readonly issues: string[]) {
     super(`basket rejected: ${issues.join("; ")}`);

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { AssetLogo, legSubject, legVenue } from "../components/AssetLogo";
 import { TakePerformance } from "../components/Performance";
-import { BasketSummary, ErrorNote, Modal, QUICK_AMOUNTS, Segmented, SidePill, useElapsed } from "../components/ui";
-import { agent, checkAmount, minimumAmount, venueMinimum } from "../lib/agent";
+import { BasketSummary, ErrorNote, Modal, QUICK_AMOUNTS, QUICK_AMOUNTS_PRACTICE, Segmented, SidePill, useElapsed } from "../components/ui";
+import { agent, checkAmount, maxNotionalUsd, minimumAmount, venueMinimum } from "../lib/agent";
 import { ApiError, backend, explain } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { PALETTE, count, pct, railKind, shortDate, tickerOf, usd, venueLabel } from "../lib/format";
@@ -32,8 +32,8 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
   const auth = useAuth();
   const [amountText, setAmountText] = useState(String(take.amountUsd));
   const amount = Number(amountText.replace(/[^0-9.]/g, ""));
-  const problems = checkAmount(proposal, amount);
   const fund = take.fund;
+  const problems = checkAmount(proposal, amount, fund);
   const locked = take.status === "active";
 
   const [quote, setQuote] = useState<QuoteView | null>(null);
@@ -209,11 +209,11 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
               <input id="amount" inputMode="decimal" value={amountText} onChange={(e) => setAmountText(e.target.value)} onBlur={commitAmount} />
             </div>
             <div className="chips" role="group" aria-label="Common amounts">
-              {QUICK_AMOUNTS.map((a) => (
+              {(fund === "real" ? QUICK_AMOUNTS : QUICK_AMOUNTS_PRACTICE).map((a) => (
                 <button key={a} type="button" className={`chip chip-pick ${amount === a ? "on" : ""}`} aria-pressed={amount === a} onClick={() => pickAmount(a)}>{usd(a, 0)}</button>
               ))}
             </div>
-            <p className="fine">At least {usd(minimumAmount(proposal), 0)} so every position clears its venue minimum. Up to $1,000 for now.</p>
+            <p className="fine">At least {usd(minimumAmount(proposal), 0)} so every position clears its venue minimum. Up to {usd(maxNotionalUsd(fund), 0)}{fund === "real" ? " for now" : " of practice money"}.</p>
             {amountText && problems.length > 0 && <ul className="note note-warn">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
           </div>
 

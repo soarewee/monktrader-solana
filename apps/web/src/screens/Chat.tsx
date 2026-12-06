@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BasketSummary, QUICK_AMOUNTS, Segmented, SidePill, Thinking, useElapsed } from "../components/ui";
+import { BasketSummary, QUICK_AMOUNTS, QUICK_AMOUNTS_PRACTICE, Segmented, SidePill, Thinking, useElapsed } from "../components/ui";
 import { checkAmount, minimumAmount } from "../lib/agent";
 import { isWaiting, send } from "../lib/conversation";
 import { count, pct, tickerOf, usd, venueLabel } from "../lib/format";
@@ -152,7 +152,7 @@ function AskMoney({ take }: { take: Take }) {
   const p = take.proposal!;
   const [amountText, setAmountText] = useState(String(take.amountUsd));
   const amount = Number(amountText.replace(/[^0-9.]/g, ""));
-  const problems = checkAmount(p, amount);
+  const problems = checkAmount(p, amount, take.fund);
   const setAmount = (text: string) => {
     setAmountText(text);
     const n = Number(text.replace(/[^0-9.]/g, ""));
@@ -167,7 +167,7 @@ function AskMoney({ take }: { take: Take }) {
           <input inputMode="decimal" aria-label="Amount in dollars" value={amountText} onChange={(e) => setAmount(e.target.value)} />
         </div>
         <div className="chips" role="group" aria-label="Common amounts">
-          {QUICK_AMOUNTS.map((a) => (
+          {(take.fund === "real" ? QUICK_AMOUNTS : QUICK_AMOUNTS_PRACTICE).map((a) => (
             <button key={a} type="button" className={`chip chip-pick ${amount === a ? "on" : ""}`} aria-pressed={amount === a} onClick={() => setAmount(String(a))}>{usd(a, 0)}</button>
           ))}
         </div>

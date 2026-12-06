@@ -29,6 +29,10 @@ export interface AgentClient {
 /** Smallest order per rail: Pacifica's minimum is $10 and Phoenix rounds down to whole lots, hence $10.5 for perps. */
 export const VENUE_MIN_USD: Record<Rail, number> = { perp: 10.5, prediction: 5, spot: 1, earn: 1 };
 export const MAX_NOTIONAL_USD = 1000;
+/** Practice money moves no funds, so a practice take can be far larger. */
+export const MAX_PAPER_NOTIONAL_USD = 100_000;
+export const maxNotionalUsd = (fund: "practice" | "real"): number => (fund === "real" ? MAX_NOTIONAL_USD : MAX_PAPER_NOTIONAL_USD);
+const capText = (cap: number) => "$" + cap.toLocaleString("en-US");
 
 // --- the real agent -------------------------------------------------------------------------------
 
@@ -407,8 +411,9 @@ const demoAgent: AgentClient = {
     // screen. Until then it carries the safe defaults ($100, practice money).
     const notes: string[] = [];
     const asked = intent.amountUsd ?? 100;
-    const amountUsd = Math.min(asked, MAX_NOTIONAL_USD);
-    if (amountUsd < asked) notes.push(`Baskets are capped at $${MAX_NOTIONAL_USD} for now.`);
+    const cap = intent.mode === "live" ? MAX_NOTIONAL_USD : MAX_PAPER_NOTIONAL_USD;
+    const amountUsd = Math.min(asked, cap);
+    if (amountUsd < asked) notes.push(`Baskets are capped at ${capText(cap)} for now.`);
     const proposal = await buildProposal(script, { ...intent, amountUsd, mode: intent.mode ?? "paper" });
     if (proposal.legs.length === 0) {
       return { kind: "question", question: "I couldn't find anything we can trade for that right now. Try another angle.", state: { intent }, options: DEMO_THEMES.slice(0, 3) };
@@ -447,10 +452,11 @@ const demoAgent: AgentClient = {
 export const agent: AgentClient = AGENT_URL ? realAgent : demoAgent;
 
 /** Client-side check before sending (the backend re-checks). Returns problems a person can act on. */
-export function checkAmount(proposal: Proposal, amount: number): string[] {
+export function checkAmount(proposal: Proposal, amount: number, fund: "practice" | "real" = "practice"): string[] {
   const problems: string[] = [];
   if (!(amount >= 1)) problems.push("Enter an amount.");
-  if (amount > MAX_NOTIONAL_USD) problems.push(`Baskets are capped at $${MAX_NOTIONAL_USD} for now.`);
+  const cap = maxNotionalUsd(fund);
+  if (amount > cap) problems.push(fund === "real" ? `Real-money takes are capped at ${capText(cap)} for now.` : `Practice takes are capped at ${capText(cap)}.`);
   for (const leg of proposal.legs) {
     const usd = amount * leg.weight;
     const min = venueMinimum(leg);

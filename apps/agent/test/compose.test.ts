@@ -86,9 +86,17 @@ describe("edits", () => {
 
 describe("intent", () => {
   const base = { theme: "x", stance: "long" as const, horizon: null, exclude: [] };
-  it("never defaults to live and clips to the backend cap", () => {
+  it("never defaults to live and clips to the backend cap: high for practice money, low for real", () => {
     expect(withDefaults({ ...base, amountUsd: 5000, mode: null })).toEqual({
-      intent: { ...base, amountUsd: 1000, mode: "paper" },
+      intent: { ...base, amountUsd: 5000, mode: "paper" },
+      clipped: false,
+    });
+    expect(withDefaults({ ...base, amountUsd: 500_000, mode: null })).toEqual({
+      intent: { ...base, amountUsd: 100_000, mode: "paper" },
+      clipped: true,
+    });
+    expect(withDefaults({ ...base, amountUsd: 5000, mode: "live" })).toEqual({
+      intent: { ...base, amountUsd: 1000, mode: "live" },
       clipped: true,
     });
   });

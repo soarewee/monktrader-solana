@@ -58,6 +58,9 @@ export const VENUE_MIN_USD: Record<Rail, number> = {
 
 /** Backend MVP cap per basket. */
 export const MAX_NOTIONAL_USD = 1000;
+/** Practice money moves no funds, so a practice basket can be far larger (the backend's PAPER_LIMITS). */
+export const MAX_PAPER_NOTIONAL_USD = 100_000;
+export const maxNotionalUsd = (mode: "paper" | "live" | null | undefined): number => (mode === "live" ? MAX_NOTIONAL_USD : MAX_PAPER_NOTIONAL_USD);
 /** Pre-IPO legs are thin and trade at a premium: at most this much each, and this much together. */
 export const PRIVATE_LEG_MAX_WEIGHT = 0.1;
 export const PRIVATE_TOTAL_MAX_WEIGHT = 0.2;
@@ -67,8 +70,9 @@ const WEIGHT_TOLERANCE = 1e-6;
 /** Returns what the backend or a venue would reject, in words a person can act on. Empty means sendable. */
 export function checkBasket(basket: Basket): string[] {
   const problems: string[] = [];
-  if (!(basket.notionalUsd > 0) || basket.notionalUsd > MAX_NOTIONAL_USD) {
-    problems.push(`amount must be between $1 and $${MAX_NOTIONAL_USD}, got ${basket.notionalUsd}`);
+  // The basket does not say whether it is practice or real money: the backend holds a live one to the lower cap.
+  if (!(basket.notionalUsd > 0) || basket.notionalUsd > MAX_PAPER_NOTIONAL_USD) {
+    problems.push(`amount must be between $1 and $${MAX_PAPER_NOTIONAL_USD}, got ${basket.notionalUsd}`);
   }
   if (basket.legs.length === 0) problems.push("basket has no legs");
 

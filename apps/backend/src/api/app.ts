@@ -4,7 +4,7 @@ import { Executor } from "../engine/executor.js";
 import type { Ledger } from "../engine/paper/ledger.js";
 import { MarkCache } from "../engine/paper/markCache.js";
 import { markToMarket } from "../engine/paper/pnl.js";
-import { BasketValidationError, validateBasket } from "../engine/validate.js";
+import { type BasketLimits, BasketValidationError, PAPER_LIMITS, validateBasket } from "../engine/validate.js";
 import type { TokenRegistry } from "../rails/jupiter/tokens.js";
 import type { CloseResult, RailAdapter, Signer } from "../rails/RailAdapter.js";
 import type { ApprovalStore } from "../engine/quoteStore.js";
@@ -95,9 +95,9 @@ async function readJson(c: Context): Promise<unknown> {
   }
 }
 
-function validated(body: unknown) {
+function validated(body: unknown, limits?: BasketLimits) {
   try {
-    return validateBasket(body);
+    return validateBasket(body, limits);
   } catch (e) {
     if (e instanceof BasketValidationError) throw new ApiError(400, "basket_invalid", "basket rejected", e.issues);
     throw e;
@@ -138,7 +138,8 @@ export function createApp(deps: AppDeps) {
   });
 
   app.post("/v1/baskets/quote", async (c) => {
-    const { basket, legs, warnings } = validated(await readJson(c));
+    // A quote moves nothing, so it takes the practice cap; approving a live basket re-checks at the live cap.
+    const { basket, legs, warnings } = validated(await readJson(c), PAPER_LIMITS);
     const rs = await paperExecutor().quoteBasket(legs);
     const ok = rs.filter((r) => r.quote);
     return c.json({
@@ -153,7 +154,7 @@ export function createApp(deps: AppDeps) {
   });
 
   app.post("/v1/baskets/paper", async (c) => {
-    const { basket, legs, warnings } = validated(await readJson(c));
+    const { basket, legs, warnings } = validated(await readJson(c), PAPER_LIMITS);
     const results = await paperExecutor().executeBasket(legs);
     const recorded = await deps.ledgerFor(c.get("userId")).record(basket.id, results);
     return c.json({

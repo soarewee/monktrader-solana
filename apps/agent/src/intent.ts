@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAX_NOTIONAL_USD } from "./basket.js";
+import { maxNotionalUsd } from "./basket.js";
 import { type Model, askJson } from "./model.js";
 
 /**
@@ -67,6 +67,6 @@ export interface ReadyIntent extends Intent {
  */
 export function withDefaults(intent: Intent): { intent: ReadyIntent; clipped: boolean } {
   const asked = intent.amountUsd ?? DEFAULT_AMOUNT_USD;
-  const amountUsd = Math.min(asked, MAX_NOTIONAL_USD);
+  const amountUsd = Math.min(asked, maxNotionalUsd(intent.mode));
   return { intent: { ...intent, amountUsd, mode: intent.mode ?? "paper" }, clipped: amountUsd < asked };
 }

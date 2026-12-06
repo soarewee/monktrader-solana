@@ -26,6 +26,8 @@ export function SidePill({ leg }: { leg: BasketLeg }) {
 
 /** Amounts offered as one-tap choices next to the amount field. */
 export const QUICK_AMOUNTS = [50, 100, 250, 500];
+/** Practice money can go much higher, so its shortcuts do too. */
+export const QUICK_AMOUNTS_PRACTICE = [100, 1_000, 10_000, 100_000];
 
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
   return (
