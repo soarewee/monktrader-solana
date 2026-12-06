@@ -6,7 +6,7 @@ import { agent, checkAmount, maxNotionalUsd, minimumAmount, venueMinimum } from 
 import { ApiError, backend, explain } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { PALETTE, apy, count, pct, railKind, shortDate, tickerOf, times, usd, venueLabel } from "../lib/format";
-import { DEFAULT_LOOP_LEVERAGE, type LpPool, MIN_LOOP_LEVERAGE, canPutToWork, loopMarkets, lpPools, maxLoopLeverage, toHold, toLoop, toLp } from "../lib/putToWork";
+import { DEFAULT_LOOP_LEVERAGE, type LpPool, MIN_LOOP_LEVERAGE, canPutToWork, loopMarkets, lpPools, maxLoopLeverage, toHold, toLoop, toLp, useYieldRails } from "../lib/putToWork";
 import { Link, navigate, useTitle } from "../lib/router";
 import { takes, useTakes } from "../lib/store";
 import type { Basket, ExecResult, LegTerms, Onboarding, Proposal, ProposedLeg, QuoteRow, QuoteView, Take as TakeT } from "../lib/types";
@@ -348,6 +348,7 @@ interface Split {
 function LegRow({ leg, color, amount, quote, editable, onEdit, onChange, split }: { leg: ProposedLeg; color: string; amount: number; quote?: QuoteRow; editable: boolean; onEdit: (op: any) => void; onChange: (f: (p: Proposal) => Proposal) => void; split?: Split }) {
   const [open, setOpen] = useState(false);
   const yieldLeg = leg.rail === "lp" || leg.rail === "loop";
+  const yieldRails = useYieldRails();
   const q = quote?.quote;
   const share = Math.round(leg.weight * 100);
   const legUsd = amount * leg.weight;
@@ -406,7 +407,7 @@ function LegRow({ leg, color, amount, quote, editable, onEdit, onChange, split }
           )}
           {quote?.error && <p className="small bad">Can't price this one: {quote.error}</p>}
           {editable && leg.rail === "loop" && <LeverageChoice leg={leg} terms={q?.terms} onChange={onChange} />}
-          {editable && (canPutToWork(leg) || leg.held) && <PutToWork leg={leg} onChange={onChange} />}
+          {editable && ((yieldRails && canPutToWork(leg)) || leg.held) && <PutToWork leg={leg} onChange={onChange} />}
           {editable && (
             <div className="row-gap">
               {!yieldLeg && <button className="btn btn-line btn-sm" onClick={() => onEdit({ type: "flip", legId: leg.id })}>{leg.outcome ? `Switch to ${leg.outcome === "yes" ? "No" : "Yes"}` : leg.side === "long" ? "Bet against it" : "Bet on it"}</button>}

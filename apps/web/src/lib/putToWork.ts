@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { backend } from "./api";
 import type { HeldAs, Proposal, ProposedLeg } from "./types";
 
@@ -58,6 +59,25 @@ export const lpPools = async (mint: string): Promise<LpPool[]> =>
 
 export const loopMarkets = async (mint: string): Promise<LoopMarket[]> =>
   (await backend<{ markets: LoopMarket[] }>(null, `/v1/loop/markets?mint=${encodeURIComponent(mint)}`)).markets ?? [];
+
+/** SPYx: Kamino lends against it, so a backend with loops answers for it. */
+const PROBE_MINT = "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W";
+let probe: Promise<boolean> | null = null;
+
+/**
+ * Whether the backend this app talks to runs pools and loops. One that predates them answers the routes with an
+ * error, and then the buttons stay hidden; asked once per page load.
+ */
+export function useYieldRails(): boolean {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    probe ??= loopMarkets(PROBE_MINT).then(() => true, () => false);
+    let live = true;
+    probe.then((ok) => live && setReady(ok));
+    return () => void (live = false);
+  }, []);
+  return ready;
+}
 
 const heldOf = (leg: ProposedLeg): HeldAs =>
   leg.held ?? { id: leg.id, rail: leg.rail, productId: leg.productId, productName: leg.productName, product: leg.product, venue: leg.venue, alternatives: leg.alternatives };
