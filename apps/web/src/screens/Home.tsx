@@ -583,7 +583,7 @@ const VENUES: [string, string, boolean, string][] = [
 const SAYINGS = IDEAS;
 
 /* Feature tiles. Each one shows the piece of the app that does it, drawn small with the app's own words: the amount
-   and "Fund it with" fields and the Activate dock (Take.tsx), the call receipt (#practice below), a friend's idea and
+   and "Fund it with" fields with the practice shortcuts (QUICK_AMOUNTS_PRACTICE) and the Activate dock (Take.tsx), the call receipt (#practice below), a friend's idea and
    basket (the Energy and AI ideas in lib/ideas.ts), a take's result with its up/down strip (Takes.tsx), and the
    "Change the split" row with its −/+ and "Bet against it" (Take.tsx LegRow). They are pictures, not controls, so
    the whole screen is hidden from screen readers; the tile's words say what it does. Styles: .fx in home.css. */
@@ -603,11 +603,10 @@ const FEATURES: { tag: string; title: string; body: string; color: string; scree
   { tag: "Practice", title: "Practice first", body: "Try a basket with virtual money before using real funds.", color: "var(--t1)",
     screen: <>
       <p className="fx-label"><span className="fx-num">1</span> How much</p>
-      <div className="fx-money"><span className="fx-field"><span className="muted">$</span>100</span>{[50, 100, 250, 500].map((n) => <span key={n} className={`fx-chip ${n === 100 ? "on" : ""}`}>${n}</span>)}</div>
+      <div className="fx-money"><span className="fx-field"><span className="muted">$</span>100</span>{[100, 1_000, 10_000, 100_000].map((n) => <span key={n} className={`fx-chip ${n === 100 ? "on" : ""}`}>${n.toLocaleString("en-US")}</span>)}</div>
       <p className="fx-label"><span className="fx-num">2</span> Fund it with</p>
       <div className="fx-seg"><span className="on">Practice money</span><span>Real money</span></div>
       <div className="fx-dock"><b className="mono">$100</b><span className="fx-btn">Activate with practice money</span></div>
-      <p className="fx-fine">Practice money · real prices · nothing leaves your wallet</p>
     </> },
   { tag: "Receipt", title: "“I told you” receipt", body: "Your call is saved with a timestamp. Share it with one link.", color: "var(--t2)",
     screen: <>

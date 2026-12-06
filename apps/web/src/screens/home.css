@@ -198,7 +198,6 @@
     font: 400 .78rem/1.3 var(--body); text-align: left; cursor: default; -webkit-user-select: none; user-select: none; }
   .fx > * { flex: none; min-width: 0; }
   .tile-art .fx svg { width: 12px; height: 12px; flex: none; }
-  .fx-fine { font-size: .62rem; color: var(--muted); margin-top: -.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .fx b { font-weight: 650; }
   .fx .pill { font-size: .58rem; padding: .28rem .45rem; }
   .fx .logo { width: 18px; height: 18px; }
@@ -235,7 +234,8 @@
   .fx-label { display: flex; align-items: center; gap: .4rem; font-weight: 600; font-size: .74rem; }
   .fx-num { width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; background: var(--skin); color: var(--robe); font: 700 .6rem/1 var(--mono); }
   .fx-money { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin-top: -.2rem; }
-  .fx-field { display: inline-flex; gap: .25rem; align-items: baseline; min-width: 4.4rem; padding: .28rem .55rem; border: 1.5px solid var(--ink); border-radius: 7px; font: 700 .92rem/1.2 var(--mono); }
+  /* As in the app, the amount field sits on its own line and the shortcuts sit under it. */
+  .fx-field { flex: 1 0 100%; display: inline-flex; gap: .25rem; align-items: baseline; padding: .28rem .55rem; border: 1.5px solid var(--ink); border-radius: 7px; font: 700 .92rem/1.2 var(--mono); }
   .fx-chip { padding: .28rem .5rem; border: 1px solid var(--line-strong); border-radius: 999px; font: 500 .68rem/1.2 var(--mono); color: var(--muted); }
   .fx-chip.on, .fx-seg .on { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
   .fx-seg { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--paper); margin-top: -.2rem; }
