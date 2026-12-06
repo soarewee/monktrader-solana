@@ -101,6 +101,20 @@ describe("PhoenixPerpVenue quotes", () => {
   it("marks at the book mid", async () => {
     expect(await venue().v.markPrice({ productId: "SOL" })).toBe(100.5);
   });
+
+  it("marks from the live stream without touching the order book, and falls back to the book when the stream has nothing", async () => {
+    const get = vi.fn(async (url: string) => {
+      if (url.endsWith("/v1/view/exchange/markets")) return markets;
+      if (url.includes("/v1/view/orderbook/")) return book;
+      throw new Error(`unexpected ${url}`);
+    });
+    const mids: Record<string, number> = { SOL: 101.25 };
+    const v = new PhoenixPerpVenue({ owner: OWNER, get, now: () => NOW, mid: (s) => mids[s] });
+    expect(await v.markPrice({ productId: "SOL" })).toBe(101.25);
+    expect(get.mock.calls.some(([u]) => u.includes("/orderbook/"))).toBe(false);
+    delete mids.SOL;
+    expect(await v.markPrice({ productId: "SOL" })).toBe(100.5);
+  });
 });
 
 describe("phoenixProducts (catalog)", () => {

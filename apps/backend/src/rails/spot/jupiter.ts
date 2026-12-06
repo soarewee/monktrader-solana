@@ -240,10 +240,11 @@ export class JupiterSpotVenue implements Venue {
         } catch {
           continue; // skip unverified/dust tokens
         }
-        const mark = await this.markPrice({ productId: mint }).catch(() => NaN);
-        out.push({ rail: this.rail, productId: mint, side: "long", size: tokenAmount.uiAmount, entryPrice: NaN, markPrice: mark, unrealizedPnlUsd: NaN });
+        out.push({ rail: this.rail, productId: mint, side: "long", size: tokenAmount.uiAmount, entryPrice: NaN, markPrice: NaN, unrealizedPnlUsd: NaN });
       }
     }
+    // Asked for together, so the whole wallet is priced in one Jupiter call.
+    await Promise.all(out.map(async (p) => (p.markPrice = await this.markPrice({ productId: p.productId }).catch(() => NaN))));
     return out;
   }
 
@@ -312,9 +313,40 @@ export class JupiterSpotVenue implements Venue {
   }
 
   async markPrice(leg: Pick<ExecutableLeg, "productId">): Promise<number> {
-    const r = await this.opts.client.get<Record<string, { usdPrice?: number }>>("/price/v3", { ids: leg.productId });
-    const px = r?.[leg.productId]?.usdPrice;
+    const px = await batchedPrice(this.opts.client, leg.productId);
     if (typeof px !== "number") throw new QuoteRejected(`no Jupiter price for ${leg.productId}`);
     return px;
   }
+}
+
+type PriceClient = Pick<JupiterClient, "get">;
+const PRICE_BATCH_WINDOW_MS = 25;
+/** Jupiter's price endpoint takes up to 50 mints per call. */
+const PRICE_BATCH_MAX = 50;
+const pendingPrices = new Map<PriceClient, Map<string, { resolve: (px: number | undefined) => void; reject: (e: unknown) => void }[]>>();
+
+/**
+ * Prices asked for within a few milliseconds of each other go out as one `/price/v3` call. The free Jupiter tier
+ * allows about one request a second, so marking a wallet's tokens one call each ran into 429 (measured 2026-12-06).
+ */
+function batchedPrice(client: PriceClient, mint: string): Promise<number | undefined> {
+  return new Promise((resolve, reject) => {
+    let batch = pendingPrices.get(client);
+    if (!batch) {
+      pendingPrices.set(client, (batch = new Map()));
+      setTimeout(() => {
+        const waiting = pendingPrices.get(client)!;
+        pendingPrices.delete(client);
+        const mints = [...waiting.keys()];
+        for (let i = 0; i < mints.length; i += PRICE_BATCH_MAX) {
+          const ids = mints.slice(i, i + PRICE_BATCH_MAX);
+          client.get<Record<string, { usdPrice?: number }>>("/price/v3", { ids: ids.join(",") }).then(
+            (r) => ids.forEach((id) => waiting.get(id)!.forEach((w) => w.resolve(r?.[id]?.usdPrice))),
+            (e) => ids.forEach((id) => waiting.get(id)!.forEach((w) => w.reject(e))),
+          );
+        }
+      }, PRICE_BATCH_WINDOW_MS);
+    }
+    batch.set(mint, [...(batch.get(mint) ?? []), { resolve, reject }]);
+  });
 }

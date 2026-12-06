@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { backend, explain } from "./api";
 import { useAuth } from "./auth";
 import type { LivePosition, Outcome, PaperRow, ProposedLeg, Rail, Side, Take } from "./types";
@@ -32,6 +32,8 @@ export interface PositionResult {
   pnlUsd: number | null;
   entryPrice: number;
   mark?: number;
+  /** When the price behind `pnlUsd` was read (ms), when the backend says. */
+  markAt?: number;
   isPrediction: boolean;
 }
 
@@ -102,6 +104,7 @@ export function paperResults(rows: PaperRow[], takes: Take[]): BasketResult[] {
         // Bought more than once: the average price paid.
         entryPrice: prior && prior.entryPrice > 0 ? (prior.costUsd + cost) / (prior.costUsd / prior.entryPrice + r.size) : r.entryPrice,
         mark: r.mark,
+        markAt: r.markAt,
         isPrediction: !!r.outcome,
       });
     }
@@ -190,32 +193,62 @@ export interface Loaded<T> {
   reload(): void;
 }
 
-function useLoad<T>(path: string, enabled: boolean, pick: (raw: any) => T, after?: (data: T) => void): Loaded<T> {
+/** A price older than this is shown as an old price rather than as now. */
+export const STALE_MARK_MS = 30_000;
+/** "40s", "3 min": how long ago a price was read. */
+export const ago = (at: number) => {
+  const s = Math.max(0, Math.round((Date.now() - at) / 1000));
+  return s < 90 ? `${s}s` : `${Math.round(s / 60)} min`;
+};
+export const isStale = (p: { markAt?: number }) => p.markAt !== undefined && Date.now() - p.markAt > STALE_MARK_MS;
+
+/**
+ * `everyMs` reloads quietly while the page is on screen, so the numbers move on their own like a trading app's.
+ * A quiet reload shows no "Refreshing…" and keeps the last numbers if it fails.
+ */
+function useLoad<T>(path: string, enabled: boolean, pick: (raw: any) => T, after?: (data: T) => void, everyMs?: number): Loaded<T> {
   const auth = useAuth();
   const [state, setState] = useState<{ data: T | null; error: string | null; loading: boolean; at: number | null }>({ data: null, error: null, loading: false, at: null });
   const on = enabled && auth.authenticated;
-  const reload = useCallback(async () => {
+  const busy = useRef(false);
+  const reload = useCallback(async (quiet = false) => {
     if (!on) return;
+    if (busy.current) {
+      // A press that lands on a quiet reload joins it: the button still answers, and no second request goes out.
+      if (!quiet) setState((s) => ({ ...s, loading: true }));
+      return;
+    }
+    busy.current = true;
     // The last numbers stay on screen while the new ones load.
-    setState((s) => ({ ...s, loading: true, error: null }));
+    if (!quiet) setState((s) => ({ ...s, loading: true, error: null }));
     try {
       const data = pick(await backend<any>(await auth.getToken(), path));
       after?.(data);
       setState({ data, error: null, loading: false, at: Date.now() });
     } catch (e) {
-      setState((s) => ({ ...s, loading: false, error: explain(e) }));
+      setState((s) => (quiet && !s.loading ? s : { ...s, loading: false, error: explain(e) }));
+    } finally {
+      busy.current = false;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [on, auth.getToken, path]);
   useEffect(() => {
     void reload();
   }, [reload]);
+  useEffect(() => {
+    if (!on || !everyMs) return;
+    const t = setInterval(() => document.visibilityState === "visible" && void reload(true), everyMs);
+    return () => clearInterval(t);
+  }, [on, everyMs, reload]);
   return { ...state, reload: () => void reload() };
 }
 
-/** Every practice position on this account. Each load keeps one sample per basket for the trend line. */
+/** Phoenix pushes new prices to the backend about every 5 seconds, and the backend answers from memory. */
+const PAPER_EVERY_MS = 5_000;
+
+/** Every practice position on this account, kept current. Each load keeps one sample per basket for the trend line. */
 export function usePaperRows(enabled = true): Loaded<PaperRow[]> {
-  return useLoad("/v1/paper/pnl", enabled, (raw) => (raw.rows ?? []) as PaperRow[], (rows) => record(paperResults(rows, [])));
+  return useLoad("/v1/paper/pnl", enabled, (raw) => (raw.rows ?? []) as PaperRow[], (rows) => record(paperResults(rows, [])), PAPER_EVERY_MS);
 }
 
 /** The real wallet's open positions. Only asked for when a real-money take needs them. */

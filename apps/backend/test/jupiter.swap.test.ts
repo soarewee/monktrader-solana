@@ -133,6 +133,17 @@ describe("JupiterSwapAdapter build/paper/mark", () => {
     expect(f).toMatchObject({ mode: "paper", status: "filled", filledSize: q.expectedSize, avgPrice: q.expectedPrice });
   });
 
+  it("prices asked for together go out as one Price V3 call", async () => {
+    const { h, adapter } = setup();
+    const [a, b, c] = await Promise.allSettled([adapter.markPrice({ productId: REAL }), adapter.markPrice({ productId: "Other" }), adapter.markPrice({ productId: REAL })]);
+    expect(a).toMatchObject({ status: "fulfilled", value: 401.5 });
+    expect(b.status).toBe("rejected");
+    expect(c).toMatchObject({ status: "fulfilled", value: 401.5 });
+    const calls = h.urls.filter((u) => u.includes("/price/v3"));
+    expect(calls).toHaveLength(1);
+    expect(new URL(calls[0]!).searchParams.get("ids")).toBe(`${REAL},Other`);
+  });
+
   it("markPrice uses Price V3 and rejects when the token is missing", async () => {
     const { adapter } = setup();
     expect(await adapter.markPrice({ productId: REAL })).toBe(401.5);

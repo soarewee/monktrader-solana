@@ -4,7 +4,7 @@ import { Delta, ResultHeadline, UpDownStrip, priceLine, stripOrder } from "../co
 import { ErrorNote } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { VENUE_NAMES, count, pct, railKind, shortDate, signedPct, signedUsd, tickerOf, usd, venueLabel } from "../lib/format";
-import { type BasketResult, type PositionResult, basketTitle, liveResult, paperResults, recordLive, useLivePositions, usePaperRows } from "../lib/performance";
+import { type BasketResult, type PositionResult, ago, basketTitle, isStale, liveResult, paperResults, recordLive, useLivePositions, usePaperRows } from "../lib/performance";
 import { Link, useTitle } from "../lib/router";
 import { useTakes } from "../lib/store";
 import type { Take } from "../lib/types";
@@ -153,6 +153,7 @@ function PositionRow({ p, totalUsd, onPoint }: { p: PositionResult; totalUsd: nu
     ? `${VENUE_NAMES[venue] ?? venue} via Jupiter`
     : venue ? `${VENUE_NAMES[venue] ?? venue} ${railKind(p.rail).toLowerCase()}` : p.leg ? venueLabel(p.leg) : railKind(p.rail);
   const price = priceLine(p);
+  const stale = p.pnlUsd !== null && isStale(p);
   return (
     <li className="pos-row" onPointerEnter={(e) => e.pointerType === "mouse" && onPoint(p.legId)}>
       <AssetLogo subject={positionSubject(p)} venue={venue} size={32} />
@@ -162,7 +163,7 @@ function PositionRow({ p, totalUsd, onPoint }: { p: PositionResult; totalUsd: nu
         <span className="pos-meta muted small block">{where}{share !== null ? ` · ${pct(share)}` : ""}</span>
       </span>
       <span className={`pill pill-${tag}`}>{tag}</span>
-      <span className={`pos-val mono${p.pnlUsd === null ? " muted" : ""}`} title={p.pnlUsd === null ? "Money in (no price yet)" : "Worth now"}>
+      <span className={`pos-val mono${p.pnlUsd === null || stale ? " muted" : ""}`} title={p.pnlUsd === null ? "Money in (no price yet)" : stale ? `Worth at the last price, ${ago(p.markAt!)} ago` : "Worth now"}>
         {usd(p.costUsd + (p.pnlUsd ?? 0))}
       </span>
       <span className="pos-ret">{frac === null ? <span className="muted small">No price</span> : <Delta frac={frac} />}</span>

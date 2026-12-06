@@ -150,6 +150,8 @@ export interface PaperRow {
   openedAt: string | number;
   mark?: number;
   pnlUsd?: number;
+  /** When the backend read this price from the venue (ms). Old means the venue failed and this is its last price. */
+  markAt?: number;
 }
 
 export interface LivePosition {

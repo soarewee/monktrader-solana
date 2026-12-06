@@ -91,6 +91,8 @@ export interface PhoenixPerpOptions {
   rpcUrl?: string;
   tx?: PhoenixTxDeps;
   get?: (url: string) => Promise<unknown>;
+  /** Live mid for a venue symbol from the `allMids` stream (`phoenixMids.ts`); undefined when it has nothing fresh. */
+  mid?: (symbol: string) => number | undefined;
   /** USDC already sitting at Phoenix for this wallet (free to margin a new order). Default: read the trader state. */
   idleCollateralUsd?: (owner: string) => Promise<number>;
   now?: () => number;
@@ -339,6 +341,9 @@ export class PhoenixPerpVenue implements Venue {
   async markPrice(leg: Pick<ExecutableLeg, "productId">): Promise<number> {
     const m = await this.market(leg.productId);
     if (!m) throw new QuoteRejected(`phoenix does not list ${leg.productId}`);
+    // Marks come from the stream when it is up; the order book is the fallback (and is rate limited per IP).
+    const live = this.opts.mid?.(m.symbol);
+    if (live !== undefined) return live;
     const b = await this.book(m.symbol);
     const mid = b.mid ?? (b.bids[0] && b.asks[0] ? (b.bids[0][0] + b.asks[0][0]) / 2 : NaN);
     if (!Number.isFinite(mid)) throw new QuoteRejected(`no phoenix mark for ${m.symbol}`);

@@ -232,6 +232,12 @@ solana-cli, surfpool, jq. Privy는 공식 CLI가 없어서 쓰지 않는다(npm�
   (`wrapAndUnwrapSol=false`)로 같은 Metis 라우트를 직접 만들어 우리 RPC로 보낸다. 매수와 청산 둘 다.
 - **Jupiter 무료 등급(1 RPS)은 몰리면 429나 400 "Failed to get quotes"를 낸다(실측 2026-12-03).** GET은 멱등이라 두 번까지
   백오프 재시도한다(`src/rails/jupiter/client.ts`). POST(execute)는 재시도하지 않는다.
+- **마크 가격은 포지션마다 REST로 부르지 않는다(결정 2026-12-06).** Phoenix 오더북 API는 한 IP에서 연속 18번쯤이면 429를
+  낸다(`retry-after: 2`, 실측). 그래서 서버는 Phoenix WebSocket `allMids` 구독 하나로 전 종목 mid를 메모리에 둔다
+  (`src/rails/perp/phoenixMids.ts`, 약 5초마다 전체 푸시). 스트림이 20초 넘게 조용하면 오더북으로 돌아간다. CLI는 스트림을
+  켜지 않는다. Jupiter 가격은 같은 순간에 요청된 mint를 한 번의 `/price/v3` 호출로 묶는다(`src/rails/spot/jupiter.ts`).
+  `GET /v1/paper/pnl`은 모든 유저가 같이 쓰는 `MarkCache`(`src/engine/paper/markCache.ts`, 2초)를 거치고, 베뉴가 실패하면
+  10분 안의 마지막 가격을 `markAt`(읽은 시각, ms)과 함께 돌려준다. 승인·실행 견적은 이 캐시를 쓰지 않는다.
 - `tokens/v2/tag?query=stocks`는 이제 **빈 배열**을 돌려준다. 주식 토큰은 `/tokens/v2/stocks/24h`로 받는다.
 - Jupiter Tokens 검색 "TSLAx"는 같은 이름의 가짜 pump 토큰 5개 이상을 돌려준다. `TokenRegistry`가 `isVerified === true`를
   강제하고, `assertAssetClassMatchesTags`가 레그의 assetClass와 토큰 태그를 대조한다: equity = `stocks` +

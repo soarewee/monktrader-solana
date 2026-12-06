@@ -26,6 +26,7 @@ import { SOLANA_BASE_PROGRAMS } from "./privy/policies.js";
 import { MemoryTermsStore, PgTermsStore } from "./onboarding/terms.js";
 import { PhoenixPerpVenue } from "./rails/perp/phoenix.js";
 import { PacificaPerpVenue } from "./rails/perp/pacifica.js";
+import { PhoenixMidFeed } from "./rails/perp/phoenixMids.js";
 import { sendAndConfirm } from "./lib/solanaSend.js";
 import { postJson } from "./lib/http.js";
 
@@ -40,7 +41,10 @@ const db = env.DATABASE_URL ? connectDb(env.DATABASE_URL) : undefined;
 if (db) await migrate(db);
 const quoteStore: ApprovalStore = db ? new PgQuoteStore(db, { ttlMs: 60_000 }) : new QuoteStore({ ttlMs: 60_000 });
 const privy = privyFromEnv(env);
-const adapters = buildAdapters(env);
+// One WebSocket subscription carries every Phoenix mid, so marking positions spends none of Phoenix's REST budget.
+const phoenixMids = new PhoenixMidFeed({ onError: (e) => console.warn(`phoenix mids stream: ${e instanceof Error ? e.message : String(e)}`) }).start();
+const feeds = { phoenixMid: phoenixMids.mid };
+const adapters = buildAdapters(env, { feeds });
 const jup = new JupiterClient(env.JUPITER_API_KEY);
 const extraPrograms = (env.PRIVY_EXTRA_SOLANA_PROGRAMS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 const allowedPrograms = [...SOLANA_BASE_PROGRAMS, ...extraPrograms];
@@ -101,7 +105,7 @@ const app = createApp({
     maxDriftBps: 100,
     adaptersFor: async (userId) => {
       const sol = await solanaOf(userId);
-      return sol ? buildAdapters(env, { solOwner: sol }) : adapters;
+      return sol ? buildAdapters(env, { solOwner: sol, feeds }) : adapters;
     },
     // Server signs only with the Solana wallet the user delegated to our key quorum (policy-restricted).
     signersFor: async (userId) => {

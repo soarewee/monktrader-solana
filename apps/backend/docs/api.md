@@ -144,9 +144,11 @@ the transaction (empty wallet, blocked region, isolated-margin-only perp); the p
 `{ "positions": [{ "basketId", "legId", "rail", "productId", "outcome?", "venue?", "side", "size", "entryPrice", "feesUsd", "openedAt" }] }`
 
 ### `GET /v1/paper/pnl`
-`{ "rows": [{ ...position, "mark": 130.86, "pnlUsd": -0.0171 }], "totalPnlUsd": -0.86, "unmarked": [{ "legId", "error" }] }`
+`{ "rows": [{ ...position, "mark": 130.86, "pnlUsd": -0.0171, "markAt": 1796533200000 }], "totalPnlUsd": -0.86, "unmarked": [{ "legId", "error" }] }`
 
-Marks come from the venue the position was filled on.
+Marks come from the venue the position was filled on. They are shared between users and at most about 2 seconds old,
+so this route is safe to poll every few seconds. `markAt` is when the price was read (ms); when a venue fails, its last
+price (up to 10 minutes old) is returned with the old `markAt` instead of the row going to `unmarked`.
 
 ### `GET /v1/markets/prediction?category=crypto&limit=20`
 Open Jupiter prediction markets (top events by volume; `limit` ≤ 100, default 20).

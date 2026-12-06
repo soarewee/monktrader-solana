@@ -13,7 +13,12 @@ import { JupiterSpotVenue } from "../rails/spot/jupiter.js";
 import { RaydiumSpotVenue } from "../rails/spot/raydium.js";
 
 /** Every venue for one wallet, by category. Quotes always come from mainnet; paper and live share the same venues. */
-export function buildVenues(env: Env, owner: string): Record<Rail, Venue[]> {
+export interface VenueFeeds {
+  /** Live Phoenix mids (`PhoenixMidFeed.mid`). Only the server starts one; CLIs mark from the order book. */
+  phoenixMid?: (symbol: string) => number | undefined;
+}
+
+export function buildVenues(env: Env, owner: string, feeds: VenueFeeds = {}): Record<Rail, Venue[]> {
   const client = new JupiterClient(env.JUPITER_API_KEY);
   const tokens = new TokenRegistry(client);
   const jupiterLend = new JupiterLendVenue({ owner, client, rpcUrl: env.HELIUS_RPC_URL });
@@ -37,7 +42,7 @@ export function buildVenues(env: Env, owner: string): Record<Rail, Venue[]> {
     spot: [jupiter, raydium],
     prediction: [new JupiterPredictionVenue({ client, owner })],
     perp: [
-      new PhoenixPerpVenue({ owner, rpcUrl: env.HELIUS_RPC_URL, live: env.EXECUTION_MODE === "live" }),
+      new PhoenixPerpVenue({ owner, rpcUrl: env.HELIUS_RPC_URL, live: env.EXECUTION_MODE === "live", mid: feeds.phoenixMid }),
       new PacificaPerpVenue({ owner, rpcUrl: env.HELIUS_RPC_URL, live: env.EXECUTION_MODE === "live" }),
     ],
     earn: [jupiterLend, kamino],
@@ -45,10 +50,10 @@ export function buildVenues(env: Env, owner: string): Record<Rail, Venue[]> {
 }
 
 /** One category router per rail, over the venues that serve it. */
-export function buildAdapters(env: Env, opts: { solOwner?: string } = {}): CategoryRouter[] {
+export function buildAdapters(env: Env, opts: { solOwner?: string; feeds?: VenueFeeds } = {}): CategoryRouter[] {
   const owner = opts.solOwner ?? env.DEV_SOL_ADDRESS;
   if (!owner) throw new Error("DEV_SOL_ADDRESS is required (the Solana wallet venues quote and build for)");
-  const venues = buildVenues(env, owner);
+  const venues = buildVenues(env, owner, opts.feeds);
   return (Object.keys(venues) as Rail[]).map(
     (rail) => new CategoryRouter({ rail, venues: venues[rail], sponsoredVenues: env.SPONSORED_VENUES, maxSponsorPremiumBps: env.MAX_SPONSOR_PREMIUM_BPS }),
   );

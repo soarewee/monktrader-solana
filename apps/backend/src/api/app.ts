@@ -2,6 +2,7 @@ import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { Executor } from "../engine/executor.js";
 import type { Ledger } from "../engine/paper/ledger.js";
+import { MarkCache } from "../engine/paper/markCache.js";
 import { markToMarket } from "../engine/paper/pnl.js";
 import { BasketValidationError, validateBasket } from "../engine/validate.js";
 import type { TokenRegistry } from "../rails/jupiter/tokens.js";
@@ -107,6 +108,8 @@ export function createApp(deps: AppDeps) {
   const closingUsers = new Set<string>();
   const app = new Hono<Vars>();
   const byRail = new Map(deps.adapters.map((a) => [a.rail, a]));
+  // Shared by all users: a product is marked at most once per couple of seconds however often Refresh is pressed.
+  const marks = new MarkCache();
   const paperExecutor = () => new Executor(deps.adapters, { mode: "paper", allowLive: false, now: deps.now });
 
   app.onError((e, c) => sendError(c, e));
@@ -401,7 +404,8 @@ export function createApp(deps: AppDeps) {
     const r = await markToMarket(positions, (p) => {
       const a = byRail.get(p.rail);
       if (!a) throw new Error(`no adapter for ${p.rail}`);
-      return a.markPrice({ productId: p.productId, outcome: p.outcome, ...(p.venue ? { venue: p.venue } : {}) });
+      return marks.get(`${p.rail}|${p.venue ?? ""}|${p.productId}|${p.outcome ?? ""}`, () =>
+        a.markPrice({ productId: p.productId, outcome: p.outcome, ...(p.venue ? { venue: p.venue } : {}) }));
     });
     return c.json(r);
   });
