@@ -133,6 +133,24 @@ describe("baskets", () => {
     expect(j.unmarked).toEqual([]);
   });
 
+  it("stopping a practice take closes its positions at the mark, fixes the result, and is the user's own", async () => {
+    const a = app();
+    await post(a, "/v1/baskets/paper", basket);
+    expect((await post(a, "/v1/paper/baskets/close", { basketId: basket.id }, "bob")).status).toBe(404);
+    const r = await post(a, "/v1/paper/baskets/close", { basketId: basket.id });
+    expect(r.status).toBe(200);
+    const j = await r.json();
+    expect(j.rows).toHaveLength(2);
+    expect(j.rows[0]).toMatchObject({ exitPrice: 110, closedAt: expect.any(Number) });
+    expect(j.totalPnlUsd).toBeCloseTo(6 - 0.05 + 4 - 0.05, 8);
+    // Nothing is open any more, the result is kept, and a second press finds nothing to close.
+    expect((await (await get(a, "/v1/paper/positions")).json()).positions).toEqual([]);
+    expect((await (await get(a, "/v1/paper/pnl")).json()).rows).toEqual([]);
+    expect((await (await get(a, "/v1/paper/closed")).json()).rows).toHaveLength(2);
+    expect((await post(a, "/v1/paper/baskets/close", { basketId: basket.id })).status).toBe(404);
+    expect((await post(a, "/v1/paper/baskets/close", {})).status).toBe(400);
+  });
+
   it("markets/tokens routes return 501 when the dependency isn't wired", async () => {
     expect((await get(app(), "/v1/markets/prediction")).status).toBe(501);
     expect((await get(app(), "/v1/tokens/search?q=x")).status).toBe(501);
@@ -195,7 +213,7 @@ describe("CORS", () => {
 });
 
 describe("/health db check", () => {
-  const mk = (healthCheck?: () => Promise<boolean>) => createApp({ adapters: [], auth: tokenAuth, ledgerFor: () => ({ record: async () => [], all: async () => [] }), healthCheck });
+  const mk = (healthCheck?: () => Promise<boolean>) => createApp({ adapters: [], auth: tokenAuth, ledgerFor: () => ({ record: async () => [], all: async () => [], close: async () => [], closed: async () => [] }), healthCheck });
   it("reports db none / ok / down (503)", async () => {
     expect(await (await mk().request("/health")).json()).toEqual({ ok: true, db: "none" });
     expect(await (await mk(async () => true).request("/health")).json()).toEqual({ ok: true, db: "ok" });

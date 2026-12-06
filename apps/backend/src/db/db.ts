@@ -142,6 +142,14 @@ const MIGRATIONS: { id: number; sql: string }[] = [
       PRIMARY KEY (user_id, version)
     );`,
   },
+  // A stopped practice take: its rows stay, closed at a price, and no longer count as open.
+  {
+    id: 11,
+    sql: `ALTER TABLE paper_positions
+      ADD COLUMN IF NOT EXISTS closed_at BIGINT,
+      ADD COLUMN IF NOT EXISTS exit_price NUMERIC,
+      ADD COLUMN IF NOT EXISTS realized_pnl_usd NUMERIC;`,
+  },
 ];
 
 /** Idempotent; safe on every boot and across concurrently starting instances (advisory lock). */

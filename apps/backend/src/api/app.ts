@@ -104,6 +104,9 @@ function validated(body: unknown) {
   }
 }
 
+/** A practice take is stopped only at a price read this recently. */
+const CLOSE_MAX_MARK_AGE_MS = 60_000;
+
 export function createApp(deps: AppDeps) {
   const closingUsers = new Set<string>();
   const app = new Hono<Vars>();
@@ -409,6 +412,29 @@ export function createApp(deps: AppDeps) {
     });
     return c.json(r);
   });
+
+  // Stop a practice take: close every open position of the basket at the current mark and fix its result.
+  app.post("/v1/paper/baskets/close", async (c) => {
+    const body = (await readJson(c)) as { basketId?: unknown };
+    if (typeof body?.basketId !== "string" || !body.basketId) throw new ApiError(400, "bad_request", "basketId is required");
+    const ledger = deps.ledgerFor(c.get("userId"));
+    const open = (await ledger.all()).filter((p) => p.basketId === body.basketId);
+    if (open.length === 0) throw new ApiError(404, "not_found", "no open practice positions for this basket");
+    const keyOf = (p: { rail: string; venue?: string; productId: string; outcome?: string }) => `${p.rail}|${p.venue ?? ""}|${p.productId}|${p.outcome ?? ""}`;
+    const now = (deps.now ?? Date.now)();
+    // All or nothing: a take is not half stopped, and it is not closed at a price that is minutes old.
+    const prices = new Map<string, number>();
+    for (const p of open) {
+      const a = byRail.get(p.rail);
+      const m = await (a ? marks.get(keyOf(p), () => a.markPrice({ productId: p.productId, outcome: p.outcome, ...(p.venue ? { venue: p.venue } : {}) })) : Promise.reject(new Error("no adapter"))).catch(() => undefined);
+      if (!m || now - m.at > CLOSE_MAX_MARK_AGE_MS) throw new ApiError(503, "no_price", `no current price for ${p.legId}; nothing was closed, try again in a moment`);
+      prices.set(keyOf(p), m.price);
+    }
+    const rows = await ledger.close(body.basketId, (p) => prices.get(keyOf(p))!, now);
+    return c.json({ basketId: body.basketId, closedAt: now, rows, totalPnlUsd: rows.reduce((s, r) => s + r.pnlUsd, 0) });
+  });
+
+  app.get("/v1/paper/closed", async (c) => c.json({ rows: await deps.ledgerFor(c.get("userId")).closed() }));
 
   app.get("/v1/markets/prediction", async (c) => {
     if (!deps.prediction) throw new ApiError(501, "not_configured", "prediction markets not configured");

@@ -42,6 +42,18 @@ describe("PgPaperLedger", () => {
     expect(all[1]).toMatchObject({ outcome: "no", size: 38.7597, entryPrice: 0.387 });
   });
 
+  it("closing a basket fixes its result, takes it out of the open positions, and only once", async () => {
+    const l = new PgPaperLedger(db, "closer");
+    await l.record("stop-me", [{ leg: leg("a"), fill: fill("a", { filledSize: 2, avgPrice: 100, feeUsd: 1 }) }, { leg: leg("s", { side: "short" }), fill: fill("s", { filledSize: 2, avgPrice: 100, feeUsd: 1 }) }]);
+    await l.record("keep-me", [{ leg: leg("k"), fill: fill("k") }]);
+    const done = await l.close("stop-me", () => 110, 1_800_000_000_000);
+    expect(done.map((p) => [p.legId, p.exitPrice, p.closedAt, p.pnlUsd])).toEqual([["a", 110, 1_800_000_000_000, 19], ["s", 110, 1_800_000_000_000, -21]]);
+    expect((await l.all()).map((p) => p.basketId)).toEqual(["keep-me"]);
+    expect(await l.closed()).toEqual(done);
+    expect(await l.close("stop-me", () => 120, 1_800_000_000_001)).toEqual([]);
+    expect(await new PgPaperLedger(db, "someone-else").close("keep-me", () => 1, 1)).toEqual([]);
+  });
+
   it("isolates users and persists across client instances", async () => {
     await new PgPaperLedger(db, "bob").record("b2", [{ leg: leg("x"), fill: fill("x") }]);
     expect(await new PgPaperLedger(db, "bob").all()).toHaveLength(1);
