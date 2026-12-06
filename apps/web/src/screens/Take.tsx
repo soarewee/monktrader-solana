@@ -34,7 +34,7 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
   const amount = Number(amountText.replace(/[^0-9.]/g, ""));
   const fund = take.fund;
   const problems = checkAmount(proposal, amount, fund);
-  const locked = take.status === "active";
+  const locked = take.status === "active" && !take.again;
 
   const [quote, setQuote] = useState<QuoteView | null>(null);
   const [quoteErr, setQuoteErr] = useState<string | null>(null);
@@ -142,7 +142,7 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
       if (fund === "practice") {
         const basket = execBasket();
         const r = await backend<{ results: ExecResult[] }>(token, "/v1/baskets/paper", basket);
-        takes.update(take.id, { status: "active", activatedAt: Date.now(), amountUsd: amount, proposal: { ...sized, basket } });
+        takes.update(take.id, { status: "active", again: false, activatedAt: Date.now(), amountUsd: amount, proposal: { ...sized, basket } });
         setDone({ mode: "practice", results: r.results ?? [], basket });
       } else {
         const r = await backend<any>(token, "/v1/baskets/approve", execBasket());
@@ -168,7 +168,7 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
       const token = await auth.getToken();
       const r = await backend<{ results: ExecResult[] }>(token, "/v1/baskets/execute", { approvalId: approval.approvalId });
       const basket = execBasket();
-      takes.update(take.id, { status: "active", activatedAt: Date.now(), amountUsd: amount, fund: "real", proposal: { ...sized, basket } });
+      takes.update(take.id, { status: "active", again: false, activatedAt: Date.now(), amountUsd: amount, fund: "real", proposal: { ...sized, basket } });
       setApproval(null);
       setDone({ mode: "real", results: r.results ?? [], basket });
     } catch (e) {
@@ -242,7 +242,7 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
           <div className="row-gap wrap">
             <Link to="/takes" className="btn btn-ink">All your takes</Link>
             {fund === "real" && <Link to="/wallet" className="btn btn-line">Wallet</Link>}
-            <button className="btn btn-line" onClick={() => takes.update(take.id, { status: "draft" })}>Invest again</button>
+            <button className="btn btn-line" onClick={() => takes.update(take.id, { again: true })}>Invest again</button>
           </div>
         </section>
       )}

@@ -207,4 +207,8 @@ export interface Take {
   activatedAt?: number;
   /** When the agent request started; cleared when it answers. A reply can take minutes. */
   pending?: number;
+  /** When this take last changed (ms). The account keeps the newer copy when two devices disagree. */
+  updatedAt?: number;
+  /** "Invest again" was pressed: the take is still running, and its page shows the amount step once more. */
+  again?: boolean;
 }

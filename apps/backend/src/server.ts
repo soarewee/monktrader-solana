@@ -24,6 +24,7 @@ import { LocalSolanaSigner } from "./signers/localSolana.js";
 import { GuardedSolanaSigner } from "./signers/guarded.js";
 import { SOLANA_BASE_PROGRAMS } from "./privy/policies.js";
 import { MemoryTermsStore, PgTermsStore } from "./onboarding/terms.js";
+import { MemoryTakeStore, PgTakeStore } from "./api/takeStore.js";
 import { PhoenixPerpVenue } from "./rails/perp/phoenix.js";
 import { PacificaPerpVenue } from "./rails/perp/pacifica.js";
 import { PhoenixMidFeed } from "./rails/perp/phoenixMids.js";
@@ -89,6 +90,7 @@ const app = createApp({
     walletUsdc: (sol) => walletTokenBalance(sol, env.QUOTE_MINT_USDC, env.HELIUS_RPC_URL),
   },
   terms: db ? new PgTermsStore(db) : new MemoryTermsStore(),
+  takes: db ? new PgTakeStore(db) : new MemoryTakeStore(),
   solanaRpc: (body) => postJson(env.HELIUS_RPC_URL, body),
   withdrawals: {
     phoenix: (owner) => new PhoenixPerpVenue({ owner, rpcUrl: env.HELIUS_RPC_URL }).buildWithdraw(),

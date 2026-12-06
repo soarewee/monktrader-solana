@@ -150,6 +150,18 @@ const MIGRATIONS: { id: number; sql: string }[] = [
       ADD COLUMN IF NOT EXISTS exit_price NUMERIC,
       ADD COLUMN IF NOT EXISTS realized_pnl_usd NUMERIC;`,
   },
+  // A user's takes (chat, proposal, draft or active), so they follow the account and not the browser.
+  {
+    id: 12,
+    sql: `CREATE TABLE IF NOT EXISTS user_takes (
+      user_id TEXT NOT NULL,
+      id TEXT NOT NULL,
+      updated_at BIGINT NOT NULL,
+      deleted BOOLEAN NOT NULL DEFAULT FALSE,
+      data JSONB,
+      PRIMARY KEY (user_id, id)
+    );`,
+  },
 ];
 
 /** Idempotent; safe on every boot and across concurrently starting instances (advisory lock). */

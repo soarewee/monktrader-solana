@@ -41,6 +41,7 @@ function app(opts: { failSwap?: boolean; auth?: Authenticator } = {}) {
     adapters: [fakeAdapter("prediction"), fakeAdapter("spot", opts.failSwap)],
     auth: opts.auth ?? tokenAuth,
     ledgerFor: (u) => new PaperLedger(join(dir, `${u.replace(/\W/g, "_")}.json`)),
+    takes: new MemoryTakeStore(),
     now: () => NOW,
   });
 }
@@ -171,6 +172,20 @@ describe("baskets", () => {
     expect(j.totalPnlUsd).toBeCloseTo(6 - 0.05 - 0.05, 8);
   });
 
+  it("takes are kept per account, the newer write wins, and a delete is remembered", async () => {
+    const a = app();
+    const t = (updatedAt: number, title: string) => ({ id: "t1", updatedAt, data: { title } });
+    expect((await post(a, "/v1/takes", { takes: [t(10, "first")] })).status).toBe(200);
+    await post(a, "/v1/takes", { takes: [t(5, "older, from a device that was offline")] });
+    const mine = await (await get(a, "/v1/takes")).json();
+    expect(mine).toEqual({ owner: "did:privy:alice", takes: [{ id: "t1", updatedAt: 10, deleted: false, data: { title: "first" } }] });
+    expect((await (await get(a, "/v1/takes", "bob")).json()).takes).toEqual([]);
+    await post(a, "/v1/takes", { takes: [{ id: "t1", updatedAt: 11, deleted: true }] });
+    expect((await (await get(a, "/v1/takes")).json()).takes).toEqual([{ id: "t1", updatedAt: 11, deleted: true, data: null }]);
+    expect((await post(a, "/v1/takes", { takes: [{ id: "../x", updatedAt: 1, data: {} }] })).status).toBe(400);
+    expect((await post(a, "/v1/takes", { takes: [{ id: "big", updatedAt: 1, data: { x: "y".repeat(400_001) } }] })).status).toBe(400);
+  });
+
   it("markets/tokens routes return 501 when the dependency isn't wired", async () => {
     expect((await get(app(), "/v1/markets/prediction")).status).toBe(501);
     expect((await get(app(), "/v1/tokens/search?q=x")).status).toBe(501);
@@ -178,6 +193,7 @@ describe("baskets", () => {
 });
 
 import { privyAuthenticator } from "../src/api/auth.js";
+import { MemoryTakeStore } from "../src/api/takeStore.js";
 
 describe("privyAuthenticator", () => {
   const privy = { utils: () => ({ auth: () => ({ verifyAccessToken: async (t: string) => { if (t !== "good") throw new Error("bad"); return { user_id: "did:privy:abc" }; } }) }) } as any;

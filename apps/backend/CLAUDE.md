@@ -232,6 +232,10 @@ solana-cli, surfpool, jq. Privy는 공식 CLI가 없어서 쓰지 않는다(npm�
   (`wrapAndUnwrapSol=false`)로 같은 Metis 라우트를 직접 만들어 우리 RPC로 보낸다. 매수와 청산 둘 다.
 - **Jupiter 무료 등급(1 RPS)은 몰리면 429나 400 "Failed to get quotes"를 낸다(실측 2026-12-03).** GET은 멱등이라 두 번까지
   백오프 재시도한다(`src/rails/jupiter/client.ts`). POST(execute)는 재시도하지 않는다.
+- **테이크는 계정에 저장한다(결정 2026-12-06).** 전에는 대화와 제안이 브라우저에만 있어서, 다른 기기에서는 같은 계정인데도
+  포지션만 보이고 테이크는 없었다. `user_takes`(`src/api/takeStore.ts`, `GET/POST /v1/takes`)가 웹앱의 테이크 JSON을 그대로
+  보관한다. 백엔드는 `data`를 읽지 않는다. 충돌은 `updatedAt`이 늦은 쪽이 테이크 단위로 이긴다. 삭제는 행을 지우지 않고
+  `deleted`로 남겨 다른 기기도 지우게 한다. 사용자 문장이 들어 있으므로 이 테이블은 베뉴·광고 쪽 어디에도 내보내지 않는다.
 - **마크 가격은 포지션마다 REST로 부르지 않는다(결정 2026-12-06).** Phoenix 오더북 API는 한 IP에서 연속 18번쯤이면 429를
   낸다(`retry-after: 2`, 실측). 그래서 서버는 Phoenix WebSocket `allMids` 구독 하나로 전 종목 mid를 메모리에 둔다
   (`src/rails/perp/phoenixMids.ts`, 약 5초마다 전체 푸시). 스트림이 20초 넘게 조용하면 오더북으로 돌아간다. CLI는 스트림을

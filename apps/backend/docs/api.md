@@ -150,6 +150,14 @@ Marks come from the venue the position was filled on. They are shared between us
 so this route is safe to poll every few seconds. `markAt` is when the price was read (ms); when a venue fails, its last
 price (up to 10 minutes old) is returned with the old `markAt` instead of the row going to `unmarked`.
 
+### `GET /v1/takes`
+`{ "owner": "<user id>", "takes": [{ "id", "updatedAt", "deleted", "data" }] }`: the user's takes as the web app saved
+them (chat, proposal, amount, draft or active). The backend does not read `data`.
+
+### `POST /v1/takes`
+Body `{ "takes": [{ "id", "updatedAt", "data" }] }` (at most 50, each under 400 kB), or `{ "id", "updatedAt", "deleted": true }`
+to delete. A take is written only when its `updatedAt` is newer than the stored one, so the last edit wins across devices.
+
 ### `POST /v1/paper/baskets/close`
 Body `{ "basketId", "allowUnpriced?": true }`. Stops a practice take: every open position of the basket closes at the
 current mark and its result is fixed. `404 not_found` when the basket has nothing open. All or nothing: when a position

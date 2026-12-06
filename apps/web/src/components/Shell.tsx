@@ -3,6 +3,7 @@ import { agent } from "../lib/agent";
 import { useAuth } from "../lib/auth";
 import { Link, navigate, usePath } from "../lib/router";
 import { useTakes } from "../lib/store";
+import { useTakeSync } from "../lib/takeSync";
 
 /** Header + slide-out menu, the way Supertake lays out its app: logo, "Start a take", account, a drawer of takes. */
 /** At this width and up the menu is a fixed sidebar (desktop), below it a slide-out drawer (phone). Matches style.css. */
@@ -71,6 +72,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const path = usePath();
   const auth = useAuth();
   const list = useTakes();
+  useTakeSync();
   useEffect(() => setOpen(false), [path, desktop]);
   useEffect(() => {
     document.body.style.overflow = open && !desktop ? "hidden" : "";

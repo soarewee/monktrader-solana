@@ -11,6 +11,7 @@ import type { ApprovalStore } from "../engine/quoteStore.js";
 import { planFunding } from "../funding/plan.js";
 import { MIN_SOL, MIN_USDC, solanaStage } from "../onboarding/solana.js";
 import { TERMS_TEXT, TERMS_VERSION, hasAcceptedCurrent, type TermsStore } from "../onboarding/terms.js";
+import { MAX_TAKES_PER_PUT, type TakeStore, parseStoredTake } from "./takeStore.js";
 import type { Authenticator } from "./auth.js";
 import { ApiError, errorBody, sendError } from "./errors.js";
 import { registerCatalogRoutes, type CatalogDeps } from "./catalog.js";
@@ -67,6 +68,8 @@ export interface AppDeps {
    * is refused until the current version is accepted. The server always sets it; tests may leave it out.
    */
   terms?: TermsStore;
+  /** The user's takes, kept on the account so every device shows the same list. */
+  takes?: TakeStore;
   /** Stablecoins to convert to USDC after prediction sells (Jupiter prediction pays out in JupUSD). */
   stableSweepMints?: string[];
   sleep?: (ms: number) => Promise<void>;
@@ -260,6 +263,22 @@ export function createApp(deps: AppDeps) {
     // Sent for the logged-in user's own account; Pacifica checks the signature against that account.
     const w = { amount: b.amount, timestamp: b.timestamp, expiryWindow: b.expiryWindow, signature: b.signature };
     return c.json(await upstream("pacifica", pac(await walletOf(c)).submitWithdraw(w)));
+  });
+
+  // The user's own takes. `owner` lets a browser notice that another account logged in and drop what it held.
+  app.get("/v1/takes", async (c) => {
+    if (!deps.takes) throw new ApiError(501, "not_configured", "takes store not configured");
+    return c.json({ owner: c.get("userId"), takes: await deps.takes.list(c.get("userId")) });
+  });
+
+  app.post("/v1/takes", async (c) => {
+    if (!deps.takes) throw new ApiError(501, "not_configured", "takes store not configured");
+    const body = (await readJson(c)) as { takes?: unknown };
+    if (!Array.isArray(body?.takes) || body.takes.length > MAX_TAKES_PER_PUT) throw new ApiError(400, "bad_request", `takes must be a list of at most ${MAX_TAKES_PER_PUT}`);
+    const parsed = body.takes.map(parseStoredTake);
+    if (parsed.some((t) => !t)) throw new ApiError(400, "bad_request", "each take needs an id, updatedAt and a data object under the size limit");
+    await deps.takes.put(c.get("userId"), parsed as NonNullable<(typeof parsed)[number]>[]);
+    return c.json({ saved: parsed.length });
   });
 
   app.get("/v1/terms", (c) => c.json({ version: TERMS_VERSION, text: TERMS_TEXT }));
