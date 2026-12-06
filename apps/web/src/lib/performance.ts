@@ -268,8 +268,8 @@ export function usePaperClosed(enabled = true): Loaded<PaperRow[]> {
 }
 
 /** Stops a practice take: every position is closed at the price right now and the result is fixed. */
-export const stopPaperTake = (token: string | null, basketId: string) =>
-  backend<{ totalPnlUsd: number; closedAt: number }>(token, "/v1/paper/baskets/close", { basketId });
+export const stopPaperTake = (token: string | null, basketId: string, allowUnpriced = false) =>
+  backend<{ totalPnlUsd: number; closedAt: number; unpriced: string[] }>(token, "/v1/paper/baskets/close", { basketId, ...(allowUnpriced ? { allowUnpriced } : {}) });
 
 /** The real wallet's open positions. Only asked for when a real-money take needs them. */
 export function useLivePositions(enabled: boolean): Loaded<LivePosition[]> {

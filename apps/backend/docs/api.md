@@ -150,6 +150,17 @@ Marks come from the venue the position was filled on. They are shared between us
 so this route is safe to poll every few seconds. `markAt` is when the price was read (ms); when a venue fails, its last
 price (up to 10 minutes old) is returned with the old `markAt` instead of the row going to `unmarked`.
 
+### `POST /v1/paper/baskets/close`
+Body `{ "basketId", "allowUnpriced?": true }`. Stops a practice take: every open position of the basket closes at the
+current mark and its result is fixed. `404 not_found` when the basket has nothing open. All or nothing: when a position
+has no price read in the last 60 seconds the answer is `503 no_price` and nothing is closed. With `allowUnpriced` those
+positions close at the last price we have, or at their entry price when there is none, and are listed in `unpriced`.
+
+`{ "basketId", "closedAt", "rows": [{ ...position, "closedAt", "exitPrice", "pnlUsd" }], "totalPnlUsd", "unpriced": ["legId"] }`
+
+### `GET /v1/paper/closed`
+`{ "rows": [...] }`: the closed positions, in the shape of `/v1/paper/pnl` rows with `closedAt` and `exitPrice`.
+
 ### `GET /v1/markets/prediction?category=crypto&limit=20`
 Open Jupiter prediction markets (top events by volume; `limit` ≤ 100, default 20).
 `{ "markets": [{ "marketId", "title", "status", "pricing": { "buyYesPriceUsd": 650000, ... }, ... }] }`; pricing is

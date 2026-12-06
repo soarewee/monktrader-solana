@@ -416,23 +416,30 @@ export function createApp(deps: AppDeps) {
 
   // Stop a practice take: close every open position of the basket at the current mark and fix its result.
   app.post("/v1/paper/baskets/close", async (c) => {
-    const body = (await readJson(c)) as { basketId?: unknown };
+    const body = (await readJson(c)) as { basketId?: unknown; allowUnpriced?: unknown };
     if (typeof body?.basketId !== "string" || !body.basketId) throw new ApiError(400, "bad_request", "basketId is required");
+    const allowUnpriced = body.allowUnpriced === true;
     const ledger = deps.ledgerFor(c.get("userId"));
     const open = (await ledger.all()).filter((p) => p.basketId === body.basketId);
     if (open.length === 0) throw new ApiError(404, "not_found", "no open practice positions for this basket");
     const keyOf = (p: { rail: string; venue?: string; productId: string; outcome?: string }) => `${p.rail}|${p.venue ?? ""}|${p.productId}|${p.outcome ?? ""}`;
     const now = (deps.now ?? Date.now)();
-    // All or nothing: a take is not half stopped, and it is not closed at a price that is minutes old.
+    // All or nothing: a take is not half stopped, and it is not closed at a price that is minutes old. A product
+    // that no venue prices any more would keep its take open for ever, so the user may ask again with
+    // `allowUnpriced`: those positions close at the last price we have, or at what was paid when there is none.
     const prices = new Map<string, number>();
+    const unpriced: string[] = [];
     for (const p of open) {
       const a = byRail.get(p.rail);
       const m = await (a ? marks.get(keyOf(p), () => a.markPrice({ productId: p.productId, outcome: p.outcome, ...(p.venue ? { venue: p.venue } : {}) })) : Promise.reject(new Error("no adapter"))).catch(() => undefined);
-      if (!m || now - m.at > CLOSE_MAX_MARK_AGE_MS) throw new ApiError(503, "no_price", `no current price for ${p.legId}; nothing was closed, try again in a moment`);
-      prices.set(keyOf(p), m.price);
+      if (!m || now - m.at > CLOSE_MAX_MARK_AGE_MS) {
+        if (!allowUnpriced) throw new ApiError(503, "no_price", `no current price for ${p.legId}; nothing was closed, try again in a moment`);
+        unpriced.push(p.legId);
+      }
+      prices.set(keyOf(p), m?.price ?? p.entryPrice);
     }
     const rows = await ledger.close(body.basketId, (p) => prices.get(keyOf(p))!, now);
-    return c.json({ basketId: body.basketId, closedAt: now, rows, totalPnlUsd: rows.reduce((s, r) => s + r.pnlUsd, 0) });
+    return c.json({ basketId: body.basketId, closedAt: now, rows, totalPnlUsd: rows.reduce((s, r) => s + r.pnlUsd, 0), unpriced: [...new Set(unpriced)] });
   });
 
   app.get("/v1/paper/closed", async (c) => c.json({ rows: await deps.ledgerFor(c.get("userId")).closed() }));

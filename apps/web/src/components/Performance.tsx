@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../lib/auth";
-import { explain } from "../lib/api";
+import { ApiError, explain } from "../lib/api";
 import { count, shortDate, signedUsd } from "../lib/format";
 import { history, liveResult, paperResults, recordLive, stopPaperTake, stoppedResults, useLivePositions, usePaperClosed, usePaperRows } from "../lib/performance";
 import { Link } from "../lib/router";
@@ -29,19 +29,23 @@ export function TakePerformance({ take, basketId }: { take?: Take; basketId?: st
   const [confirm, setConfirm] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [stopError, setStopError] = useState<string | null>(null);
+  // The backend refused because a position has no price right now; the user may stop anyway.
+  const [noPrice, setNoPrice] = useState(false);
   // The last time this basket was stopped, when it has no open positions now.
   const stopped = useMemo(() => (!real && closed.data ? stoppedResults(closed.data, all).find((r) => r.id === id) : undefined), [real, closed.data, all, id]);
-  const stop = async () => {
+  const stop = async (anyway = false) => {
     if (!id) return;
     setStopping(true);
     setStopError(null);
     try {
-      await stopPaperTake(await auth.getToken(), id);
+      await stopPaperTake(await auth.getToken(), id, anyway);
       setConfirm(false);
+      setNoPrice(false);
       paper.reload();
       closed.reload();
     } catch (e) {
-      setStopError(explain(e));
+      if (e instanceof ApiError && e.code === "no_price") setNoPrice(true);
+      else setStopError(explain(e));
     } finally {
       setStopping(false);
     }
@@ -104,7 +108,7 @@ export function TakePerformance({ take, basketId }: { take?: Take; basketId?: st
           <ErrorNote>{source.error}</ErrorNote>
           {!real && (
             <div className="row-gap wrap">
-              <button className="btn btn-line btn-sm danger" onClick={() => setConfirm(true)}>Stop this take</button>
+              <button className="btn btn-line btn-sm danger" onClick={() => { setNoPrice(false); setStopError(null); setConfirm(true); }}>Stop this take</button>
             </div>
           )}
           <Modal open={confirm} label="Stop this take" onClose={stopping ? undefined : () => setConfirm(false)}>
@@ -113,9 +117,15 @@ export function TakePerformance({ take, basketId }: { take?: Take; basketId?: st
               All {count(result.positions.length, "position")} close at the price right now and the result is fixed at about <b>{signedUsd(result.pnlUsd)}</b>. This can't be undone; you can always invest in the idea again.
             </p>
             <ErrorNote>{stopError}</ErrorNote>
+            {noPrice && (
+              <p className="fine">
+                Nothing was stopped: at least one position has no price right now. You can try again in a moment, or stop anyway. A position
+                without a price then closes at the last price we have, or at what you paid if there is none.
+              </p>
+            )}
             <div className="row-gap">
               <button className="btn btn-line grow" disabled={stopping} onClick={() => setConfirm(false)}>Keep it running</button>
-              <button className="btn btn-ink grow danger-fill" disabled={stopping} onClick={stop}>{stopping ? "Stopping…" : "Stop take"}</button>
+              <button className="btn btn-ink grow danger-fill" disabled={stopping} onClick={() => stop(noPrice)}>{stopping ? "Stopping…" : noPrice ? "Stop anyway" : "Stop take"}</button>
             </div>
           </Modal>
           <p className="fine">

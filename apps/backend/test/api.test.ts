@@ -151,6 +151,26 @@ describe("baskets", () => {
     expect((await post(a, "/v1/paper/baskets/close", {})).status).toBe(400);
   });
 
+  it("a take with a position nobody prices is stopped only when asked to, and that position closes at what was paid", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "api-"));
+    const a = createApp({
+      adapters: [fakeAdapter("prediction"), { ...fakeAdapter("spot"), markPrice: async () => { throw new Error("delisted"); } }],
+      auth: tokenAuth,
+      ledgerFor: (u) => new PaperLedger(join(dir, `${u.replace(/\W/g, "_")}.json`)),
+      now: () => NOW,
+    });
+    await post(a, "/v1/baskets/paper", basket);
+    const refused = await post(a, "/v1/paper/baskets/close", { basketId: basket.id });
+    expect(refused.status).toBe(503);
+    expect((await refused.json()).error.code).toBe("no_price");
+    expect((await (await get(a, "/v1/paper/positions")).json()).positions).toHaveLength(2);
+    const j = await (await post(a, "/v1/paper/baskets/close", { basketId: basket.id, allowUnpriced: true })).json();
+    expect(j.unpriced).toEqual(["jup"]);
+    expect(j.rows.find((r: any) => r.legId === "jup")).toMatchObject({ exitPrice: 100 });
+    // The priced leg still gets its gain; the unpriced one only loses its entry fee.
+    expect(j.totalPnlUsd).toBeCloseTo(6 - 0.05 - 0.05, 8);
+  });
+
   it("markets/tokens routes return 501 when the dependency isn't wired", async () => {
     expect((await get(app(), "/v1/markets/prediction")).status).toBe(501);
     expect((await get(app(), "/v1/tokens/search?q=x")).status).toBe(501);
