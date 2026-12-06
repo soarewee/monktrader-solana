@@ -152,6 +152,9 @@ export interface PaperRow {
   pnlUsd?: number;
   /** When the backend read this price from the venue (ms). Old means the venue failed and this is its last price. */
   markAt?: number;
+  /** Set on a position of a stopped take (`GET /v1/paper/closed`): the price it was closed at and when. */
+  exitPrice?: number;
+  closedAt?: number;
 }
 
 export interface LivePosition {

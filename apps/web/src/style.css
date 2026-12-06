@@ -376,6 +376,7 @@ ul.note { padding-left: 1.6rem; }
 .take-col { display: contents; }
 .take-slot { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
 .take-card-pnl { font-size: 1.05rem; }
+.stopped-pill { justify-self: start; }
 .take-card-pnl.gain { color: var(--gain); }
 .take-card-pnl.loss { color: var(--loss); }
 .take-card { container-type: inline-size; display: grid; gap: .8rem; align-content: start; grid-template-columns: minmax(0, 1fr); background: var(--card); border: 1px solid var(--line-strong); border-radius: 16px; padding: 1rem 1.1rem; text-decoration: none; transition: transform 160ms var(--ease-out), border-color 150ms ease; }

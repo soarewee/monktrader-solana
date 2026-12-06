@@ -4,7 +4,7 @@ import { Delta, ResultHeadline, UpDownStrip, priceLine, stripOrder } from "../co
 import { ErrorNote } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { VENUE_NAMES, count, pct, railKind, shortDate, signedPct, signedUsd, tickerOf, usd, venueLabel } from "../lib/format";
-import { type BasketResult, type PositionResult, ago, basketTitle, isStale, liveResult, paperResults, recordLive, useLivePositions, usePaperRows } from "../lib/performance";
+import { type BasketResult, type PositionResult, ago, basketTitle, isStale, liveResult, paperResults, recordLive, stoppedResults, useLivePositions, usePaperClosed, usePaperRows } from "../lib/performance";
 import { Link, useTitle } from "../lib/router";
 import { useTakes } from "../lib/store";
 import type { Take } from "../lib/types";
@@ -17,6 +17,12 @@ export function Takes() {
   const realActive = list.filter((t) => t.status === "active" && t.fund === "real" && t.proposal);
 
   const paper = usePaperRows();
+  const closed = usePaperClosed();
+  // A basket invested in again after being stopped is running, so it is not listed as stopped.
+  const stopped = useMemo(
+    () => (closed.data ? stoppedResults(closed.data, list).filter((s) => !paper.data?.some((r) => r.basketId === s.id)) : []),
+    [closed.data, paper.data, list],
+  );
   const live = useLivePositions(realActive.length > 0);
 
   // Each basket on its own, newest first, matched to the take in this browser that placed it (when there is one).
@@ -40,6 +46,7 @@ export function Takes() {
   const loading = paper.loading || live.loading;
   const reload = () => {
     paper.reload();
+    closed.reload();
     live.reload();
   };
 
@@ -80,6 +87,29 @@ export function Takes() {
           )}
           <p className="fine">Read from your wallet's open positions.</p>
           <Link to="/wallet" className="link-btn">Positions and close-all are in your wallet →</Link>
+        </section>
+      )}
+
+      {auth.authenticated && stopped.length > 0 && (
+        <section className="stack-sm">
+          <p className="eyebrow">Stopped · {count(stopped.length, "take")}</p>
+          <div className="list">
+            {stopped.map((r) => {
+              const take = list.find((t) => t.proposal?.basket.id === r.id);
+              return (
+                <Link key={r.id} to={take ? `/take/${take.id}` : `/basket/${encodeURIComponent(r.id)}`} className="list-row">
+                  <span>
+                    <b>{take?.title ?? basketTitle(r.id) ?? "Practice take"}</b>
+                    <span className="muted small block">{usd(r.costUsd)} in · stopped {shortDate(r.closedAt)}</span>
+                  </span>
+                  <span className="take-card-num">
+                    <span className={`mono take-card-pnl ${r.pnlUsd > 0 ? "gain" : r.pnlUsd < 0 ? "loss" : ""}`}>{signedUsd(r.pnlUsd)}</span>
+                    <span className="small block"><Delta frac={r.returnFrac} /></span>
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
         </section>
       )}
 

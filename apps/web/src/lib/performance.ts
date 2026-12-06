@@ -251,6 +251,26 @@ export function usePaperRows(enabled = true): Loaded<PaperRow[]> {
   return useLoad("/v1/paper/pnl", enabled, (raw) => (raw.rows ?? []) as PaperRow[], (rows) => record(paperResults(rows, [])), PAPER_EVERY_MS);
 }
 
+/** A stopped practice take: its final result and when it was stopped. */
+export type StoppedResult = BasketResult & { closedAt: number };
+
+/** Stopped practice takes, newest first. The rows carry their exit price as the mark, so the result is final. */
+export function stoppedResults(rows: PaperRow[], takes: Take[]): StoppedResult[] {
+  const final = rows.map((r) => ({ ...r, mark: r.exitPrice, markAt: undefined }));
+  return paperResults(final, takes)
+    .map((r) => ({ ...r, closedAt: Math.max(...rows.filter((x) => x.basketId === r.id).map((x) => x.closedAt ?? 0)) }))
+    .sort((a, b) => b.closedAt - a.closedAt);
+}
+
+/** Positions of the practice takes this account has stopped. */
+export function usePaperClosed(enabled = true): Loaded<PaperRow[]> {
+  return useLoad("/v1/paper/closed", enabled, (raw) => (raw.rows ?? []) as PaperRow[]);
+}
+
+/** Stops a practice take: every position is closed at the price right now and the result is fixed. */
+export const stopPaperTake = (token: string | null, basketId: string) =>
+  backend<{ totalPnlUsd: number; closedAt: number }>(token, "/v1/paper/baskets/close", { basketId });
+
 /** The real wallet's open positions. Only asked for when a real-money take needs them. */
 export function useLivePositions(enabled: boolean): Loaded<LivePosition[]> {
   return useLoad("/v1/live/positions", enabled, (raw) => (raw.positions ?? []) as LivePosition[]);

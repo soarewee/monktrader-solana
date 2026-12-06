@@ -1,12 +1,13 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../lib/auth";
-import { count, shortDate } from "../lib/format";
-import { history, liveResult, paperResults, recordLive, useLivePositions, usePaperRows } from "../lib/performance";
+import { explain } from "../lib/api";
+import { count, shortDate, signedUsd } from "../lib/format";
+import { history, liveResult, paperResults, recordLive, stopPaperTake, stoppedResults, useLivePositions, usePaperClosed, usePaperRows } from "../lib/performance";
 import { Link } from "../lib/router";
 import { useTakes } from "../lib/store";
 import type { Take } from "../lib/types";
 import { ContributionBars, ResultHeadline, TrendLine } from "./charts";
-import { ErrorNote } from "./ui";
+import { ErrorNote, Modal } from "./ui";
 
 /** A trend line needs the opening point and at least two looks after it; fewer is just the headline drawn as a slope. */
 const MIN_POINTS = 3;
@@ -22,8 +23,29 @@ export function TakePerformance({ take, basketId }: { take?: Take; basketId?: st
   const real = take?.fund === "real";
   const id = take?.proposal?.basket.id ?? basketId;
   const paper = usePaperRows(!real);
+  const closed = usePaperClosed(!real);
   const live = useLivePositions(real);
   const source = real ? live : paper;
+  const [confirm, setConfirm] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const [stopError, setStopError] = useState<string | null>(null);
+  // The last time this basket was stopped, when it has no open positions now.
+  const stopped = useMemo(() => (!real && closed.data ? stoppedResults(closed.data, all).find((r) => r.id === id) : undefined), [real, closed.data, all, id]);
+  const stop = async () => {
+    if (!id) return;
+    setStopping(true);
+    setStopError(null);
+    try {
+      await stopPaperTake(await auth.getToken(), id);
+      setConfirm(false);
+      paper.reload();
+      closed.reload();
+    } catch (e) {
+      setStopError(explain(e));
+    } finally {
+      setStopping(false);
+    }
+  };
 
   const view = useMemo(() => {
     if (real && take) return live.data ? liveResult(take, live.data, all) : null;
@@ -56,6 +78,13 @@ export function TakePerformance({ take, basketId }: { take?: Take; basketId?: st
         <ErrorNote>{source.error}</ErrorNote>
       ) : !source.data ? (
         <p className="muted">Getting today's prices…</p>
+      ) : !result && stopped ? (
+        <>
+          <p className="pill pill-soft stopped-pill">Stopped {shortDate(stopped.closedAt, true)}</p>
+          <ResultHeadline result={stopped} since={stopped.openedAt} />
+          <ContributionBars positions={stopped.positions} />
+          <p className="fine">Final result. Every position was closed at the price when you stopped it; nothing in this take moves any more.</p>
+        </>
       ) : !result ? (
         <p className="muted">
           {real
@@ -73,6 +102,22 @@ export function TakePerformance({ take, basketId }: { take?: Take; basketId?: st
           )}
           <ContributionBars positions={result.positions} />
           <ErrorNote>{source.error}</ErrorNote>
+          {!real && (
+            <div className="row-gap wrap">
+              <button className="btn btn-line btn-sm danger" onClick={() => setConfirm(true)}>Stop this take</button>
+            </div>
+          )}
+          <Modal open={confirm} label="Stop this take" onClose={stopping ? undefined : () => setConfirm(false)}>
+            <h2>Stop this take?</h2>
+            <p className="muted">
+              All {count(result.positions.length, "position")} close at the price right now and the result is fixed at about <b>{signedUsd(result.pnlUsd)}</b>. This can't be undone; you can always invest in the idea again.
+            </p>
+            <ErrorNote>{stopError}</ErrorNote>
+            <div className="row-gap">
+              <button className="btn btn-line grow" disabled={stopping} onClick={() => setConfirm(false)}>Keep it running</button>
+              <button className="btn btn-ink grow danger-fill" disabled={stopping} onClick={stop}>{stopping ? "Stopping…" : "Stop take"}</button>
+            </div>
+          </Modal>
           <p className="fine">
             {real ? "Read from your wallet's open positions." : "Practice money at real market prices."}
             {source.at ? ` Prices as of ${shortDate(source.at, true)}.` : ""}
