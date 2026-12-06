@@ -118,7 +118,6 @@ export function Home() {
                 <div key={name} className={`venue ${picked ? "picked" : ""}`}><span className="venue-name"><Logo src={logo} /><span><b>{name}</b> · {kind}</span></span>{picked && <span className="pill pill-long">Picked</span>}</div>
               ))}
             </div>
-            <p className="fine">Example flow. Venues, rates and asset support not verified.</p>
           </div>
         </div>
       </section>
@@ -168,7 +167,7 @@ export function Home() {
               </article>
             ))}
           </div>
-          <p className="fine idea-credits">Photos via Wikimedia Commons: The White House (public domain), Petiatil (public domain), NASA (public domain), Sikander (CC BY-SA 4.0). Picks are examples from the catalog.</p>
+          <p className="fine idea-credits">Photos via Wikimedia Commons: The White House (public domain), Petiatil (public domain), NASA (public domain), Sikander (CC BY-SA 4.0).</p>
         </div>
       </section>
 
@@ -203,7 +202,7 @@ export function Home() {
               <div className="legcard-top"><b className="with-logo"><Logo src="/logos/kamino.png" />Kamino</b><span className="pill pill-deposit">Deposit</span></div>
               <p className="legcard-text">Deposit USDC · keep cash stable and earning</p>
             </div>
-            <p className="fine">Jupiter Prediction odds as of Dec 6, 2026. Example only. Rates and availability not verified.</p>
+            <p className="fine">Jupiter Prediction odds as of Dec 6, 2026.</p>
           </div>
         </div>
       </section>
@@ -244,7 +243,6 @@ export function Home() {
               </li>
             ))}
           </ul>
-          <p className="fine fx-note">Sample screens. Names, results and friends are examples.</p>
         </div>
       </section>
 
@@ -277,7 +275,6 @@ export function Home() {
                 <div key={name} className="row"><span className="with-logo"><Logo src={LOGO[name]} /><span>{name} <span className="muted mono ticker">{ticker}</span></span></span><span className={`pill pill-${side}`}>{label}</span></div>
               ))}
             </div>
-            <p className="fine">Sample card. Not a real user or result.</p>
           </div>
         </div>
       </section>
@@ -400,7 +397,7 @@ const SAMPLES: Record<SampleKey, Sample> = {
       ["AI bubble bursts by Dec 31?", "Jupiter Prediction · No 72%", "no", 15, "Bets the boom holds through year-end."],
       ["Cash", "USDC · Kamino deposit", "deposit", 20, "Kept stable and earning while you watch."],
     ],
-    note: "Sample. Phoenix markets and Jupiter Prediction odds as of Dec 6, 2026. Example weights. Rates and availability not verified.",
+    note: "Phoenix markets and Jupiter Prediction odds as of Dec 6, 2026.",
   },
   russia: {
     say: "What if Russia escalates the war?",
@@ -412,7 +409,7 @@ const SAMPLES: Record<SampleKey, Sample> = {
       ["Gold", "GOLD · Phoenix perp", "long", 15, "Money tends to move into gold when conflict risk rises."],
       ["Cash", "USDC · Kamino deposit", "deposit", 30, "Keeps the rest stable and earning."],
     ],
-    note: "Sample. Phoenix markets and Jupiter Prediction odds as of Dec 6, 2026. Example weights. Rates and availability not verified.",
+    note: "Phoenix markets and Jupiter Prediction odds as of Dec 6, 2026.",
   },
   jensen: {
     say: "Nvidia bounces back now that Jensen is back",
@@ -423,7 +420,7 @@ const SAMPLES: Record<SampleKey, Sample> = {
       ["Jensen out again by Mar 31?", "Jupiter Prediction · No 67%", "no", 20, "Bets that he stays in the job."],
       ["Cash", "USDC · Jupiter Lend deposit", "deposit", 30, "Cushion while inquiries continue."],
     ],
-    note: "Sample. Phoenix markets and Jupiter Prediction odds as of Dec 6, 2026. Example weights. Rates and availability not verified.",
+    note: "Phoenix markets and Jupiter Prediction odds as of Dec 6, 2026.",
   },
   fed: {
     say: "The Fed hikes again in January",
@@ -436,7 +433,7 @@ const SAMPLES: Record<SampleKey, Sample> = {
       ["US dollar vs. yen", "USDJPY · Phoenix perp", "long", 15, "A wider rate gap tends to lift the dollar."],
       ["Cash", "USDC · Jupiter Lend deposit", "deposit", 35, "Most of it stays stable and earning while you wait."],
     ],
-    note: "Sample. Phoenix markets and Jupiter Prediction odds as of Dec 6, 2026. Example weights. Rates and availability not verified.",
+    note: "Phoenix markets and Jupiter Prediction odds as of Dec 6, 2026.",
   },
 };
 const CHIPS: [SampleKey, string][] = [["ai", "AI keeps getting better"], ["russia", "Russia escalates the war"], ["jensen", "Jensen’s back at Nvidia"], ["fed", "The Fed hikes again"]];

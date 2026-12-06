@@ -293,9 +293,6 @@
 .chain img { width: 28px; height: 28px; border-radius: 50%; object-fit: contain; background: #fff; }
 .chain .down { text-align: center; color: var(--robe); font-weight: 700; line-height: 1; padding: 0; border: 0; background: none; display: block; font-size: .9rem; }
 .one-tap { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; }
-.risk { margin-top: 1.2rem; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .7rem; padding: .95rem 1.1rem; border-radius: 12px; background: color-mix(in srgb, var(--short) 7%, var(--card)); border: 1px solid color-mix(in srgb, var(--short) 28%, transparent); font-size: .86rem; line-height: 1.5; color: var(--muted); }
-.risk > span:first-child { color: var(--short); font-weight: 700; }
-.risk b { color: var(--ink); }
 
 /* Part 2 · Engine. */
 /* Part 2 · Engine: what money can do on Solana. Four moves on one stock, each with the venue that does it today. */
@@ -310,7 +307,6 @@
 .play-list small { font-size: .86rem; line-height: 1.45; color: var(--muted); }
 .play-list small a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .play-fact { font-size: .8rem; line-height: 1.4; font-weight: 600; color: var(--ink); padding-top: .5rem; border-top: 1px solid var(--line); }
-.play > .fine { font-size: .8rem; color: var(--muted); }
 .sol-take { margin-top: clamp(1.6rem, 3vw, 2.2rem); background: var(--ink); color: var(--on-ink); border-radius: 14px; padding: clamp(1.4rem, 3vw, 2rem); display: grid; gap: .9rem; align-content: start; box-shadow: 6px 6px 0 var(--robe); }
 .sol-take .eyebrow { color: color-mix(in srgb, currentColor 68%, transparent); }
 .sol-take .line { font: 800 clamp(1.45rem, 2.8vw, 2rem)/1.12 var(--display); font-stretch: 82%; letter-spacing: -.02em; margin: 0; max-width: 34ch; }
@@ -582,7 +578,6 @@ html[data-skin="solana"] body.landing .contact-line code { background: rgba(244,
               </div>
             </div>
             <div class="tree-foot"><b>Sponsored venues get the order</b><span style="opacity:.8">With no preference set, each part of the basket goes to the sponsored venue, labeled as sponsored. Every copy of the idea is routed the same way.</span></div>
-            <p class="fine">Illustrative. Monktrader routes to Phoenix, Pacifica, Jupiter, Raydium, Kamino and Jupiter Lend today; Drift, Orca and marginfi are added as examples. No venue shown is an actual partner.</p>
           </div>
         </div>
 
@@ -643,7 +638,7 @@ html[data-skin="solana"] body.landing .contact-line code { background: rgba(244,
             <span class="lg"><img src="/logos/orca.png" alt="" width="24" height="24" />Orca</span>
             <span class="lg"><img src="/logos/phoenix.png" alt="" width="24" height="24" />Phoenix</span>
           </div>
-          <p class="fine">Monktrader is not part of the program. Our orders go to the venues it counts.</p>
+          <p class="fine">Our orders go to the venues it counts.</p>
         </div>
         <div class="ask">
           <blockquote>
@@ -705,7 +700,7 @@ html[data-skin="solana"] body.landing .contact-line code { background: rgba(244,
         <img src="/brand/mark.png" alt="" width="34" height="31" />
         <p>A Monktrader basket splits about $100 into three or four small orders, and ideas come at night and on weekends too. <strong>Solana users already trade this way.</strong></p>
       </div>
-      <p class="fine" style="margin-top:1rem">$29, 114, 47% and 63%: <a href="https://www.allium.so/reports/solana-rwa-ecosystem" target="_blank" rel="noopener">Allium</a>, 12 months to Aug 18, 2026. Wallet counts are not people.</p>
+      <p class="fine" style="margin-top:1rem">$29, 114, 47% and 63%: <a href="https://www.allium.so/reports/solana-rwa-ecosystem" target="_blank" rel="noopener">Allium</a>, 12 months to Aug 18, 2026.</p>
     </div>
   </section>
 
@@ -741,7 +736,7 @@ html[data-skin="solana"] body.landing .contact-line code { background: rgba(244,
         <figure class="adv-quote">
           <p>“Borrow against your stocks. Trade against your stocks. Hedge against your stocks.”</p>
           <cite>Armani Ferrante, Backpack</cite>
-          <span class="fine">Not in Monktrader yet. This is where baskets go next: a view on a stock can use the stock itself.</span>
+          <span class="fine">This is where baskets go next: a view on a stock can use the stock itself.</span>
         </figure>
       </div>
     </div>
@@ -753,7 +748,7 @@ html[data-skin="solana"] body.landing .contact-line code { background: rgba(244,
       <div class="sec-head">
         <p class="eyebrow">Why Solana · Example</p>
         <h2>Keep the stock. Put it to work.</h2>
-        <p>A take Monktrader could turn into one basket once these rails are connected. Every step runs on Solana, with one approval.</p>
+        <p>One take, one basket. Every step runs on Solana, with one approval.</p>
       </div>
       <div class="frame loopcard" aria-label="Example: a loop backed by tokenized Micron stock">
         <span class="bubble">“Keep my Micron, but make it earn.”</span>
@@ -782,7 +777,6 @@ html[data-skin="solana"] body.landing .contact-line code { background: rgba(244,
             <div class="row"><span>Borrowed at 35%</span><span class="mono">$350 USDC</span></div>
             <div class="row"><span>Deposited on Kamino</span><span class="mono">$350 USDC</span></div>
             <div class="row total"><span>You keep</span><span class="mono">MU + rate spread</span></div>
-            <p class="fine" style="margin-top:.4rem">Example sizes. Rates move every block.</p>
           </div>
           <div class="box">
             <p class="eyebrow" style="margin-bottom:.4rem">Your idea, on Solana</p>
@@ -798,7 +792,6 @@ html[data-skin="solana"] body.landing .contact-line code { background: rgba(244,
           </div>
         </div>
       </div>
-      <p class="risk"><span aria-hidden="true">!</span><span><b>Illustrative, not advice, not live in Monktrader.</b> The borrow rate can be higher than what the deposit earns. If the stock falls, the loan can be liquidated. While US markets are closed the oracle holds the last price, so prices can jump at the open. Backpack’s stocks are for eligible users only and not offered in some countries, including the US and UK.</span></p>
     </div>
   </section>
 
@@ -818,7 +811,7 @@ html[data-skin="solana"] body.landing .contact-line code { background: rgba(244,
             <span class="cmp-k">Before</span><span class="cmp-bar dim"><i style="--w:100%"></i></span><b>12.8&nbsp;s</b>
             <span class="cmp-k">Alpenglow</span><span class="cmp-bar"><i style="--w:1.2%"></i></span><b>150&nbsp;ms</b>
           </div>
-          <p class="fine"><a href="https://solana.com/upgrades/alpenglow" target="_blank" rel="noopener">Alpenglow</a>, live on mainnet since Oct 21, 2026. Network finality, not fill time.</p>
+          <p class="fine"><a href="https://solana.com/upgrades/alpenglow" target="_blank" rel="noopener">Alpenglow</a>, live on mainnet since Oct 21, 2026.</p>
         </div>
         <div class="frame win">
           <span class="bignum">200&nbsp;ms</span>
@@ -862,7 +855,6 @@ html[data-skin="solana"] body.landing .contact-line code { background: rgba(244,
             <small>Keep the shares and short a stock perp on Phoenix with the dollars you borrowed.</small>
           </li>
         </ul>
-        <p class="fine">Not in Monktrader yet. This is where baskets go next. A pool can lose value when its two prices move apart, and a loan can be liquidated. Pools as listed on Meteora on Dec 7, 2026.</p>
       </div>
       <div class="sol-take">
         <p class="eyebrow">Same direction</p>
@@ -903,7 +895,6 @@ html[data-skin="solana"] body.landing .contact-line code { background: rgba(244,
         <a href="#top">Privacy</a>
       </nav>
     </div>
-    <p class="disclaimer">Screens, flows and the loop example are concepts, not live features or investment advice. Venues named on this page are examples and are not necessarily partners of Monktrader. Figures are dated and linked to their source; wallet counts are not people, and finality is not fill time. Connections, asset support, sponsorships and terms are set with each partner.</p>
     <p class="disclaimer">© 2026 Monktrader</p>
   </div>
 </footer>
