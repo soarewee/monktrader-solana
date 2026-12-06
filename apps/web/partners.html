@@ -99,17 +99,51 @@
 .venue-box .checks .v { color: var(--long); }
 .adds { display: flex; gap: .4rem; flex-wrap: wrap; }
 
-.tree { padding: 1.3rem; display: grid; gap: 1rem; }
-.post { border: 1px solid var(--line-strong); border-radius: 12px; padding: .8rem 1rem; display: grid; gap: .3rem; }
+/* One idea branching to sponsored venues (deck image 13). The post, a trunk that splits three ways, and per branch:
+   the kind, the sponsored venue large, then the venues it was picked from, the chosen one lit. Lines are borders and
+   pseudo-elements so the tree reflows with the frame. */
+.tree { --stem: 14px; --tree-line: var(--line-strong); --tree-gap: .5rem; padding: 1.3rem; display: grid; gap: 1rem; container-type: inline-size; }
+.post { border: 1px solid var(--line-strong); border-radius: 12px; padding: .8rem 1rem; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .75rem; align-items: start; background: var(--card); }
+.post-av { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--long); color: #fff; font-weight: 700; font-size: .9rem; }
+.post-text { display: grid; gap: .25rem; min-width: 0; }
 .post .who { font-size: .8rem; color: var(--muted); }
-.post b { font-size: 1.02rem; }
-.branches { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
-.branch { display: grid; gap: .45rem; justify-items: center; text-align: center; }
-.branch .kind { font: 600 .64rem/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; background: var(--ink); color: var(--on-ink); border-radius: 999px; padding: .35rem .55rem; }
-.branch .pick { width: 100%; border: 2px solid var(--long); border-radius: 12px; padding: .7rem .4rem; display: grid; gap: .35rem; justify-items: center; background: color-mix(in srgb, var(--long) 7%, var(--card)); }
-.branch .pick b { font-size: .92rem; }
-.branch .others { font-size: .72rem; color: var(--muted); line-height: 1.35; }
+.post .who b { color: var(--ink); font-size: .82rem; }
+.post-say { font-size: 1.02rem; }
+.branches { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--tree-gap); margin-top: calc(var(--stem) * 2 - 1rem + 4px); }
+.branches::before { content: ""; position: absolute; top: calc(-1 * var(--stem)); left: calc((100% - 2 * var(--tree-gap)) / 6); right: calc((100% - 2 * var(--tree-gap)) / 6); height: 2px; background: var(--tree-line); }
+.branches::after { content: ""; position: absolute; top: calc(-2 * var(--stem) - 4px); left: calc(50% - 1px); width: 2px; height: calc(var(--stem) + 4px); background: var(--tree-line); }
+.branch { position: relative; display: grid; justify-items: center; text-align: center; min-width: 0; }
+.branch::before { content: ""; position: absolute; top: calc(-1 * var(--stem)); left: calc(50% - 1px); width: 2px; height: var(--stem); background: var(--tree-line); }
+.branch .kind { font: 600 .64rem/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; background: var(--ink); color: var(--on-ink); border-radius: 999px; padding: .4rem .7rem; white-space: nowrap; }
+.branch .stem { display: block; width: 2px; height: var(--stem); background: var(--long); }
+.pick { display: grid; justify-items: center; gap: .35rem; }
+.pick img { width: clamp(48px, 9vw, 68px); height: clamp(48px, 9vw, 68px); border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 3px var(--long), 0 0 0 9px color-mix(in srgb, var(--long) 16%, transparent); margin: 9px 0 .25rem; }
+.pick b { font-size: 1rem; line-height: 1.1; }
+.pick .pill { font-size: .58rem; }
+/* The venues the order could go to. A bracket joins them under the stem; the sponsored one sits in the middle, lit. */
+.alts { position: relative; list-style: none; margin: 0; padding: var(--stem) 0 0; width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
+.alts::before { content: ""; position: absolute; top: 0; left: calc((100% - 4px) / 6); right: calc((100% - 4px) / 6); height: var(--stem); border: 1.5px solid var(--tree-line); border-bottom: 0; border-radius: 6px 6px 0 0; }
+.alts li { position: relative; display: grid; justify-items: center; align-content: start; gap: .3rem; min-width: 0; }
+.alts li.on::before { content: ""; position: absolute; top: calc(-1 * var(--stem)); left: calc(50% - 1px); width: 2px; height: var(--stem); background: var(--long); }
+.alts img, .alts i { width: clamp(26px, 4.6vw, 36px); height: clamp(26px, 4.6vw, 36px); border-radius: 50%; object-fit: cover; }
+.alts img { filter: grayscale(1); opacity: .5; box-shadow: 0 0 0 2px var(--line-strong); }
+.alts li.on img { filter: none; opacity: 1; box-shadow: 0 0 0 2px var(--long), 0 0 0 5px color-mix(in srgb, var(--long) 16%, transparent); }
+.alts span { font-size: .62rem; line-height: 1.2; color: var(--muted); overflow-wrap: anywhere; }
+.alts li.on span { color: var(--ink); font-weight: 700; }
+/* The open slot: where a new partner would sit. */
+.alts li.open i { display: grid; place-items: center; font: 600 1rem/1 var(--mono); font-style: normal; color: var(--robe); border: 1.5px dashed var(--robe); background: color-mix(in srgb, var(--robe) 6%, transparent); box-sizing: border-box; }
+.alts li.open span { color: var(--robe); font-weight: 600; }
+/* On a phone a small circle is too narrow for its name: the names go (the big logo above already says which one
+   was picked, and the note below says what the dashed slot is). Each circle keeps its name as a tooltip. */
+@container (max-width: 460px) {
+  .alts span { display: none; }
+  .alts { padding-bottom: .1rem; }
+  .alts img, .alts i { width: 24px; height: 24px; }
+  .alts li.on img { box-shadow: 0 0 0 2px var(--long), 0 0 0 4px color-mix(in srgb, var(--long) 16%, transparent); }
+}
 .tree-foot { background: var(--ink); color: var(--on-ink); border-radius: 12px; padding: .9rem 1rem; font-size: .88rem; display: grid; gap: .3rem; }
+.mini-basket .row > span:first-child { display: inline-flex; align-items: center; gap: .5rem; }
+.mini-basket .row img { width: 20px; height: 20px; border-radius: 50%; object-fit: contain; background: #fff; }
 
 .ledger { padding: 1.3rem; display: grid; gap: .2rem; }
 .ledger .row { font-size: .92rem; }
@@ -420,9 +454,9 @@ html[data-skin="solana"] body.landing .contact-line code { background: rgba(244,
             <div class="idea-in">“AI will keep getting better.”</div>
             <div class="mini-basket">
               <p class="fine" style="padding-top:.4rem">Basket · 3 positions</p>
-              <div class="row"><span>Salesforce</span><span class="pill pill-short">Short</span></div>
-              <div class="row"><span>IBM</span><span class="pill pill-short">Short</span></div>
-              <div class="row"><span>NVIDIA</span><span class="pill pill-long">Long</span></div>
+              <div class="row"><span><img src="/logos/assets/crm.svg" alt="" width="20" height="20" />Salesforce</span><span class="pill pill-short">Short</span></div>
+              <div class="row"><span><img src="/logos/assets/ibm.svg" alt="" width="20" height="20" />IBM</span><span class="pill pill-short">Short</span></div>
+              <div class="row"><span><img src="/logos/assets/nvda.svg" alt="" width="20" height="20" />NVIDIA</span><span class="pill pill-long">Long</span></div>
             </div>
             <div class="chat-line"><span class="ai">Monktrader: Where should I trade?</span><span class="me">Me: Anywhere is fine.</span></div>
             <div class="arrow">↓ Routed via partner API</div>
@@ -448,19 +482,52 @@ html[data-skin="solana"] body.landing .contact-line code { background: rgba(244,
               <p>One idea splits across perp DEXs, token swaps and deposits on Solana. Where the user hasn’t chosen a venue, each branch goes to its sponsored partner first, labeled as sponsored. Every time someone copies the basket, the orders follow the same path, so the further an idea spreads, the more orders reach you.</p>
             </div>
           </div>
-          <div class="frame tree" aria-label="Example: one idea branching to sponsored venues">
+          <div class="frame tree" aria-label="Example: one idea branching to sponsored venues on Solana">
             <div class="post">
-              <span class="who">@sora · posted 5d ago · copied by friends</span>
-              <b>“AI will keep getting better.”</b>
-              <span class="fine">Perps + tokens + deposit</span>
+              <span class="post-av" aria-hidden="true">S</span>
+              <div class="post-text">
+                <span class="who"><b>@sora</b> · posted 5d ago · copied by friends</span>
+                <b class="post-say">“AI will keep getting better.”</b>
+                <span class="fine">Perps + tokens + deposit</span>
+              </div>
             </div>
             <div class="branches">
-              <div class="branch"><span class="kind">Perp DEX</span><div class="pick"><b>Phoenix</b><span class="pill pill-long">Sponsored</span></div><span class="others">Pacifica</span></div>
-              <div class="branch"><span class="kind">Token</span><div class="pick"><b>Jupiter</b><span class="pill pill-long">Sponsored</span></div><span class="others">Raydium</span></div>
-              <div class="branch"><span class="kind">Deposit</span><div class="pick"><b>Kamino</b><span class="pill pill-long">Sponsored</span></div><span class="others">Jupiter Lend</span></div>
+              <div class="branch">
+                <span class="kind">Perp DEX</span>
+                <span class="stem"></span>
+                <div class="pick"><img src="/logos/phoenix.png" alt="" width="68" height="68" /><b>Phoenix</b><span class="pill pill-long">Sponsored</span></div>
+                <span class="stem"></span>
+                <ul class="alts" aria-label="Perp DEX venues">
+                  <li title="Pacifica"><img src="/logos/pacifica.png" alt="" width="36" height="36" /><span>Pacifica</span></li>
+                  <li class="on" title="Phoenix"><img src="/logos/phoenix.png" alt="" width="36" height="36" /><span>Phoenix</span></li>
+                  <li class="open" title="Your venue"><i aria-hidden="true">+</i><span>Your venue</span></li>
+                </ul>
+              </div>
+              <div class="branch">
+                <span class="kind">Token swap</span>
+                <span class="stem"></span>
+                <div class="pick"><img src="/logos/jupiter.png" alt="" width="68" height="68" /><b>Jupiter</b><span class="pill pill-long">Sponsored</span></div>
+                <span class="stem"></span>
+                <ul class="alts" aria-label="Token swap venues">
+                  <li title="Raydium"><img src="/logos/raydium.png" alt="" width="36" height="36" /><span>Raydium</span></li>
+                  <li class="on" title="Jupiter"><img src="/logos/jupiter.png" alt="" width="36" height="36" /><span>Jupiter</span></li>
+                  <li class="open" title="Your venue"><i aria-hidden="true">+</i><span>Your venue</span></li>
+                </ul>
+              </div>
+              <div class="branch">
+                <span class="kind">Deposit</span>
+                <span class="stem"></span>
+                <div class="pick"><img src="/logos/kamino.png" alt="" width="68" height="68" /><b>Kamino</b><span class="pill pill-long">Sponsored</span></div>
+                <span class="stem"></span>
+                <ul class="alts" aria-label="Deposit venues">
+                  <li title="Jupiter Lend"><img src="/logos/jupiter.png" alt="" width="36" height="36" /><span>Jupiter Lend</span></li>
+                  <li class="on" title="Kamino"><img src="/logos/kamino.png" alt="" width="36" height="36" /><span>Kamino</span></li>
+                  <li class="open" title="Your venue"><i aria-hidden="true">+</i><span>Your venue</span></li>
+                </ul>
+              </div>
             </div>
-            <div class="tree-foot"><b>Sponsored venues get the order</b><span style="opacity:.8">With no preference set, each part of the basket goes to the sponsored venue. Every copy is routed the same way, so a fun idea keeps sending new orders.</span></div>
-            <p class="fine">Illustrative. Venues and sponsorships shown are examples, not actual partners.</p>
+            <div class="tree-foot"><b>Sponsored venues get the order</b><span style="opacity:.8">With no preference set, each part of the basket goes to the sponsored venue, labeled as sponsored. Every copy of the idea is routed the same way, so a fun idea keeps sending new orders. The open slot in each branch is where your venue would sit.</span></div>
+            <p class="fine">Illustrative. Every venue shown is one Monktrader can route to on Solana; the sponsorships are examples, not actual partners.</p>
           </div>
         </div>
 
