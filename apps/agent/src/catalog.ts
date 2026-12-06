@@ -42,6 +42,8 @@ export interface PredictionMarket {
 export interface Listing {
   ticker: string;
   assetClass: AssetClass;
+  /** Set when the same ticker is listed as two different things, so they can be told apart (BP: oil company or Backpack token). */
+  name?: string;
 }
 
 export interface Catalog {
@@ -306,7 +308,7 @@ export function backendCatalog(config: { backendUrl: string; fallback: Catalog; 
   return {
     async listed() {
       try {
-        const { listings } = await get<{ listings: { ticker: string; assetClass: string }[] }>("/v1/catalog/listed");
+        const { listings } = await get<{ listings: { ticker: string; assetClass: string; name?: string }[] }>("/v1/catalog/listed");
         const usable = listings.filter((l): l is Listing => known(l.assetClass) && fxKnown(l));
         if (usable.length) return usable;
       } catch {

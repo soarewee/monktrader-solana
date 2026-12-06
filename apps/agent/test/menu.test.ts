@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { propose } from "../src/agent.js";
 import { staticCatalog } from "../src/catalog.js";
 import type { ReadyIntent } from "../src/intent.js";
-import { fitToMenu, menuText, onMenu } from "../src/research.js";
+import { fitToMenu, fixKind, menuText, onMenu } from "../src/research.js";
 import { TSLA_PERP, pages, scriptedModel } from "./fixture.js";
 
 /** "AI will get too good": the model's first ideas are mid-caps no venue lists. */
@@ -65,15 +65,40 @@ describe("the model is held to what we can trade", () => {
       ["short-adbe", "stands in for Figma: AI image and design tools hit creative software"],
       ["long-nvda", "more AI needs more chips"],
     ]);
-    expect(proposal.dropped.slice(0, 2)).toEqual([
-      { entity: "Duolingo", side: "short", reason: "not listed on any venue we trade on" },
-      { entity: "Figma", side: "short", reason: "not listed on any venue we trade on" },
-    ]);
-    // The model was shown the menu and what was missing.
-    const asked = model.calls.find((c) => c.includes("Tradeable tickers:"))!;
+    // The model's own ideas that are not listed are not reported: the user never asked for them.
+    expect(proposal.dropped.filter((d) => d.reason === "not listed on any venue we trade on")).toEqual([]);
+    // The first ask already carries the menu, so ideas start from what can be traded.
+    expect(model.calls.find((c) => c.includes("Tradeable tickers:"))).not.toContain("Listed ideas");
+    // The refit was shown the menu and what was missing.
+    const asked = model.calls.find((c) => c.includes("Listed ideas (keep these):"))!;
     expect(asked).toContain("Stocks and indices: ADBE, IBM, NVDA");
     expect(asked).toContain("- Duolingo (DUOL), short: AI tutors replace language apps");
     expect(asked).toContain("Listed ideas (keep these):\n- NVIDIA (NVDA), long");
+  });
+
+  it("reports as not listed only what the user named, and reads a listed ticker under the menu's kind", async () => {
+    const menu = await CATALOG.listed();
+    const named: ReadyIntent = { ...intent, theme: "Figma eats Adobe" };
+    const model = scriptedModel({ intent: () => ({}), links: [], citations: {}, refit: () => [ADOBE] });
+    expect((await fitToMenu(model, menu, named, IDEAS)).dropped).toEqual([
+      { entity: "Figma", side: "short", reason: "not listed on any venue we trade on" },
+    ]);
+    // NVDA is listed with the stocks; calling it a token does not make it unlisted.
+    const miscalled = { ...IDEAS[2], kind: "token" as const };
+    expect(fixKind(miscalled, menu).kind).toBe("company");
+    expect(fixKind({ ...miscalled, tickers: ["NOPE"] }, menu).kind).toBe("token");
+  });
+
+  it("tells apart a ticker that is two different things, and still matches it as written on the menu", () => {
+    const menu = [
+      { ticker: "BP", assetClass: "equity" as const },
+      { ticker: "BP", assetClass: "crypto" as const, name: "Backpack" },
+      { ticker: "NVDA", assetClass: "equity" as const },
+    ];
+    const text = menuText(menu);
+    expect(text).toContain("Stocks and indices: BP (the equity of that ticker), NVDA");
+    expect(text).toContain("Crypto: BP (Backpack)");
+    expect(onMenu({ tickers: ["BP (Backpack)"], kind: "token" }, menu)).toBe(true);
   });
 
   it("lets nothing through that is not on the menu, whatever the model answers", async () => {
@@ -100,7 +125,7 @@ describe("the model is held to what we can trade", () => {
     const proposal = await propose({ model, searcher: SEARCH, catalog: CATALOG }, intent);
     expect(proposal.legs.map((l) => l.id)).toEqual(["long-nvda", "long-ibm"]);
     expect(proposal.dropped.map((d) => [d.entity, d.reason])).toContainEqual(["Adobe", "no source we could verify for this link"]);
-    const second = model.calls.filter((c) => c.includes("Tradeable tickers:"))[1];
+    const second = model.calls.filter((c) => c.includes("Listed ideas (keep these):"))[1];
     expect(second).toContain("Already tried and rejected, do not propose again:\n- Adobe: no source we could verify for this link");
     expect(round).toBe(2);
   });

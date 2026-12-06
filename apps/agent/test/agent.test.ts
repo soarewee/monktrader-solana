@@ -44,9 +44,9 @@ describe("take → basket", () => {
   it("keeps only legs with a source we fetched and a venue that lists them", async () => {
     const { proposal } = await elonProposal();
     expect(proposal.legs.map((leg) => leg.id)).toEqual(["long-tsla", "long-doge"]);
-    // The unlisted company goes before any source is looked up; the made-up link fails the source check.
+    // The unlisted company goes before any source is looked up, and quietly: the user never asked for it by name.
+    // The made-up link fails the source check.
     expect(proposal.dropped).toEqual([
-      { entity: "The Boring Company", side: "long", reason: "not listed on any venue we trade on" },
       { entity: "McDonald's", side: "long", reason: "no source we could verify for this link" },
     ]);
     expect(proposal.basket.legs[0]).toEqual({

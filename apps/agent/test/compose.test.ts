@@ -39,6 +39,19 @@ describe("compose", () => {
     expect(checkBasket(proposal.basket)).toEqual([]);
   });
 
+  it("does not list as left out what made the basket, and lists an asset dropped twice once", () => {
+    const proposal = compose(intent(100), three(), [
+      { entity: "Tesla", side: "long", reason: "not listed on any venue we trade on" },
+      { entity: "Gold", side: "long", reason: "not listed on any venue we trade on" },
+      { entity: "Gold", side: "long", reason: "no source we could verify for this link" },
+      { entity: "Tesla", side: "short", reason: "can only be shorted through a perp, and none is listed" },
+    ]);
+    expect(proposal.dropped).toEqual([
+      { entity: "Gold", side: "long", reason: "no source we could verify for this link" },
+      { entity: "Tesla", side: "short", reason: "can only be shorted through a perp, and none is listed" },
+    ]);
+  });
+
   it("moves a long to a venue with a lower minimum before cutting legs", () => {
     // $8 each: under Hyperliquid's $10. Tesla can go to the xStock ($1 minimum); Dogecoin has nowhere to go.
     const proposal = compose(intent(24), [leg(TSLA_PERP, "Tesla", [TSLA_X]), leg(MCD_X, "McDonald's"), leg(DOGE_PERP, "Dogecoin")]);

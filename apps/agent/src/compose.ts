@@ -254,8 +254,25 @@ function build(intent: ReadyIntent, legs: ProposedLeg[], dropped: DroppedLink[],
       legs: legs.map(toBasketLeg),
     },
     legs,
-    dropped,
+    dropped: leftOut(legs, dropped),
   };
+}
+
+/**
+ * What the user reads under "Left out". An idea can be dropped under one ticker ("XAU: not listed") and then come
+ * back from the menu under another and make the basket, so anything that is in the basket is not left out. An
+ * asset dropped twice is listed once, with the later (more specific) reason.
+ */
+function leftOut(legs: ProposedLeg[], dropped: DroppedLink[]): DroppedLink[] {
+  const key = (entity: string, side: string) => `${entity.trim().toLowerCase()}|${side}`;
+  const held = new Set(legs.map((leg) => key(leg.entity, leg.side)));
+  const last = new Map<string, DroppedLink>();
+  for (const d of dropped) {
+    const k = key(d.entity, d.side);
+    last.delete(k);
+    if (!held.has(k)) last.set(k, d);
+  }
+  return [...last.values()];
 }
 
 /** An edit keeps how the take was read. */

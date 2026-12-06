@@ -91,7 +91,7 @@ Return JSON: { "links": [ {
   "tickers": tickers it trades under, most common first,
   "path": the chain from the theme to the entity, e.g. ["Elon Musk", "CEO of", "Tesla"],
   "side": "long" or "short" for this entity given the user's stance,
-  "why": one short line the user will read as the reason this is in the basket,
+  "why": one sentence the user reads as the reason this is in the basket (see the rules for "why"),
   "query": a web search that finds a page stating this relationship
 } ] }
 
@@ -103,12 +103,31 @@ Rules:
   guess from a name. Write "path" and "query" in its plain words, never the slang, and point "query" at the page
   that states the condition (the person's own page), not the company's page.
 - "side" follows the user's stance: a short take shorts what the theme stands for and may go long what benefits.
-- Leave out anything the user excluded.`;
+- Leave out anything the user excluded.
+- "entity" is the name people call it ("long-dated US Treasuries", "Bitcoin", "copper"), never the bare ticker:
+  sources are searched and checked by that name.
+- A ticker shown with a name in brackets is that thing and nothing else: "BP (Backpack)" under Crypto is the
+  Backpack token, not the oil company.
+- When a list of tradeable tickers is given, pick from it: write "tickers" exactly as listed and use the kind its
+  heading stands for (stocks, funds and indices are "company"). A name that is not on the list goes in only when the
+  user named it themselves. A short list of names that fit beats a long one padded with loose connections.
 
-export async function expandTheme(model: Model, intent: Intent, reading?: string): Promise<Link[]> {
+Rules for "why":
+- Say what happens to this asset if the take plays out, and through what: who buys or sells more of it, what gets
+  repriced, whose costs or sales change. One sentence, in the words you would use with a friend.
+- Never define the asset ("gold is a precious metal", "a classic store of value", "a key industrial metal") and
+  never restate the take. The user knows what gold is and what they just said.
+- No filler: not "poised to", "set to gain", "benefits from the trend", "plays a key role", "a direct play on".
+- If the user named the asset themselves, do not justify it: say what would move it most from here.
+- "query" must find reporting or data on that mechanism (news, a filing, an analyst note), never an encyclopedia
+  entry about the asset.`;
+
+export async function expandTheme(model: Model, intent: Intent, reading?: string, menu?: Listing[]): Promise<Link[]> {
+  // Shown the menu up front, the model builds from what can be traded instead of naming eight things we then drop.
+  const tradeable = menu?.length ? `\n\nTradeable tickers:\n${menuText(menu)}` : "";
   const { links } = await askJson(model, ExpansionSchema, {
     system: EXPAND_SYSTEM,
-    user: `Take: ${intent.theme}\n${reading ? `Read as: ${reading}\n` : ""}Stance: ${intent.stance}\nExclude: ${intent.exclude.join(", ") || "nothing"}`,
+    user: `Take: ${intent.theme}\n${reading ? `Read as: ${reading}\n` : ""}Stance: ${intent.stance}\nExclude: ${intent.exclude.join(", ") || "nothing"}${tradeable}`,
   });
   const excluded = intent.exclude.map(normalize);
   return links.filter((link) => !excluded.some((name) => name && normalize(link.entity).includes(name)));
@@ -277,10 +296,14 @@ const MENU_HEADINGS: [AssetClass, string][] = [
 /** The menu as the model reads it: tickers grouped by what they are. */
 export function menuText(menu: Listing[]): string {
   return MENU_HEADINGS.map(([assetClass, heading]) => {
+    // A ticker that is two different things on the menu is shown with what it is here: "BP (Backpack)".
+    const named = new Map(menu.filter((l) => l.assetClass === assetClass && l.name).map((l) => [l.ticker, l.name!]));
+    const sameTicker = (ticker: string) => menu.filter((l) => l.ticker === ticker).length > 1;
     const tickers = menu
       .filter((l) => l.assetClass === assetClass)
       .map((l) => l.ticker)
       .sort()
+      .map((ticker) => (named.has(ticker) ? `${ticker} (${named.get(ticker)})` : sameTicker(ticker) ? `${ticker} (the ${assetClass === "crypto" ? "token" : assetClass} of that ticker)` : ticker))
       // A currency ticker is shown with its pair and what going long means: "JPY" alone reads the wrong way round.
       .map((ticker) => (assetClass === "fx" && FX_PAIRS[ticker] ? `${ticker} [${FX_PAIRS[ticker].pair}: long = ${FX_PAIRS[ticker].long}]` : ticker));
     return tickers.length ? `${heading}: ${tickers.join(", ")}` : "";
@@ -291,8 +314,20 @@ export function menuText(menu: Listing[]): string {
 
 /** Is the link something on the menu, as the kind of thing the model says it is? */
 export function onMenu(link: Pick<Link, "tickers" | "kind">, menu: Listing[]): boolean {
-  const wanted = new Set(link.tickers.map((t) => t.trim().replace(/^\$/, "").toUpperCase()));
+  const wanted = new Set(link.tickers.map((t) => t.trim().replace(/^\$/, "").replace(/\s*\(.*$/, "").toUpperCase()));
   return menu.some((l) => wanted.has(l.ticker.toUpperCase()) && CLASSES_FOR_KIND[link.kind].includes(l.assetClass));
+}
+
+/**
+ * A ticker that is on the menu under another kind (the model calls TLT "macro"; we list it with the stocks) is still
+ * the thing we list, so the link takes the kind the menu has it under instead of being dropped as "not listed".
+ */
+export function fixKind<T extends Pick<Link, "tickers" | "kind">>(link: T, menu: Listing[]): T {
+  if (onMenu(link, menu)) return link;
+  const wanted = new Set(link.tickers.map((t) => t.trim().replace(/^\$/, "").replace(/\s*\(.*$/, "").toUpperCase()));
+  const listing = menu.find((l) => wanted.has(l.ticker.toUpperCase()));
+  const kind = listing && (Object.keys(CLASSES_FOR_KIND) as Link["kind"][]).find((k) => CLASSES_FOR_KIND[k].includes(listing.assetClass));
+  return kind ? { ...link, kind } : link;
 }
 
 const REFIT_SYSTEM = `You are fitting an investing basket to what can actually be traded. Some of the ideas below are not
@@ -305,7 +340,11 @@ and was missed.
 
 Return JSON: { "links": [ { "entity", "kind", "tickers", "path", "side", "why", "query" } ] } in the same format as the
 ideas, most important first, at most 8. "tickers" must come from the list. Every link is still checked against a
-source, so "query" must find a page that states the relationship in "path".`;
+source, so "query" must find a page that states the relationship in "path".
+
+"why" is one sentence the user reads: what happens to this asset if the take plays out, and through what. Never
+define the asset or restate the take, and no filler ("poised to", "set to gain", "a direct play on"). For a stand-in,
+say plainly what it stands in for.`;
 
 /**
  * Keeps the model inside the menu. Ideas that are listed stay; for the rest the model gets one chance to pick
@@ -318,13 +357,18 @@ export async function fitToMenu(
   ideas: Link[],
   tried: { entity: string; reason: string }[] = [],
 ): Promise<{ links: Link[]; dropped: DroppedLink[] }> {
+  ideas = ideas.map((idea) => fixKind(idea, menu));
   const listed = ideas.filter((idea) => onMenu(idea, menu));
   const missing = ideas.filter((idea) => !onMenu(idea, menu));
-  const dropped: DroppedLink[] = missing.map((idea) => ({
-    entity: idea.entity,
-    side: idea.side,
-    reason: "not listed on any venue we trade on",
-  }));
+  // Only what the user asked for by name is reported as not listed. The model's own ideas that we cannot trade
+  // were never promised to anyone, and a list of them reads as a list of failures.
+  const dropped: DroppedLink[] = missing
+    .filter((idea) => namedInTake(intent.theme, idea))
+    .map((idea) => ({
+      entity: idea.entity,
+      side: idea.side,
+      reason: "not listed on any venue we trade on",
+    }));
   if (missing.length === 0 && tried.length === 0) return { links: listed, dropped };
 
   const brief = (idea: Link) => `- ${idea.entity} (${idea.tickers.join("/")}), ${idea.side}: ${idea.why}`;
@@ -341,6 +385,7 @@ export async function fitToMenu(
   const answer = await askJson(model, ExpansionSchema, { system: REFIT_SYSTEM, user }).catch(() => undefined);
   const excluded = [...intent.exclude, ...tried.map((t) => t.entity)].map(normalize);
   const fitted = (answer?.links ?? [])
+    .map((link) => fixKind(link, menu))
     .filter((link) => onMenu(link, menu))
     .filter((link) => !excluded.some((name) => name && normalize(link.entity).includes(name)));
   // An empty or unusable answer must not cost us the ideas that were fine to begin with.
@@ -444,19 +489,21 @@ export async function research(
   intent: Intent,
 ): Promise<{ sourced: SourcedLink[]; dropped: DroppedLink[]; reading?: string }> {
   // A reading we could not get is not a reason to stop: the take is then checked in its own words.
-  const reading = await readTake(deps.model, intent.theme).catch(() => undefined);
+  // Without a menu (venue data unreachable) the ideas go through as they are and product mapping drops what is not listed.
+  const [reading, menu] = await Promise.all([
+    readTake(deps.model, intent.theme).catch(() => undefined),
+    deps.catalog ? deps.catalog.listed().catch(() => undefined) : undefined,
+  ]);
   // Two ways to candidates, side by side: pages that already gather the answer, and what the model knows.
   const [found, recalled] = await Promise.all([
     discover(deps.model, deps.searcher, intent, reading).catch(() => [] as SourcedLink[]),
-    expandTheme(deps.model, intent, reading),
+    expandTheme(deps.model, intent, reading, menu),
   ]);
   // What a page stated comes first; the model's own ideas fill in behind it.
   const proven = new Map(found.map((link) => [normalize(link.entity), link.evidence]));
   const ideas: Link[] = [...found.map(({ evidence: _evidence, ...link }) => link), ...recalled.filter((link) => !proven.has(normalize(link.entity)))];
   // What the source has to show: the take, and how we read it when it needed reading.
   const take = reading ? `${intent.theme}\nRead as: ${reading}` : intent.theme;
-  // Without a menu (venue data unreachable) the ideas go through as they are and product mapping drops what is not listed.
-  const menu = deps.catalog ? await deps.catalog.listed().catch(() => undefined) : undefined;
   const fitted = menu ? await fitToMenu(deps.model, menu, intent, ideas) : { links: ideas, dropped: [] };
   // Several links often share a search (the same "X mafia" page), so each query runs once.
   const searches = new Map<string, Promise<Doc[]>>();
