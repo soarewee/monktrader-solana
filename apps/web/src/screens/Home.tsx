@@ -237,13 +237,14 @@ export function Home() {
           <ul className="tiles">
             {FEATURES.map((f) => (
               <li key={f.tag} className="tile">
-                <div className="tile-art" style={{ background: f.color }}>
-                  <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true">{f.art}</svg>
+                <div className="tile-art" style={{ background: f.color }} aria-hidden="true">
+                  <div className={`fx fx-${f.tag.toLowerCase()}`}>{f.screen}</div>
                 </div>
                 <div className="tile-body"><p className="eyebrow">{f.tag}</p><h3>{f.title}</h3><p>{f.body}</p></div>
               </li>
             ))}
           </ul>
+          <p className="fine fx-note">Sample screens. Names, results and friends are examples.</p>
         </div>
       </section>
 
@@ -581,20 +582,98 @@ const VENUES: [string, string, boolean, string][] = [
    under the cards. */
 const SAYINGS = IDEAS;
 
-const FEATURES: { tag: string; title: string; body: string; color: string; art: React.ReactNode }[] = [
+/* Feature tiles. Each one shows the piece of the app that does it, drawn small with the app's own words: the amount
+   and "Fund it with" fields and the Activate dock (Take.tsx), the call receipt (#practice below), a friend's idea and
+   basket (the Energy and AI ideas in lib/ideas.ts), a take's result with its up/down strip (Takes.tsx), and the
+   "Change the split" row with its −/+ and "Bet against it" (Take.tsx LegRow). They are pictures, not controls, so
+   the whole screen is hidden from screen readers; the tile's words say what it does. Styles: .fx in home.css. */
+const A = (t: string) => `/logos/assets/${t}.svg`;
+
+/** A strip of positions: each segment as wide as its share, with its logo and a label over it. */
+function Strip({ parts }: { parts: [logo: string, label: string, grow: number, tone: string][] }) {
+  return (
+    <div className="fx-strip">
+      <div className="fx-strip-labels">{parts.map(([logo, label, grow, tone]) => <span key={label} className={tone} style={{ flexGrow: grow }}><Logo src={logo} /><b className="mono">{label}</b></span>)}</div>
+      <div className="fx-strip-bar">{parts.map(([, label, grow, tone]) => <i key={label} className={tone} style={{ flexGrow: grow }} />)}</div>
+    </div>
+  );
+}
+
+const FEATURES: { tag: string; title: string; body: string; color: string; screen: React.ReactNode }[] = [
   { tag: "Practice", title: "Practice first", body: "Try a basket with virtual money before using real funds.", color: "var(--t1)",
-    art: <><circle cx="32" cy="32" r="22" /><path d="M38 24c-1.5-2-4-3-6.5-3-4 0-6.5 2-6.5 5s3 4.5 7 5.5 7 2.5 7 5.5-3 5-7 5c-3 0-5.5-1-7-3M32 17v30" /></> },
+    screen: <>
+      <p className="fx-label"><span className="fx-num">1</span> How much</p>
+      <div className="fx-money"><span className="fx-field"><span className="muted">$</span>100</span>{[50, 100, 250, 500].map((n) => <span key={n} className={`fx-chip ${n === 100 ? "on" : ""}`}>${n}</span>)}</div>
+      <p className="fx-label"><span className="fx-num">2</span> Fund it with</p>
+      <div className="fx-seg"><span className="on">Practice money</span><span>Real money</span></div>
+      <div className="fx-dock"><b className="mono">$100</b><span className="fx-btn">Activate with practice money</span></div>
+      <p className="fx-fine">Practice money · real prices · nothing leaves your wallet</p>
+    </> },
   { tag: "Receipt", title: "“I told you” receipt", body: "Your call is saved with a timestamp. Share it with one link.", color: "var(--t2)",
-    art: <><path d="M18 10h28v44l-5-3-4 3-5-3-5 3-4-3-5 3z" /><path d="M24 22h16M24 30h16M24 38h9" /><circle cx="44" cy="44" r="7" /></> },
+    screen: <>
+      <div className="fx-head"><span className="fx-eyebrow">My call · Nov 25, 2026 · 9:14 AM</span></div>
+      <b className="fx-title">AI will keep getting better.</b>
+      <span className="stamp fx-stamp">Called it</span>
+      <p className="fx-result"><span className="fx-up">▲ +18.4%</span><span className="muted">since Nov 25</span></p>
+      <div className="fx-pos"><Logo src={A("ant")} /><span><b>Anthropic</b> <span className="muted mono">ANT</span></span><span className="pill pill-long">Long</span></div>
+      <div className="fx-pos"><Logo src={A("crm")} /><span><b>Salesforce</b> <span className="muted mono">CRM</span></span><span className="pill pill-short">Short</span></div>
+      <div className="fx-row"><span className="fx-btn"><LinkIcon />Copy link</span><span className="fx-btn line">Share to X</span></div>
+    </> },
   { tag: "Social", title: "See friends’ ideas", body: "See what friends believe and how they positioned it.", color: "var(--t3)",
-    art: <><circle cx="20" cy="40" r="7" /><circle cx="32" cy="44" r="7" /><circle cx="44" cy="40" r="7" /><path d="M14 12h36v14H30l-6 5v-5H14z" /></> },
+    screen: <>
+      <div className="fx-head"><span className="fx-eyebrow">Friends</span><span className="fx-new">2 new</span></div>
+      <div className="fx-post">
+        <span className="fx-av">S</span>
+        <div><p className="fx-who"><b>@sora</b><span className="muted"> · 2h</span></p><p className="fx-say">“Oil hits a record if Hormuz doesn’t reopen.”</p>
+          <span className="fx-pills"><span className="pill pill-long">↑ WTI</span><span className="pill pill-yes">Yes</span><span className="pill pill-long">↑ XAU</span></span></div>
+      </div>
+      <div className="fx-post">
+        <span className="fx-av alt">J</span>
+        <div><p className="fx-who"><b>@jay</b><span className="muted"> · 5h</span></p><p className="fx-say">“Which companies get hurt as AI improves?”</p>
+          <span className="fx-pills"><span className="pill pill-short">↓ CRM</span><span className="pill pill-short">↓ IBM</span><span className="pill pill-long">↑ NVDA</span></span></div>
+      </div>
+    </> },
   { tag: "Copy", title: "Copy in one tap", body: "Like a friend’s basket? Copy it as is, or tweak it first.", color: "var(--t4)",
-    art: <><rect x="14" y="18" width="26" height="32" rx="3" /><path d="M24 18v-4a2 2 0 0 1 2-2h22a2 2 0 0 1 2 2v28a2 2 0 0 1-2 2h-8" /></> },
+    screen: <>
+      <p className="fx-by"><span className="fx-av sm">S</span><b>@sora’s basket</b><span className="muted"> · copied 3 times</span></p>
+      <b className="fx-title">Oil hits a record if Hormuz doesn’t reopen.</b>
+      <Strip parts={[[A("wti"), "45%", 45, "c1"], [JUP, "30%", 30, "c2"], [A("gold"), "25%", 25, "c3"]]} />
+      <p className="fx-key"><span><i className="c1" />WTI crude oil</span><span><i className="c2" />Oil record · Yes</span><span><i className="c3" />Gold</span></p>
+      <div className="fx-row"><span className="fx-btn">Copy as is</span><span className="fx-btn line">Tweak first</span></div>
+    </> },
   { tag: "Track", title: "Track it together", body: "Follow the whole basket on one screen after you buy.", color: "var(--t5)",
-    art: <><rect x="10" y="14" width="44" height="36" rx="3" /><path d="M16 42l10-10 7 6 13-14" /><circle cx="46" cy="24" r="2.5" fill="currentColor" /></> },
+    screen: <>
+      <div className="fx-head"><span className="fx-eyebrow">Practice money</span><span className="fx-meta mono">$100 in · since Nov 25</span></div>
+      <b className="fx-title">AI will keep getting better.</b>
+      <p className="fx-figure">+$4.20<span className="fx-up">▲ +4.20%</span></p>
+      <Strip parts={[[A("ant"), "ANT", 25, "gain"], [A("skhy"), "SKHY", 20, "gain"], [A("crm"), "CRM", 20, "loss"], [JUP, "No", 15, "gain"], ["/logos/usdc.png", "USDC", 20, "flat"]]} />
+      <p className="fx-key"><span><i className="gain" />3 up</span><span><i className="loss" />1 down</span><span><i className="flat" />1 flat</span></p>
+      <p className="fx-eyebrow fx-own">What you own</p>
+      <div className="fx-pos"><Logo src={A("ant")} /><span><b>Anthropic</b> <span className="muted mono">ANT</span></span><span className="fx-up">▲ +9.10%</span></div>
+    </> },
   { tag: "Edit", title: "Make it yours", body: "Drop a pick, change weights, or flip the direction.", color: "var(--t6)",
-    art: <><path d="M12 20h40M12 32h40M12 44h40" /><circle cx="24" cy="20" r="4" fill="currentColor" /><circle cx="40" cy="32" r="4" fill="currentColor" /><circle cx="30" cy="44" r="4" fill="currentColor" /></> },
+    screen: <>
+      <div className="fx-head"><span className="fx-eyebrow">Change the split</span><span className="fx-linkbtn">Split evenly</span></div>
+      <div className="fx-leg">
+        <Logo src={A("ant")} ring="var(--b1)" />
+        <span className="fx-leg-name"><b>Anthropic</b><small className="muted"><span className="mono">ANT</span> · perp · Phoenix</small></span>
+        <span className="pill pill-long">long</span>
+        <b className="mono fx-w">25%</b>
+      </div>
+      <div className="fx-split"><span className="fx-step">−</span><span className="fx-slider" style={{ "--f": 0.25 } as React.CSSProperties}><i /></span><span className="fx-step">+</span></div>
+      <div className="fx-row"><span className="fx-btn line">Bet against it</span><span className="fx-btn line">Remove</span></div>
+      <div className="fx-leg fx-next">
+        <Logo src={A("skhy")} ring="var(--b2)" />
+        <span className="fx-leg-name"><b>SK hynix</b><small className="muted"><span className="mono">SKHY</span> · perp · Phoenix</small></span>
+        <span className="pill pill-long">long</span>
+        <b className="mono fx-w">20%</b>
+      </div>
+    </> },
 ];
+
+function LinkIcon() {
+  return <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M6.5 9.5l3-3M7 4.5l1.2-1.2a2.6 2.6 0 0 1 3.7 3.7L10.7 8.2M9 11.5l-1.2 1.2a2.6 2.6 0 0 1-3.7-3.7L5.3 7.8" /></svg>;
+}
 
 const RECEIPT: [string, string, Side, string][] = [
   ["Anthropic", "ANT", "long", "Long"], ["SK hynix", "SKHY", "long", "Long"],
