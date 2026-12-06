@@ -35,6 +35,10 @@ export interface PositionResult {
   /** When the price behind `pnlUsd` was read (ms), when the backend says. */
   markAt?: number;
   isPrediction: boolean;
+  /** Loop positions: how many times the money in it holds of the stock. */
+  leverage?: number;
+  /** lp and loop positions: what the money in earns (+) or pays (−) a year besides the price. */
+  carryApy?: number;
 }
 
 export interface BasketResult {
@@ -88,7 +92,9 @@ export function paperResults(rows: PaperRow[], takes: Take[]): BasketResult[] {
     for (const r of list) {
       const leg = take?.proposal?.legs.find((l) => l.id === r.legId);
       const prior = byLeg.get(r.legId);
-      const cost = r.size * r.entryPrice;
+      // What was put in: a loop holds `leverage` times that much of the stock.
+      const lev = r.leverage ?? 1;
+      const cost = (r.size * r.entryPrice) / lev;
       const pnl = r.pnlUsd ?? null;
       byLeg.set(r.legId, {
         legId: r.legId,
@@ -102,10 +108,12 @@ export function paperResults(rows: PaperRow[], takes: Take[]): BasketResult[] {
         costUsd: (prior?.costUsd ?? 0) + cost,
         pnlUsd: prior ? (prior.pnlUsd === null || pnl === null ? null : prior.pnlUsd + pnl) : pnl,
         // Bought more than once: the average price paid.
-        entryPrice: prior && prior.entryPrice > 0 ? (prior.costUsd + cost) / (prior.costUsd / prior.entryPrice + r.size) : r.entryPrice,
+        entryPrice: prior && prior.entryPrice > 0 ? ((prior.costUsd + cost) * lev) / ((prior.costUsd * lev) / prior.entryPrice + r.size) : r.entryPrice,
         mark: r.mark,
         markAt: r.markAt,
         isPrediction: !!r.outcome,
+        ...(r.leverage !== undefined ? { leverage: r.leverage } : {}),
+        ...(r.carryApy !== undefined ? { carryApy: r.carryApy } : {}),
       });
     }
     const opened = Math.min(...list.map((r) => toMs(r.openedAt)).filter(Number.isFinite));

@@ -37,6 +37,19 @@ export function NoAuthProvider({ children }: { children: React.ReactNode }) {
   return <Ctx.Provider value={NoAuth}>{children}</Ctx.Provider>;
 }
 
+/**
+ * Local development only (VITE_DEV_USER, and no VITE_PRIVY_APP_ID): logged in as `user` against a backend run with
+ * AUTH_MODE=dev, which takes `Bearer dev:<user>` and refuses to start in production. Practice money only: there is
+ * no wallet.
+ */
+export function DevAuthProvider({ user, children }: { user: string; children: React.ReactNode }) {
+  const value = useMemo<Auth>(
+    () => ({ ...NoAuth, configured: true, authenticated: true, label: `${user} (local)`, getToken: async () => `dev:${user}` }),
+    [user],
+  );
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
 export function PrivyAuthProvider({ children }: { children: React.ReactNode }) {
   const { ready, authenticated, user, login, logout, getAccessToken } = usePrivy();
   const { wallets, ready: walletsReady } = useWallets();

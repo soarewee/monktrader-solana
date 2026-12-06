@@ -38,6 +38,8 @@ export const VENUE_LOGOS: Record<string, string> = {
   jupiter: "/logos/jupiter.png",
   "jupiter-lend": "/logos/jupiter.png",
   kamino: "/logos/kamino.png",
+  "kamino-lend": "/logos/kamino.png",
+  meteora: "/logos/meteora.svg",
   raydium: "/logos/raydium.png",
   // Prediction markets are bought through Jupiter, but the market itself is Polymarket's (or Kalshi's).
   polymarket: "/logos/polymarket.png",

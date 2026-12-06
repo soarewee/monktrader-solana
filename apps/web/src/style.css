@@ -104,6 +104,10 @@ p { margin: 0; }
 .pill-long { color: var(--long); background: color-mix(in srgb, var(--long) 14%, transparent); }
 .pill-short { color: var(--short); background: color-mix(in srgb, var(--short) 14%, transparent); }
 .pill-yes, .pill-no { color: var(--predict); background: color-mix(in srgb, var(--predict) 14%, transparent); }
+.pill-lp, .pill-loop { color: var(--robe); background: color-mix(in srgb, var(--robe) 14%, transparent); }
+.pool-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.pool-pick { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pool-pick:hover, .pool-pick.on { border-color: var(--robe); }
 .pill-soft { color: var(--robe); background: var(--skin); }
 .chips { display: flex; flex-wrap: wrap; gap: .45rem; }
 .chips.center { justify-content: center; }

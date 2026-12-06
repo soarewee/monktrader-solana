@@ -5,7 +5,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { API_URL, PRIVY_APP_ID } from "./lib/api";
-import { NoAuthProvider, PrivyAuthProvider } from "./lib/auth";
+import { DevAuthProvider, NoAuthProvider, PrivyAuthProvider } from "./lib/auth";
 import { applySkin } from "./lib/skin";
 import "./style.css";
 import "./skin-solana.css";
@@ -30,6 +30,8 @@ const solanaRpcs = {
 };
 
 const root = createRoot(document.getElementById("root")!);
+/** Local development only: log in as this user against a backend with AUTH_MODE=dev (see DevAuthProvider). */
+const DEV_USER = ((import.meta.env.VITE_DEV_USER as string | undefined) ?? "").trim();
 
 // Every order is placed from the user's embedded Solana wallet, so it is created on login.
 root.render(
@@ -50,6 +52,10 @@ root.render(
           <App />
         </PrivyAuthProvider>
       </PrivyProvider>
+    ) : DEV_USER ? (
+      <DevAuthProvider user={DEV_USER}>
+        <App />
+      </DevAuthProvider>
     ) : (
       <NoAuthProvider>
         <App />

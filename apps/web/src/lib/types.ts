@@ -3,10 +3,13 @@
  * (apps/backend/docs/api.md). Kept by hand; if either side changes its contract, change it here too.
  */
 
-/** The backend's category rails; each picks the best venue for the product. */
-export type Rail = "perp" | "spot" | "earn" | "prediction";
+/**
+ * The backend's category rails; each picks the best venue for the product. `lp` (a Meteora pool, productId = the
+ * pool) and `loop` (a Kamino Lend loop, productId = the stock) put a stock to work; practice money only for now.
+ */
+export type Rail = "perp" | "spot" | "earn" | "prediction" | "lp" | "loop";
 /** Venues the backend routes to (a quote names the one it picked). */
-export type Venue = "jupiter" | "raydium" | "phoenix" | "pacifica" | "jupiter-lend" | "kamino";
+export type Venue = "jupiter" | "raydium" | "phoenix" | "pacifica" | "jupiter-lend" | "kamino" | "meteora" | "kamino-lend";
 export type PredictionVenue = Venue;
 export type AssetClass = "equity" | "private" | "crypto" | "commodity" | "fx" | "rates" | "prediction";
 export type Side = "long" | "short";
@@ -21,6 +24,8 @@ export interface BasketLeg {
   side: Side;
   outcome?: Outcome;
   venue?: PredictionVenue;
+  /** Loop legs: exposure over the money put in (2 = $100 holds $200 of the stock). */
+  leverage?: number;
   weight: number;
   sources: string[];
   decisionTag?: string;
@@ -57,7 +62,12 @@ export interface ProposedLeg extends BasketLeg {
   productName: string;
   product?: Product;
   alternatives: Product[];
+  /** An lp or loop leg made from a plain holding on this device: the holding, to go back to it. */
+  held?: HeldAs;
 }
+
+/** The plain holding an lp or loop leg was made from. */
+export type HeldAs = Pick<ProposedLeg, "id" | "rail" | "productId" | "productName" | "product" | "venue" | "alternatives">;
 
 export interface DroppedLink {
   entity: string;
@@ -99,6 +109,23 @@ export interface LegQuote {
   feeUsd: number;
   slippageBps?: number;
   sponsored?: boolean;
+  /** lp and loop legs: what the position runs on. */
+  terms?: LegTerms;
+}
+
+/** The backend's `Quote.terms` (apps/backend/src/domain/types.ts). Rates are yearly fractions. */
+export interface LegTerms {
+  /** What the money put in earns (+) or pays (−) a year besides the price: pool fees, or deposit yield minus loan interest. */
+  carryApy: number;
+  leverage?: number;
+  borrowApy?: number;
+  supplyApy?: number;
+  ltv?: number;
+  maxLtv?: number;
+  market?: string;
+  pair?: [string, string];
+  pairMints?: [string, string];
+  tvlUsd?: number;
 }
 
 export interface Sponsorship {
@@ -155,6 +182,10 @@ export interface PaperRow {
   /** Set on a position of a stopped take (`GET /v1/paper/closed`): the price it was closed at and when. */
   exitPrice?: number;
   closedAt?: number;
+  /** Loop positions: size·entry is the whole exposure; the money put in is that over `leverage`. */
+  leverage?: number;
+  /** lp and loop positions: the yearly rate counted into `pnlUsd` besides the price. */
+  carryApy?: number;
 }
 
 export interface LivePosition {

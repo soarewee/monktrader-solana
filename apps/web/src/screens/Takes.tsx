@@ -3,7 +3,7 @@ import { AssetLogo, positionSubject, positionVenue } from "../components/AssetLo
 import { Delta, ResultHeadline, UpDownStrip, priceLine, stripOrder } from "../components/charts";
 import { ErrorNote } from "../components/ui";
 import { useAuth } from "../lib/auth";
-import { VENUE_NAMES, count, pct, railKind, shortDate, signedPct, signedUsd, tickerOf, usd, venueLabel } from "../lib/format";
+import { VENUE_NAMES, count, pct, railKind, shortDate, sideTag, signedPct, signedUsd, tickerOf, times, usd, venueLabel } from "../lib/format";
 import { type BasketResult, type PositionResult, ago, basketTitle, isStale, liveResult, paperResults, recordLive, stoppedResults, useLivePositions, usePaperClosed, usePaperRows } from "../lib/performance";
 import { Link, useTitle } from "../lib/router";
 import { useTakes } from "../lib/store";
@@ -193,14 +193,17 @@ export function TakeCard({ result, take, real }: { result: BasketResult; take?: 
  * instead. With no price yet, the value column shows the money in, dimmed.
  */
 function PositionRow({ p, totalUsd, onPoint }: { p: PositionResult; totalUsd: number; onPoint: (legId: string) => void }) {
-  const tag = p.outcome ?? p.side;
+  const tag = sideTag(p);
+  const yieldPos = p.rail === "lp" || p.rail === "loop";
   const frac = p.pnlUsd !== null && p.costUsd > 0 ? p.pnlUsd / p.costUsd : null;
   const share = totalUsd > 0 ? p.costUsd / totalUsd : null;
   const ticker = p.leg ? tickerOf(p.leg) : null;
   const venue = positionVenue(p);
-  const where = p.isPrediction && venue
-    ? `${VENUE_NAMES[venue] ?? venue} via Jupiter`
-    : venue ? `${VENUE_NAMES[venue] ?? venue} ${railKind(p.rail).toLowerCase()}` : p.leg ? venueLabel(p.leg) : railKind(p.rail);
+  const where = yieldPos
+    ? venueLabel({ ...(p.leg ?? {}), rail: p.rail, productId: p.productId, leverage: p.leverage ?? p.leg?.leverage })
+    : p.isPrediction && venue
+      ? `${VENUE_NAMES[venue] ?? venue} via Jupiter`
+      : venue ? `${VENUE_NAMES[venue] ?? venue} ${railKind(p.rail).toLowerCase()}` : p.leg ? venueLabel(p.leg) : railKind(p.rail);
   const price = priceLine(p);
   const stale = p.pnlUsd !== null && isStale(p);
   return (
@@ -211,14 +214,14 @@ function PositionRow({ p, totalUsd, onPoint }: { p: PositionResult; totalUsd: nu
         {ticker && ticker !== p.name && !p.outcome && <span className="mono muted"> {ticker}</span>}
         <span className="pos-meta muted small block">{where}{share !== null ? ` · ${pct(share)}` : ""}</span>
       </span>
-      <span className={`pill pill-${tag}`}>{tag}</span>
+      <span className={`pill pill-${tag}`}>{tag === "lp" ? "LP" : tag === "loop" ? times(p.leverage ?? 2) : tag}</span>
       <span className={`pos-val mono${p.pnlUsd === null || stale ? " muted" : ""}`} title={p.pnlUsd === null ? "Money in (no price yet)" : stale ? `Worth at the last price, ${ago(p.markAt!)} ago` : "Worth now"}>
         {usd(p.costUsd + (p.pnlUsd ?? 0))}
       </span>
       <span className="pos-ret">{frac === null ? <span className="muted small">No price</span> : <Delta frac={frac} />}</span>
       <span className="tip pos-tip" role="tooltip">
         <b>{p.name}</b>
-        <span>{tag === "yes" || tag === "no" ? `Bet ${tag.toUpperCase()}` : tag === "long" ? "Long" : "Short"} on {where}</span>
+        <span>{yieldPos ? where : `${tag === "yes" || tag === "no" ? `Bet ${tag.toUpperCase()}` : tag === "long" ? "Long" : "Short"} on ${where}`}</span>
         {share !== null && <span>{pct(share)} of this take · {usd(p.costUsd)} in{p.pnlUsd !== null ? ` · worth ${usd(p.costUsd + p.pnlUsd)} now` : ""}</span>}
         {p.pnlUsd !== null && <span>{signedUsd(p.pnlUsd)}{frac !== null ? ` (${signedPct(frac)})` : ""} so far</span>}
         {price && <span>{price}</span>}

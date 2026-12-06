@@ -80,7 +80,8 @@ export function titleFor(p: Proposal): string {
 
 /** The agent's own text when it sends one; otherwise a plain summary in the same voice. */
 export function summarize(p: Proposal): string {
-  const kinds = [...new Set(p.legs.map((l) => (l.rail === "perp" ? "perps" : l.rail === "spot" ? "tokens" : l.rail === "earn" ? "savings" : "prediction markets")))];
+  const KIND: Record<string, string> = { perp: "perps", spot: "tokens", earn: "savings", prediction: "prediction markets", lp: "pools", loop: "loops" };
+  const kinds = [...new Set(p.legs.map((l) => KIND[l.rail] ?? l.rail))];
   const longs = p.legs.filter((l) => l.side === "long" && !l.outcome).length;
   const shorts = p.legs.filter((l) => l.side === "short").length;
   const preds = p.legs.filter((l) => l.outcome).length;

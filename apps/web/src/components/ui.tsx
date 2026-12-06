@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BUCKET_LABEL, PALETTE, pct, sideTag } from "../lib/format";
+import { BUCKET_LABEL, PALETTE, pct, sideTag, times } from "../lib/format";
 import type { BasketLeg } from "../lib/types";
 
 export function Modal({ open, onClose, children, label }: { open: boolean; onClose?: () => void; children: React.ReactNode; label: string }) {
@@ -21,7 +21,7 @@ export function Modal({ open, onClose, children, label }: { open: boolean; onClo
 
 export function SidePill({ leg }: { leg: BasketLeg }) {
   const tag = sideTag(leg);
-  return <span className={`pill pill-${tag}`}>{tag}</span>;
+  return <span className={`pill pill-${tag}`}>{tag === "lp" ? "LP" : tag === "loop" ? times(leg.leverage ?? 2) : tag}</span>;
 }
 
 /** Amounts offered as one-tap choices next to the amount field. */

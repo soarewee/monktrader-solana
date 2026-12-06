@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { count, shortDate, signedPct, signedUsd, tickerOf, usd } from "../lib/format";
+import { apy, count, shortDate, signedPct, signedUsd, tickerOf, usd } from "../lib/format";
 import type { BasketResult, PositionResult, Sample } from "../lib/performance";
 import { AssetLogo, positionSubject, predictionHouse } from "./AssetLogo";
 
@@ -47,9 +47,12 @@ export function ResultHeadline({ result, since }: { result: BasketResult; since?
 
 /** "Bought at $134.91 · now $131.80" (cents for prediction shares), or null with no price this time. */
 export function priceLine(p: PositionResult): string | null {
+  // A pool share has no price people know; what it earns is the point.
+  if (p.rail === "lp") return p.carryApy !== undefined ? `Pool fees ${apy(p.carryApy)}` : null;
   if (p.mark === undefined) return null;
   const show = (v: number) => (p.isPrediction ? `${Math.round(v * 1000) / 10}¢` : usd(v, v < 1 ? 4 : 2));
-  return `${p.side === "short" && !p.isPrediction ? "Shorted" : "Bought"} at ${show(p.entryPrice)} · now ${show(p.mark)}`;
+  const carry = p.rail === "loop" && p.carryApy !== undefined ? ` · net ${apy(p.carryApy, true)}` : "";
+  return `${p.side === "short" && !p.isPrediction ? "Shorted" : "Bought"} at ${show(p.entryPrice)} · now ${show(p.mark)}${carry}`;
 }
 
 /** Each position's profit or loss as a bar from the zero line: right is a gain, left is a loss. Best first. */

@@ -43,7 +43,7 @@ export function positionSubject(p: PositionResult): LogoSubject {
 
 /** A venue written in a product's name: "Gold perp (Phoenix)", "SpaceX PreStocks (Solana, via Jupiter)". */
 function venueInName(name: string | undefined): string | undefined {
-  const m = /\b(phoenix|pacifica|raydium|kamino|jupiter lend|jupiter)\b/i.exec(name ?? "");
+  const m = /\b(phoenix|pacifica|raydium|meteora|kamino|jupiter lend|jupiter)\b/i.exec(name ?? "");
   return m ? m[1].toLowerCase().replace(" ", "-") : undefined;
 }
 

@@ -27,7 +27,7 @@ export interface AgentClient {
 }
 
 /** Smallest order per rail: Pacifica's minimum is $10 and Phoenix rounds down to whole lots, hence $10.5 for perps. */
-export const VENUE_MIN_USD: Record<Rail, number> = { perp: 10.5, prediction: 5, spot: 1, earn: 1 };
+export const VENUE_MIN_USD: Record<Rail, number> = { perp: 10.5, prediction: 5, spot: 1, earn: 1, lp: 1, loop: 1 };
 export const MAX_NOTIONAL_USD = 1000;
 /** Practice money moves no funds, so a practice take can be far larger. */
 export const MAX_PAPER_NOTIONAL_USD = 100_000;

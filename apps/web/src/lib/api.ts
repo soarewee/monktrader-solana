@@ -69,6 +69,8 @@ export function explain(err: unknown): string {
       return "Some positions couldn't be priced, usually because they're under the venue minimum. Raise the amount or remove them.";
     case "approval_not_found":
       return "The price check expired. Review the prices again.";
+    case "practice_only":
+      return "Loops and pools run on practice money for now. Switch to practice money, or just hold those stocks.";
     case "live_disabled":
       return "Real-money trading is switched off on the server right now. Practice money still works.";
     case "wrong_stage":

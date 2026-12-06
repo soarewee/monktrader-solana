@@ -5,10 +5,11 @@ import { BasketSummary, ErrorNote, Modal, QUICK_AMOUNTS, QUICK_AMOUNTS_PRACTICE,
 import { agent, checkAmount, maxNotionalUsd, minimumAmount, venueMinimum } from "../lib/agent";
 import { ApiError, backend, explain } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { PALETTE, count, pct, railKind, shortDate, tickerOf, usd, venueLabel } from "../lib/format";
+import { PALETTE, apy, count, pct, railKind, shortDate, tickerOf, times, usd, venueLabel } from "../lib/format";
+import { DEFAULT_LOOP_LEVERAGE, type LpPool, MIN_LOOP_LEVERAGE, canPutToWork, loopMarkets, lpPools, maxLoopLeverage, toHold, toLoop, toLp } from "../lib/putToWork";
 import { Link, navigate, useTitle } from "../lib/router";
 import { takes, useTakes } from "../lib/store";
-import type { Basket, ExecResult, Onboarding, Proposal, ProposedLeg, QuoteRow, QuoteView, Take as TakeT } from "../lib/types";
+import type { Basket, ExecResult, LegTerms, Onboarding, Proposal, ProposedLeg, QuoteRow, QuoteView, Take as TakeT } from "../lib/types";
 import { isEvenSplit, setWeight, splitEvenly, weightRange, withWeights } from "../lib/weights";
 
 type Approval = QuoteView & { approvalId: string; expiresAt: number; maxDriftBps?: number };
@@ -107,6 +108,8 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
   // up to 100%. Done on this device (lib/weights.ts): a slider can't wait for a round trip on every step.
   const [adjusting, setAdjusting] = useState(false);
   const reweigh = (weights: number[]) => takes.update(take.id, { proposal: withWeights(proposal, weights) });
+  // Loop or LP a stock, or turn it back into a plain holding: on this device, like the split.
+  const change = (f: (p: Proposal) => Proposal) => takes.update(take.id, { proposal: f(proposal) });
   const quoteFor = (legId: string) => quote?.legs.find((q) => q.legId === legId);
   const execBasket = (): Basket => ({ ...(quote?.basket ?? sized.basket), notionalUsd: amount });
 
@@ -273,6 +276,7 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
               quote={quoteFor(leg.id)}
               editable={!locked}
               onEdit={edit}
+              onChange={change}
               split={adjusting && !locked && proposal.legs.length > 1 ? { ...weightRange(proposal.legs, i), set: (w) => reweigh(setWeight(proposal.legs, i, w)) } : undefined}
             />
           ))}
@@ -309,7 +313,7 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
             <div className="note note-bad">
               {actionErr.text}{" "}
               {(actionErr.code === "onboarding_required" || actionErr.code === "signer_not_set_up") && <Link to={`/wallet?return=/take/${take.id}`} className="link-btn">Set up your wallet →</Link>}
-              {actionErr.code === "live_disabled" && <button className="link-btn" onClick={() => { setFund("practice"); setActionErr(null); }}>Use practice money</button>}
+              {(actionErr.code === "live_disabled" || actionErr.code === "practice_only") && <button className="link-btn" onClick={() => { setFund("practice"); setActionErr(null); }}>Use practice money</button>}
             </div>
           )}
           {step === "confirm" ? (
@@ -341,8 +345,9 @@ interface Split {
   set(weight: number): void;
 }
 
-function LegRow({ leg, color, amount, quote, editable, onEdit, split }: { leg: ProposedLeg; color: string; amount: number; quote?: QuoteRow; editable: boolean; onEdit: (op: any) => void; split?: Split }) {
+function LegRow({ leg, color, amount, quote, editable, onEdit, onChange, split }: { leg: ProposedLeg; color: string; amount: number; quote?: QuoteRow; editable: boolean; onEdit: (op: any) => void; onChange: (f: (p: Proposal) => Proposal) => void; split?: Split }) {
   const [open, setOpen] = useState(false);
+  const yieldLeg = leg.rail === "lp" || leg.rail === "loop";
   const q = quote?.quote;
   const share = Math.round(leg.weight * 100);
   const legUsd = amount * leg.weight;
@@ -393,21 +398,120 @@ function LegRow({ leg, color, amount, quote, editable, onEdit, split }: { leg: P
               {leg.evidence.quote && <q className="muted block">{leg.evidence.quote}</q>}
             </p>
           )}
-          {q && (
+          {q?.terms && <TermsLine rail={leg.rail} terms={q.terms} legUsd={legUsd} />}
+          {q && !q.terms && (
             <p className="small mono">
               {leg.outcome ? `${Math.round(q.expectedPrice * 1000) / 10}¢ per share` : `~${usd(q.expectedPrice, q.expectedPrice < 1 ? 4 : 2)}`} · size {q.expectedSize.toPrecision(4)} · fee {usd(q.feeUsd, 3)}
             </p>
           )}
           {quote?.error && <p className="small bad">Can't price this one: {quote.error}</p>}
+          {editable && leg.rail === "loop" && <LeverageChoice leg={leg} terms={q?.terms} onChange={onChange} />}
+          {editable && (canPutToWork(leg) || leg.held) && <PutToWork leg={leg} onChange={onChange} />}
           {editable && (
             <div className="row-gap">
-              <button className="btn btn-line btn-sm" onClick={() => onEdit({ type: "flip", legId: leg.id })}>{leg.outcome ? `Switch to ${leg.outcome === "yes" ? "No" : "Yes"}` : leg.side === "long" ? "Bet against it" : "Bet on it"}</button>
+              {!yieldLeg && <button className="btn btn-line btn-sm" onClick={() => onEdit({ type: "flip", legId: leg.id })}>{leg.outcome ? `Switch to ${leg.outcome === "yes" ? "No" : "Yes"}` : leg.side === "long" ? "Bet against it" : "Bet on it"}</button>}
               <button className="btn btn-line btn-sm" onClick={() => onEdit({ type: "remove", legId: leg.id })}>Remove</button>
             </div>
           )}
         </div>
       )}
     </li>
+  );
+}
+
+/** What an lp or loop position runs on, from its quote. */
+function TermsLine({ rail, terms: t, legUsd }: { rail: ProposedLeg["rail"]; terms: LegTerms; legUsd: number }) {
+  if (rail === "lp") {
+    return (
+      <p className="small mono">
+        {t.pair?.join(" + ")} · fees {apy(t.carryApy)}{t.tvlUsd !== undefined ? ` · ${usd(t.tvlUsd, 0)} in the pool` : ""}
+      </p>
+    );
+  }
+  const L = t.leverage ?? 1;
+  return (
+    <p className="small mono">
+      {usd(legUsd * L, 0)} of the stock on {usd(legUsd, 0)} · borrows {usd(legUsd * (L - 1), 0)} USDC at {apy(t.borrowApy ?? 0)} on {t.market}
+      {" "}· net {apy(t.carryApy, true)}{t.maxLtv ? ` · loan ${pct(t.ltv ?? 0)} of the stock, ${pct(t.maxLtv)} max` : ""}
+    </p>
+  );
+}
+
+/** Loop leverage, up to what the market allows. */
+function LeverageChoice({ leg, terms, onChange }: { leg: ProposedLeg; terms?: LegTerms; onChange: (f: (p: Proposal) => Proposal) => void }) {
+  const most = terms?.maxLtv ? maxLoopLeverage(terms.maxLtv) : undefined;
+  const steps = [1.25, 1.5, 2, 2.5, 3].filter((l) => most === undefined || l <= most + 1e-9);
+  if (most !== undefined && !steps.includes(most) && most >= MIN_LOOP_LEVERAGE) steps.push(most);
+  const now = leg.leverage ?? DEFAULT_LOOP_LEVERAGE;
+  return (
+    <div className="chips" role="group" aria-label="Loop leverage">
+      {steps.map((l) => (
+        <button key={l} type="button" className={`chip chip-pick ${Math.abs(now - l) < 1e-9 ? "on" : ""}`} aria-pressed={Math.abs(now - l) < 1e-9} onClick={() => onChange((p) => toLoop(p, leg.id, l))}>{times(l)}</button>
+      ))}
+    </div>
+  );
+}
+
+/** Loop the stock on Kamino, put it in a Meteora pool, or go back to just holding it. */
+function PutToWork({ leg, onChange }: { leg: ProposedLeg; onChange: (f: (p: Proposal) => Proposal) => void }) {
+  const [busy, setBusy] = useState<"loop" | "lp" | null>(null);
+  const [pools, setPools] = useState<LpPool[] | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const mint = leg.held?.productId ?? leg.productId;
+  const name = leg.held?.product?.symbol ?? tickerOf(leg);
+
+  const loop = async () => {
+    setNote(null);
+    setPools(null);
+    setBusy("loop");
+    try {
+      const [best] = await loopMarkets(mint);
+      if (!best) return setNote(`Kamino doesn't lend against ${name} yet.`);
+      if (best.maxLeverage < MIN_LOOP_LEVERAGE) return setNote(`Kamino lends only ${pct(best.maxLtv)} against ${name}, too little to loop.`);
+      onChange((p) => toLoop(p, leg.id, Math.min(DEFAULT_LOOP_LEVERAGE, best.maxLeverage)));
+    } catch (e) {
+      setNote(explain(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  const lp = async () => {
+    setNote(null);
+    setBusy("lp");
+    try {
+      const found = await lpPools(mint);
+      if (!found.length) return setNote(`No Meteora pool holds enough ${name} yet.`);
+      setPools(found);
+    } catch (e) {
+      setNote(explain(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="stack-sm">
+      <div className="row-gap wrap">
+        {leg.rail !== "loop" && <button className="btn btn-line btn-sm" disabled={!!busy} onClick={loop}>{busy === "loop" ? "Finding a market…" : "Loop it on Kamino"}</button>}
+        {leg.rail !== "lp" && <button className="btn btn-line btn-sm" disabled={!!busy} onClick={lp}>{busy === "lp" ? "Finding pools…" : "Put it in a Meteora pool"}</button>}
+        {leg.rail === "lp" && <button className="btn btn-line btn-sm" disabled={!!busy} onClick={lp}>{busy === "lp" ? "Finding pools…" : "Another pool"}</button>}
+        {leg.held && <button className="btn btn-line btn-sm" onClick={() => { setPools(null); onChange((p) => toHold(p, leg.id)); }}>Just hold it</button>}
+      </div>
+      {pools && (
+        <ul className="pool-list" aria-label={`Meteora pools with ${name}`}>
+          {pools.map((pool) => (
+            <li key={pool.address}>
+              <button type="button" className={`pool-pick ${leg.productId === pool.address ? "on" : ""}`} aria-pressed={leg.productId === pool.address} onClick={() => { setPools(null); onChange((p) => toLp(p, leg.id, pool)); }}>
+                <b>{pool.name}</b>
+                {pool.stockPair && <span className="pill pill-lp">Stock pair</span>}
+                <span className="muted small mono grow right">fees {apy(pool.feeApy)} · {usd(pool.tvlUsd, 0)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {note && <p className="small bad">{note}</p>}
+    </div>
   );
 }
 
