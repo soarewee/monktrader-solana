@@ -2,6 +2,7 @@ import "../../landing.css";
 import "./home.css";
 import { useEffect, useState } from "react";
 import { startTake } from "../lib/conversation";
+import { IDEAS } from "../lib/ideas";
 import { Link, navigate, useTitle } from "../lib/router";
 import { useTakes } from "../lib/store";
 
@@ -167,7 +168,7 @@ export function Home() {
               </article>
             ))}
           </div>
-          <p className="fine idea-credits">Photos via Wikimedia Commons: The White House (public domain), Petiatil (public domain), NASA (public domain), Sikander (CC BY-SA 4.0). Picks are from the demo agent.</p>
+          <p className="fine idea-credits">Photos via Wikimedia Commons: The White House (public domain), Petiatil (public domain), NASA (public domain), Sikander (CC BY-SA 4.0). Picks are examples from the catalog.</p>
         </div>
       </section>
 
@@ -575,18 +576,10 @@ const VENUES: [string, string, boolean, string][] = [
   ["Jupiter Lend", "Stablecoin savings", false, "/logos/jupiter.png"], ["Kamino", "Stablecoin savings", false, "/logos/kamino.png"],
 ];
 
-/* Each idea card has a photo the monk searches. On hover a scan passes over it and the picks from the demo agent's
-   basket for that idea (lib/agent.ts) come up as chips. Photo credits are in the fine print under the cards. */
-const SAYINGS: { say: string; topic: string; img: string; query: string; picks: [string, Side][] }[] = [
-  { say: "Trump’s party lost the midterms. Which assets move?", topic: "Politics", img: "/ideas/politics.jpg", query: "midterms",
-    picks: [["TRUMP", "short"], ["GOLD", "long"], ["TLT", "long"]] },
-  { say: "Which companies get hurt as AI improves?", topic: "AI", img: "/ideas/ai.jpg", query: "AI agents",
-    picks: [["CRM", "short"], ["IBM", "short"], ["NVDA", "long"]] },
-  { say: "Oil hits a record if Hormuz doesn’t reopen.", topic: "Energy", img: "/ideas/energy.jpg", query: "Strait of Hormuz",
-    picks: [["WTI", "long"], ["GOLD", "long"]] },
-  { say: "If humanoid robots go mainstream by 2030, what should I buy?", topic: "Robotics", img: "/ideas/robotics.jpg", query: "humanoid robots",
-    picks: [["TSLA", "long"], ["NVDA", "long"]] },
-];
+/* Each idea card has a photo the monk searches. On hover a scan passes over it and the picks from the idea's
+   basket (lib/ideas.ts, shared with Explore's Users' choice) come up as chips. Photo credits are in the fine print
+   under the cards. */
+const SAYINGS = IDEAS;
 
 const FEATURES: { tag: string; title: string; body: string; color: string; art: React.ReactNode }[] = [
   { tag: "Practice", title: "Practice first", body: "Try a basket with virtual money before using real funds.", color: "var(--t1)",

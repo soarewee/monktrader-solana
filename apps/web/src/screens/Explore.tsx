@@ -4,6 +4,7 @@ import { ErrorNote, Segmented } from "../components/ui";
 import { backend, explain } from "../lib/api";
 import { startTake } from "../lib/conversation";
 import { VENUE_NAMES } from "../lib/format";
+import { IDEAS, type Idea, type IdeaPosition } from "../lib/ideas";
 import { navigate, useTitle } from "../lib/router";
 
 /** Browse what Monktrader can trade (W48 frontend task 4). Catalog routes need no login and carry no prices. */
@@ -38,10 +39,69 @@ export function Explore() {
       <header className="stack-sm">
         <h1>Explore</h1>
         <p className="lede">Everything Monktrader can trade right now. Prices come when you build a basket.</p>
-        <Segmented label="What to browse" value={tab} onChange={setTab} options={[{ value: "markets", label: "Prediction markets" }, { value: "products", label: "Stocks, crypto, commodities" }]} />
       </header>
+      <UsersChoice />
+      <Segmented label="What to browse" value={tab} onChange={setTab} options={[{ value: "markets", label: "Prediction markets" }, { value: "products", label: "Stocks, crypto, commodities" }]} />
       {tab === "markets" ? <Markets /> : <Products />}
     </div>
+  );
+}
+
+const SIDE_WORD: Record<IdeaPosition["side"], string> = { long: "Long", short: "Short", yes: "Yes", no: "No", deposit: "Deposit" };
+const KIND_WORD: Record<IdeaPosition["rail"], string> = { perp: "perp", spot: "token", prediction: "prediction", earn: "savings" };
+
+/**
+ * Users' choice: the home page's four sample ideas, each with the basket it holds, so someone browsing sees what a
+ * sentence turns into before typing their own. The card is the home idea card turned on its side: the photo runs
+ * down the left (across the top on a phone) and the positions take the rest, each with where it's held.
+ */
+function UsersChoice() {
+  return (
+    <section className="choice stack" aria-labelledby="choice-h">
+      <div className="stack-sm">
+        <p className="eyebrow">Users’ choice</p>
+        <h2 id="choice-h">One sentence, one basket</h2>
+        <p className="muted">Ideas people start from, and the positions each one holds. Try one as it is, or change it.</p>
+      </div>
+      <div className="choice-cards">
+        {IDEAS.map((idea) => <ChoiceCard key={idea.say} idea={idea} />)}
+      </div>
+      <p className="fine">Example baskets from Monktrader’s catalog. Weights are a starting point, not a recommendation. Photos via Wikimedia Commons.</p>
+    </section>
+  );
+}
+
+function ChoiceCard({ idea }: { idea: Idea }) {
+  const venues = [...new Set(idea.basket.map((p) => p.venue))];
+  return (
+    <article className="choice-card">
+      <div className="choice-photo">
+        <img src={idea.img} alt="" width={600} height={750} loading="lazy" decoding="async" />
+        <span className="choice-topic">{idea.topic}</span>
+        <img className="choice-monk" src="/ideas/monk-search-sm.png" alt="" width={116} height={120} loading="lazy" />
+      </div>
+      <div className="choice-body">
+        <p className="choice-say">“{idea.say}”</p>
+        <p className="eyebrow">Holds {idea.basket.length} positions on {venues.map((v) => VENUE_NAMES[v] ?? v).join(", ")}</p>
+        <ul className="choice-pos">
+          {idea.basket.map((p) => (
+            <li key={p.productId}>
+              <AssetLogo subject={{ rail: p.rail, productId: p.productId, symbol: p.symbol, name: p.name }} venue={p.venue} size={30} />
+              <span className="choice-name">
+                <b>{p.name}</b>
+                <span className="muted small block">{p.rail === "prediction" ? `${VENUE_NAMES[p.venue] ?? p.venue} via Jupiter` : `${VENUE_NAMES[p.venue] ?? p.venue} ${KIND_WORD[p.rail]}`}</span>
+              </span>
+              <span className={`pill pill-${p.side}`}>{p.side === "short" ? "↓ " : p.side === "long" ? "↑ " : ""}{SIDE_WORD[p.side]}</span>
+              <b className="mono choice-w">{p.weight}%</b>
+            </li>
+          ))}
+        </ul>
+        <div className="choice-bar" aria-hidden="true">
+          {idea.basket.map((p) => <i key={p.productId} className={`side-${p.side}`} style={{ flexGrow: p.weight }} />)}
+        </div>
+        <button className="btn btn-line btn-sm" type="button" onClick={() => navigate(`/c/${startTake(idea.say).id}`)}>Try this take →</button>
+      </div>
+    </article>
   );
 }
 
