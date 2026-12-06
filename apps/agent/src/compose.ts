@@ -7,6 +7,7 @@ import {
   PRIVATE_LEG_MAX_WEIGHT,
   PRIVATE_TOTAL_MAX_WEIGHT,
   VENUE_MIN_USD,
+  isYieldRail,
 } from "./basket.js";
 import type { Catalog, PredictionMarket, Product } from "./catalog.js";
 import type { ReadyIntent } from "./intent.js";
@@ -280,8 +281,11 @@ function leftOut(legs: ProposedLeg[], dropped: DroppedLink[]): DroppedLink[] {
 const carry = (from: Proposal, to: Proposal): Proposal => (from.reading ? { ...to, reading: from.reading } : to);
 
 function toBasketLeg(leg: ProposedLeg): BasketLeg {
-  const { id, entity, productId, rail, venue, assetClass, side, outcome, weight, sources } = leg;
-  return { id, entity, productId, rail, ...(venue ? { venue } : {}), assetClass, side, ...(outcome ? { outcome } : {}), weight, sources };
+  const { id, entity, productId, rail, venue, leverage, assetClass, side, outcome, weight, sources } = leg;
+  return {
+    id, entity, productId, rail, ...(venue ? { venue } : {}), ...(leverage !== undefined ? { leverage } : {}),
+    assetClass, side, ...(outcome ? { outcome } : {}), weight, sources,
+  };
 }
 
 // --- edits the user can make to a proposal (step 5: drop a name, change a weight, take the other side) ---
@@ -311,6 +315,7 @@ export function setWeight(proposal: Proposal, legId: string, weight: number): Pr
 /** Takes the other side of one leg. A long can only become a short where a perp is listed. */
 export function flipLeg(proposal: Proposal, legId: string): Proposal {
   const leg = find(proposal, legId);
+  if (isYieldRail(leg.rail)) throw new Error(`${leg.entity} is in a pool or a loop: hold it first, then bet against it`);
   let flipped: ProposedLeg;
   if (leg.rail === "prediction") {
     const outcome: Outcome = leg.outcome === "yes" ? "no" : "yes";

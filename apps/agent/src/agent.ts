@@ -5,7 +5,7 @@ import type { VenueCampaign } from "./ads/campaign.js";
 import { type SealedRecord, type UniverseManifest, type UnquotedReason, buildRecord, isBoundRail, seal, sign } from "./ads/decision.js";
 import { type LegOrder, type Route, type SponsoredExecution, decideSlot } from "./ads/execution.js";
 import type { Backend, LegQuote } from "./backend.js";
-import { type Basket, type Rail, VENUE_MIN_USD } from "./basket.js";
+import { type Basket, type Rail, VENUE_MIN_USD, isYieldRail } from "./basket.js";
 import type { Catalog } from "./catalog.js";
 import { type Proposal, type ProposedLeg, compose, mapToProducts, pickPrediction, routeTo } from "./compose.js";
 import { type Intent, type ReadyIntent, parseIntent, withDefaults } from "./intent.js";
@@ -128,6 +128,8 @@ export async function quote(deps: QuoteDeps, token: string, proposal: Proposal, 
   }
   /** The k-th other venue for a leg, if the leg's size clears that venue's minimum. */
   function alternative(leg: ProposedLeg, k: number) {
+    // A pool or a loop is the user's pick of venue, not one route among several.
+    if (isYieldRail(leg.rail)) return undefined;
     const alt = leg.alternatives[k];
     return alt && usdOf(leg) >= VENUE_MIN_USD[alt.rail] ? alt : undefined;
   }
@@ -153,6 +155,9 @@ export async function quote(deps: QuoteDeps, token: string, proposal: Proposal, 
     if (!leg.product && own?.quote) {
       routes.push({ product: predictionProduct(leg), quote: own.quote });
     }
+
+    // No sponsor can move a pool or a loop to its venue: the venue is the position.
+    if (isYieldRail(leg.rail)) return { leg, quote: own?.quote, error: own?.error };
 
     const order: LegOrder = {
       legId: leg.id,

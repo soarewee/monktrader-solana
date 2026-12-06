@@ -153,6 +153,24 @@ describe("quote with the sponsored execution slot", () => {
     expect(renderQuote(quoted)).not.toContain("Sponsored");
   });
 
+  it("quotes a loop the user made as it is: no other route, no sponsor, leverage kept", async () => {
+    const { proposal } = await elonProposal();
+    // What the web app's "Loop it on Kamino" sends: the stock leg, now a 2× loop pinned to Kamino Lend.
+    const looped = {
+      ...proposal,
+      legs: proposal.legs.map((l, i) => (i === 0 ? { ...l, productId: TSLA_X.productId, rail: "loop" as const, venue: "kamino-lend" as const, leverage: 2 } : l)),
+      basket: { ...proposal.basket, legs: proposal.basket.legs.map((l, i) => (i === 0 ? { ...l, productId: TSLA_X.productId, rail: "loop" as const, venue: "kamino-lend" as const, leverage: 2 } : l)) },
+    };
+    const backend = fakeBackend(costs);
+    const jupiter = campaign({ id: "Jupiter", rail: "spot", venue: "jupiter" });
+    const quoted = await quote({ backend, campaigns: [jupiter], userShareBps: 7000, now: NOW }, "tok", looped);
+    expect(quoted.legs[0].sponsored).toBeUndefined();
+    expect(quoted.legs[0].quote).toBeDefined();
+    // No variant moves the loop to its old perp route.
+    expect(backend.quoted.every((b) => b.legs[0].rail === "loop")).toBe(true);
+    expect(quoted.proposal.basket.legs[0]).toMatchObject({ rail: "loop", venue: "kamino-lend", leverage: 2 });
+  });
+
   it("reports a leg the venue could not quote", async () => {
     const { proposal } = await elonProposal();
     const broken = { ...costs, DOGE: { slippageBps: 0, feeBps: 0, error: "market closed" } };

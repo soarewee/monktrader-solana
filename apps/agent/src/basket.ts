@@ -4,10 +4,16 @@
  * `test/contract.test.ts` runs the backend's own validator over the baskets this app builds.
  */
 
-/** The backend's category rails; each is a router that picks the best venue for the product. */
-export type Rail = "perp" | "spot" | "earn" | "prediction";
+/**
+ * The backend's category rails; each is a router that picks the best venue for the product. `lp` (a Meteora pool,
+ * productId = the pool) and `loop` (a Kamino Lend loop, productId = the stock) are made by the user on the web app
+ * from a stock leg, never proposed here; the backend runs them on practice money only for now.
+ */
+export type Rail = "perp" | "spot" | "earn" | "prediction" | "lp" | "loop";
 /** Venues the backend routes to. A leg may pin one; usually the router picks. */
-export type Venue = "jupiter" | "raydium" | "phoenix" | "pacifica" | "jupiter-lend" | "kamino";
+export type Venue = "jupiter" | "raydium" | "phoenix" | "pacifica" | "jupiter-lend" | "kamino" | "meteora" | "kamino-lend";
+/** A leg that puts a stock to work (pool or loop): it has one venue, and no other side or route. */
+export const isYieldRail = (rail: Rail): boolean => rail === "lp" || rail === "loop";
 /** Venue of a prediction market (Jupiter is the only one on Solana). */
 export type PredictionVenue = "jupiter";
 export const isPredictionRail = (rail: Rail): boolean => rail === "prediction";
@@ -31,6 +37,8 @@ export interface BasketLeg {
   outcome?: Outcome;
   /** Pins a venue; usually omitted so the backend's router picks the best one. */
   venue?: Venue;
+  /** Loop legs only: exposure over the money put in (the backend lowers it to what the market allows). */
+  leverage?: number;
   /** Share of `notionalUsd`, 0–1. Weights add up to 1. */
   weight: number;
   /** Where the link between the take and this leg comes from. We send source URLs. */
@@ -56,6 +64,8 @@ export const VENUE_MIN_USD: Record<Rail, number> = {
   prediction: 5,
   spot: 1,
   earn: 1,
+  lp: 1,
+  loop: 1,
 };
 
 /** Backend MVP cap per basket. */

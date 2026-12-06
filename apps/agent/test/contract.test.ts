@@ -55,6 +55,24 @@ describe("baskets this app builds pass the backend's validator", () => {
     }
   });
 
+  it("accepts a pool and a loop the user made from stock legs, through every edit", () => {
+    const base = compose(intent(200), [leg(TSLA_X, "Tesla", [TSLA_PERP]), leg(DOGE_PERP, "Dogecoin"), leg(TSLA_PERP, "Tesla perp")]);
+    const POOL = "CaXn3BMd41fCyuCsZQwL5j1Tgsnf9DFjhE75ts4RGfAd";
+    const legs = base.legs.map((l) =>
+      l.id === "long-tslax" ? { ...l, rail: "loop" as const, venue: "kamino-lend" as const, leverage: 1.5, alternatives: [] } : l,
+    );
+    const looped = compose(intent(200), legs.map(({ weight: _w, ...l }) => l));
+    const pooled = compose(intent(200), [...looped.legs.map(({ weight: _w, ...l }) => l), { ...leg(TSLA_X, "Tesla pool"), id: "long-pool", productId: POOL, rail: "lp" as const, venue: "meteora" as const, alternatives: [] }]);
+    for (const edited of [looped, pooled, removeLeg(pooled, "long-doge"), setWeight(pooled, "long-doge", 0.4)]) {
+      const { legs: sized } = validateBasket(edited.basket);
+      expect(sized.find((l) => l.id === "long-tslax")).toMatchObject({ rail: "loop", venue: "kamino-lend", leverage: 1.5 });
+      expect(checkBasket(edited.basket)).toEqual([]);
+    }
+    expect(validateBasket(pooled.basket).legs.find((l) => l.id === "long-pool")).toMatchObject({ rail: "lp", venue: "meteora" });
+    // A pool or a loop has no other side: the user holds it first.
+    expect(() => flipLeg(pooled, "long-tslax")).toThrow(/hold it first/);
+  });
+
   it("holds pre-IPO legs to the backend's caps: 10% each, 20% together", () => {
     const one = compose(intent(200), [leg(ANTH, "Anthropic"), leg(TSLA_PERP, "Tesla"), leg(DOGE_PERP, "Dogecoin")]);
     expect(one.legs.map((l) => l.weight)).toEqual([0.1, 0.45, 0.45]);
