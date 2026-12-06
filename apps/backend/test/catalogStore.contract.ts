@@ -63,6 +63,13 @@ export function catalogStoreContract(name: string, make: () => Promise<CatalogSt
       expect(menu).toContainEqual({ ticker: "SOL", assetClass: "crypto", kinds: ["spot"] });
       expect(menu.find((l) => l.ticker === "THIN")).toBeUndefined();
     });
+    it("listed names a ticker that is two different things, and only then", async () => {
+      await s.upsertProducts("pacifica", [p({ productId: "BP", rail: "perp", venue: "pacifica", entityKey: "BP", assetClass: "equity", name: "BP perp (Pacifica)" })], T1);
+      await s.upsertProducts("phoenix", [p({ productId: "BP", rail: "perp", venue: "phoenix", entityKey: "BP", assetClass: "crypto", name: "Backpack perp (Phoenix)" })], T1);
+      const menu = await s.listed();
+      expect(menu).toContainEqual({ ticker: "BP", assetClass: "crypto", kinds: ["perp"], name: "Backpack" });
+      expect(menu).toContainEqual({ ticker: "BP", assetClass: "equity", kinds: ["perp"] });
+    });
     it("two venues same perp product coexist", async () => {
       await s.upsertProducts("pacifica", [p({ productId: "NVDA", rail: "perp", venue: "pacifica", entityKey: "NVDA", assetClass: "equity" })], T1);
       await s.upsertProducts("phoenix", [p({ productId: "NVDA", rail: "perp", venue: "phoenix", entityKey: "NVDA", assetClass: "equity", liquidityUsd: 5e6 })], T1);

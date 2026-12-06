@@ -28,6 +28,8 @@ export interface Listing {
   assetClass: CatalogAssetClass;
   /** How it can be traded: perp (long/short), spot (long), earn (deposit). */
   kinds: CatalogProduct["kind"][];
+  /** Only when the ticker is listed as more than one thing: what this one is. */
+  name?: string;
 }
 export interface Snapshot {
   at: string;
@@ -104,15 +106,27 @@ const KIND_ORDER: CatalogProduct["kind"][] = ["perp", "spot", "earn"];
 /** The agent's menu: one listing per (ticker, class), with every way it can be traded. */
 function menuOf(rows: Iterable<CatalogProduct>): Listing[] {
   const q = { ...DEFAULTS } as Required<ProductQuery>;
-  const menu = new Map<string, { ticker: string; assetClass: CatalogAssetClass; kinds: Set<CatalogProduct["kind"]> }>();
+  const menu = new Map<string, { ticker: string; assetClass: CatalogAssetClass; kinds: Set<CatalogProduct["kind"]>; name?: string }>();
   for (const r of rows) {
     if (!liquidEnough(r, q)) continue;
     const key = `${r.entityKey}:${r.assetClass}`;
     const l = menu.get(key) ?? { ticker: r.entityKey, assetClass: r.assetClass, kinds: new Set() };
     l.kinds.add(r.kind);
+    // The venue's own name for it, without the "perp (Venue)" tail; the longest one says the most.
+    const name = r.name.replace(/\s*\([^)]*\)\s*$/, "").replace(/\s+perp$/i, "").trim();
+    if (name && name.toUpperCase() !== r.entityKey.toUpperCase() && name.length > (l.name?.length ?? 0)) l.name = name;
     menu.set(key, l);
   }
-  return [...menu.values()].map((l) => ({ ticker: l.ticker, assetClass: l.assetClass, kinds: KIND_ORDER.filter((k) => l.kinds.has(k)) }));
+  // One ticker can be two different things (BP the oil company and BP the Backpack token, seen 2026-12-06). Those
+  // listings carry a name so whoever reads the menu can tell them apart; the rest stay as they were.
+  const perTicker = new Map<string, number>();
+  for (const l of menu.values()) perTicker.set(l.ticker, (perTicker.get(l.ticker) ?? 0) + 1);
+  return [...menu.values()].map((l) => ({
+    ticker: l.ticker,
+    assetClass: l.assetClass,
+    kinds: KIND_ORDER.filter((k) => l.kinds.has(k)),
+    ...(l.name && perTicker.get(l.ticker)! > 1 ? { name: l.name } : {}),
+  }));
 }
 function productMatches(r: CatalogProduct, kind: EntityKind, q: Required<ProductQuery>): boolean {
   if (!KIND_CLASSES[kind][r.kind].includes(r.assetClass)) return false;
