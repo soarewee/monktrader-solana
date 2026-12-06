@@ -115,6 +115,25 @@
 .ledger .row { font-size: .92rem; }
 .ledger .total { border-top: 1.5px solid var(--ink); font-weight: 700; }
 
+.sol-reasons .win { gap: .7rem; }
+.sol-reasons a, .sol-stats a { text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.sol-row { display: grid; gap: 1rem; margin-top: clamp(1.6rem, 3vw, 2.2rem); }
+@container (min-width: 860px) { .sol-row { grid-template-columns: 1.15fr 1fr; } }
+.sol-stats { display: grid; gap: 1rem; }
+@container (min-width: 560px) { .sol-stats { grid-template-columns: 1fr 1fr; } }
+.sol-stats > div { display: grid; gap: .35rem; align-content: start; }
+.sol-stats .fine { font-size: .88rem; }
+.sol-take { background: var(--ink); color: var(--on-ink); border-radius: 14px; padding: 1.5rem; display: grid; gap: .9rem; align-content: start; box-shadow: 6px 6px 0 var(--robe); }
+.sol-take .eyebrow { color: color-mix(in srgb, var(--on-ink) 68%, transparent); }
+.sol-take .line { font: 800 clamp(1.45rem, 2.6vw, 1.85rem)/1.12 var(--display); font-stretch: 82%; letter-spacing: -.02em; margin: 0; }
+.sol-take .line .dim { opacity: .62; }
+.sol-take p:not(.eyebrow):not(.line) { margin: 0; opacity: .85; font-size: .98rem; }
+
+/* Four section links: keep each on one line, and tighten them while the side menu takes room. */
+.nav-links a { white-space: nowrap; }
+@media (max-width: 1199px) { .nav-links { gap: 1.1rem; } }
+@media (max-width: 1079px) { .nav-cta .btn-line { display: none; } }
+
 .contact-card { display: grid; gap: .8rem; }
 .contact-line { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
 .contact-line code { font: 500 1rem/1 var(--mono); background: var(--paper); color: var(--ink); padding: .75rem 1rem; border-radius: 8px; user-select: all; }
@@ -151,7 +170,9 @@ html[data-skin="solana"] body.landing .hero h1 .robe { background: none; -webkit
 html[data-skin="solana"] body.landing .frame,
 html[data-skin="solana"] body.landing .tile { border-color: var(--frame-line); box-shadow: 5px 5px 0 var(--shadow); }
 html[data-skin="solana"] body.landing .tile { box-shadow: 4px 4px 0 var(--shadow); }
-html[data-skin="solana"] body.landing .vs-card.mt { background: var(--deep); color: var(--deep-ink); box-shadow: 6px 6px 0 color-mix(in srgb, var(--robe) 55%, var(--shadow)); }
+html[data-skin="solana"] body.landing .vs-card.mt,
+html[data-skin="solana"] body.landing .sol-take { background: var(--deep); color: var(--deep-ink); box-shadow: 6px 6px 0 color-mix(in srgb, var(--robe) 55%, var(--shadow)); }
+html[data-skin="solana"] body.landing .sol-take .eyebrow { color: color-mix(in srgb, var(--deep-ink) 68%, transparent); }
 html[data-skin="solana"] body.landing .quotes div,
 html[data-skin="solana"] body.landing .tree-foot,
 html[data-skin="solana"] body.landing .branch .kind,
@@ -205,6 +226,7 @@ html[data-skin="solana"] body.landing .contact-line code { background: rgba(244,
     </div>
     <nav class="nav-links" aria-label="On this page">
       <a href="#why">Why now</a>
+      <a href="#solana">Why Solana</a>
       <a href="#model">How partners earn</a>
       <a href="#later">What’s next</a>
     </nav>
@@ -329,6 +351,50 @@ html[data-skin="solana"] body.landing .contact-line code { background: rgba(244,
         <div class="frame win"><p class="say">Reach real intent</p><p>Orders from users with a clear reason to trade, the people broad ads can’t single out, fill on your market.</p></div>
         <div class="frame win"><p class="say">Orders come back</p><p>Users who get used to Monktrader send their next idea through the same path, so orders keep returning to you.</p></div>
       </div>
+    </div>
+  </section>
+
+  <!-- Why Solana -->
+  <section class="block" id="solana">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="eyebrow">Why Solana</p>
+        <h2>Many markets. One ledger.</h2>
+        <p>We didn’t build on Solana because it’s the biggest at everything. We built here because one wallet’s USDC reaches Jupiter’s event contracts, Phoenix’s stock perps and Kamino’s loans with no bridge in between, so a basket that splits one idea across them goes out with one approval.</p>
+      </div>
+      <div class="wins sol-reasons">
+        <div class="frame win">
+          <span class="bignum">$29</span>
+          <p class="say">Small trades, made often</p>
+          <p>The median onchain RWA trade on Solana, against $70 on other chains. In the 12 months to Aug 18, 2026, Solana carried <a href="https://www.allium.so/reports/solana-rwa-ecosystem" target="_blank" rel="noopener">47% of all RWA trades</a>, and 63% of its stock-token volume traded while US exchanges were closed. A Monktrader basket looks the same: $100 split three or four ways, at any hour.</p>
+        </div>
+        <div class="frame win">
+          <span class="bignum">1 wallet</span>
+          <p class="say">Every leg on one chain</p>
+          <p>Stock perps on Phoenix. Stock tokens through xStocks. USDC deposits on Kamino and Jupiter Lend, and loans against stock tokens on Kamino. Kalshi and Polymarket markets through Jupiter Prediction and DFlow. All from the same wallet, with no bridge.</p>
+        </div>
+        <div class="frame win">
+          <span class="bignum">150&nbsp;ms</span>
+          <p class="say">Legs become final together</p>
+          <p><a href="https://solana.com/upgrades/alpenglow" target="_blank" rel="noopener">Alpenglow</a> went live on mainnet on Oct 21, 2026 and cut finality from about 12.8&nbsp;seconds to about 150&nbsp;ms. When one approval sends three or four orders, the legs now become final within moments of each other.</p>
+        </div>
+      </div>
+      <div class="sol-row">
+        <div class="panel">
+          <p class="eyebrow">Why now</p>
+          <h3>Events and stocks already trade on chain</h3>
+          <div class="sol-stats">
+            <div><span class="bignum">$2.4B</span><span class="fine">of <a href="https://allium.so/reports/anthropic-ipo-onchain-perps" target="_blank" rel="noopener">Anthropic perps traded</a> across five onchain venues before its Nasdaq listing on Nov 19, 2026, while Polymarket gave a first-day close above $83 a 96% chance. Phoenix lists it on Solana too.</span></div>
+            <div><span class="bignum">2.2M</span><span class="fine"><a href="https://cryptobriefing.com/solana-tokenized-stock-holders-surge-2-2-million" target="_blank" rel="noopener">Solana wallets held stock tokens</a> on Nov 25, 2026, about 25 times as many as a year earlier.</span></div>
+          </div>
+        </div>
+        <div class="sol-take">
+          <p class="eyebrow">The honest comparison</p>
+          <p class="line"><span class="dim">Hyperliquid is the deepest single exchange.</span> Solana has the most markets on one ledger.</p>
+          <p>Monktrader needs the second: one idea, many markets, one signature. For a partner, that puts your market one approval away from every other leg in the basket.</p>
+        </div>
+      </div>
+      <p class="fine" style="margin-top:1.2rem">Figures are dated and linked to their source. Wallet counts are not people, and 150&nbsp;ms is network finality, not fill time.</p>
     </div>
   </section>
 
