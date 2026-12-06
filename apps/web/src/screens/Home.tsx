@@ -184,6 +184,7 @@ export function Home() {
               <li><b>Trade both directions</b><span>Go long on what should rise and short on what should fall.</span></li>
               <li><b>Predict the event</b><span>Bet on whether the thing happens at all, not on a price.</span></li>
               <li><b>Hold cash in stablecoins</b><span>Whatever you’re less sure about stays in stablecoins, earning a deposit rate.</span></li>
+              <li><b>Put your stocks to work</b><span>Loop a stock on Kamino, pool it on Meteora, or borrow against it and park the cash where it earns more than the loan costs.</span></li>
               <li><b>Make it yours</b><span>Drop a company, change the weights, or flip a side. If you think it won’t happen, take the “No.”</span></li>
             </ul>
           </div>
@@ -379,12 +380,17 @@ function TakeBox({ id, onSubmit, rotate }: { id: string; onSubmit: (text: string
 
 /* ---- Sample conversation: the chips pick one, the frame on the right plays it ---- */
 
-type Side = "long" | "short" | "yes" | "no" | "deposit";
+/** `loop`, `lp` and `earn` put a stock to work: loop it on Kamino, pool the USDC borrowed against it on Meteora, or
+ *  park that USDC where it earns more than the loan costs. */
+type Side = "long" | "short" | "yes" | "no" | "deposit" | "loop" | "lp" | "earn";
 type Sample = { say: string; reply: string; answer?: string; title: string; legs: [string, string, Side, number, string][]; note: string };
-type SampleKey = "ai" | "russia" | "jensen" | "fed";
+type SampleKey = "ai" | "russia" | "jensen" | "fed" | "work";
 
-// Every sample mixes the three ways to act: a Jupiter Prediction market, a long or short on a Phoenix perp, and USDC
+// The first four mix the three ways to act: a Jupiter Prediction market, a long or short on a Phoenix perp, and USDC
 // on Kamino or Jupiter Lend. Tickers are Phoenix's active markets and odds are Jupiter's ask, both read on Dec 6, 2026.
+// "work" puts stocks to work. Read on Dec 7, 2026: Kamino's xStocks Market lends USDC at 6.27% against SPYx, TSLAx and
+// NVDAx; Meteora's TSLAx-USDC pool earned 9.57% a year in fees over the last day; Kamino's Institutional Commodity
+// Yield USDC vault pays 8.00% (DefiLlama).
 const SAMPLES: Record<SampleKey, Sample> = {
   ai: {
     say: "AI will keep getting better. What do you recommend?",
@@ -435,8 +441,21 @@ const SAMPLES: Record<SampleKey, Sample> = {
     ],
     note: "Phoenix markets and Jupiter Prediction odds as of Dec 6, 2026.",
   },
+  work: {
+    say: "I hold the S&P 500, Tesla and Nvidia. Make them earn more.",
+    reply: "Your stocks can do more than sit. I’d loop the S&P 500 on Kamino for twice the exposure. Against Tesla and Nvidia, I’d borrow USDC at 6.27% and put it where it earns more: a Meteora Tesla pool at 9.57% in fees, and a Kamino USDC vault at 8.00%.",
+    title: "Stocks at work",
+    legs: [
+      ["S&P 500", "SPYx · Kamino loop 2×", "loop", 40, "Borrows USDC to buy more: twice the index on the same money."],
+      ["Tesla", "TSLAx on Kamino → Meteora TSLAx-USDC pool", "lp", 30, "Borrows USDC against it at 6.27% and pools it for 9.57% in fees."],
+      ["NVIDIA", "NVDAx on Kamino → USDC vault 8.00%", "earn", 30, "Borrows at 6.27% and parks it at the best stablecoin rate found."],
+    ],
+    note: "Kamino and Meteora rates as of Dec 7, 2026.",
+  },
 };
-const CHIPS: [SampleKey, string][] = [["ai", "AI keeps getting better"], ["russia", "Russia escalates the war"], ["jensen", "Jensen’s back at Nvidia"], ["fed", "The Fed hikes again"]];
+const CHIPS: [SampleKey, string][] = [["ai", "AI keeps getting better"], ["russia", "Russia escalates the war"], ["jensen", "Jensen’s back at Nvidia"], ["fed", "The Fed hikes again"], ["work", "Put my stocks to work"]];
+/** What a leg's pill says, when it isn't its side. */
+const PILL: Partial<Record<Side, string>> = { loop: "2×", lp: "LP", earn: "Earn" };
 const COLORS = ["var(--b1)", "var(--b2)", "var(--b3)", "var(--b4)", "var(--b5)"];
 
 /** Logos for the names in the samples, the venue list and the receipt (files in /public/logos; the asset icons are
@@ -446,7 +465,7 @@ const LOGO: Record<string, string> = {
   Anthropic: "/logos/anthropic.svg", "SK hynix": "/logos/skhynix.svg", Salesforce: "/logos/salesforce.svg", NVIDIA: "/logos/nvidia.svg",
   "WTI crude oil": "/logos/wti.svg", Gold: "/logos/gold.svg", "Long-term Treasuries": "/logos/tlt.svg", "US dollar vs. yen": "/logos/usdjpy.svg",
   "AI bubble bursts by Dec 31?": JUP, "NATO x Russia clash": JUP, "Jensen out again by Mar 31?": JUP, "Fed hikes in January": JUP,
-  Cash: "/logos/usdc.png",
+  Cash: "/logos/usdc.png", "S&P 500": "/logos/assets/spy.svg", Tesla: "/logos/assets/tsla.svg",
 };
 
 /** A round logo. `ring` draws the leg's colour around it, so the logo still points to its slice of the bar. */
@@ -512,13 +531,16 @@ function SampleChat({ onBuild }: { onBuild: (text: string) => void }) {
     return () => timers.forEach(clearTimeout);
   }, [key, run, s]);
 
-  const counts = { long: 0, short: 0, yes: 0, no: 0, deposit: 0 };
+  const counts = { long: 0, short: 0, yes: 0, no: 0, deposit: 0, loop: 0, lp: 0, earn: 0 };
   s.legs.forEach((l) => counts[l[2]]++);
   const summary = [
     counts.short && `${counts.short} short`,
     counts.yes + counts.no && `${counts.yes + counts.no} prediction`,
     counts.long && `${counts.long} long`,
     counts.deposit && `${counts.deposit} deposit`,
+    counts.loop && `${counts.loop} loop`,
+    counts.lp && `${counts.lp} pool`,
+    counts.earn && `${counts.earn} borrow and earn`,
   ].filter(Boolean).join(", ");
   const color = (side: Side, k: number) => (side === "deposit" ? "var(--cash)" : COLORS[k % COLORS.length]);
 
@@ -547,7 +569,7 @@ function SampleChat({ onBuild }: { onBuild: (text: string) => void }) {
                         </span>
                         {l[0]}
                       </span>
-                      <span className="leg-side"><span className="mono">{l[3]}%</span><span className={`pill pill-${l[2]}`}>{l[2]}</span></span>
+                      <span className="leg-side"><span className="mono">{l[3]}%</span><span className={`pill pill-${l[2] === "earn" ? "deposit" : l[2]}`}>{PILL[l[2]] ?? l[2]}</span></span>
                       <span className="leg-meta"><span className="mono">{l[1]}</span><br />{l[4]}</span>
                     </div>
                   ))}
