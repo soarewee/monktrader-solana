@@ -4,7 +4,7 @@ import { serve } from "@hono/node-server";
 import { createApp } from "./api/app.js";
 import { authenticatorFromEnv } from "./api/auth.js";
 import { ledgerForUser } from "./api/userLedger.js";
-import { buildAdapters } from "./cli/buildAdapters.js";
+import { buildAdapters, yieldVenues } from "./cli/buildAdapters.js";
 import { loadEnv } from "./config/env.js";
 import { privyFromEnv } from "./privy/client.js";
 import { JupiterClient } from "./rails/jupiter/client.js";
@@ -72,6 +72,10 @@ if (devSigner && env.DEV_SOL_ADDRESS && devSigner.address !== env.DEV_SOL_ADDRES
 const solanaOf = async (userId: string): Promise<string | null> =>
   env.AUTH_MODE === "dev" ? (devSigner?.address ?? env.DEV_SOL_ADDRESS ?? null) : ((await userWallets(privy, userId)).solana?.address ?? null);
 
+// Kamino's market list is read once at boot, so the first "Loop it" doesn't wait for ~50 markets.
+const yields = yieldVenues(adapters);
+yields.warm?.();
+
 const app = createApp({
   adapters,
   auth: authenticatorFromEnv(env, privy),
@@ -80,6 +84,7 @@ const app = createApp({
   stableSweepMints: [JUPUSD_MINT],
   healthCheck: db ? async () => (await db`SELECT 1 AS ok`).length === 1 : undefined,
   prediction: adapters.find((a) => a.rail === "prediction")?.venue("jupiter") as JupiterPredictionVenue | undefined,
+  yieldVenues: yields,
   catalog: { store: catalogStore, syncer: catalogSyncer, ...(env.CATALOG_SYNC_TOKEN ? { syncToken: env.CATALOG_SYNC_TOKEN } : {}) },
   tokens: new TokenRegistry(jup),
   funding: {

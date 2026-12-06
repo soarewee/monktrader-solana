@@ -6,7 +6,7 @@ const base = { PRIVY_APP_ID: "x", PRIVY_APP_SECRET: "x", JUPITER_API_KEY: "x", H
 
 describe("buildAdapters", () => {
   it("builds one category router per rail", () => {
-    expect(buildAdapters(loadEnv(base)).map((a) => a.rail).sort()).toEqual(["earn", "perp", "prediction", "spot"]);
+    expect(buildAdapters(loadEnv(base)).map((a) => a.rail).sort()).toEqual(["earn", "loop", "lp", "perp", "prediction", "spot"]);
   });
   it("the spot router carries Jupiter and Raydium; prediction carries Jupiter", () => {
     const routers = buildAdapters(loadEnv(base));
@@ -17,6 +17,8 @@ describe("buildAdapters", () => {
     expect(routers.find((r) => r.rail === "earn")!.venue("jupiter-lend")).toBeDefined();
     expect(routers.find((r) => r.rail === "earn")!.venue("kamino")).toBeDefined();
     expect(routers.find((r) => r.rail === "prediction")!.venue("jupiter")).toBeDefined();
+    expect(routers.find((r) => r.rail === "lp")!.venue("meteora")).toBeDefined();
+    expect(routers.find((r) => r.rail === "loop")!.venue("kamino-lend")).toBeDefined();
   });
   it("takes the sponsor policy from env", () => {
     const r = buildAdapters(loadEnv({ ...base, SPONSORED_VENUES: "raydium", MAX_SPONSOR_PREMIUM_BPS: "25" }))[0]!;

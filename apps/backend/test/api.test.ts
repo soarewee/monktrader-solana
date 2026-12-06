@@ -77,6 +77,9 @@ describe("auth", () => {
 
   it("devAuthenticator reads x-dev-user", async () => {
     expect(await devAuthenticator()(new Request("http://x", { headers: { "x-dev-user": "u1" } }))).toEqual({ userId: "dev:u1" });
+    // The web app's VITE_DEV_USER sends it as a bearer token, so the browser needs no extra CORS header.
+    expect(await devAuthenticator()(new Request("http://x", { headers: { authorization: "Bearer dev:u2" } }))).toEqual({ userId: "dev:u2" });
+    expect(await devAuthenticator()(new Request("http://x", { headers: { authorization: "Bearer eyJhbGciOi" } }))).toBeNull();
     expect(await devAuthenticator()(new Request("http://x"))).toBeNull();
   });
 

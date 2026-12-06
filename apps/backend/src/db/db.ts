@@ -162,6 +162,13 @@ const MIGRATIONS: { id: number; sql: string }[] = [
       PRIMARY KEY (user_id, id)
     );`,
   },
+  // lp and loop practice positions: the loop's leverage and the yearly rate the position earns or pays.
+  {
+    id: 13,
+    sql: `ALTER TABLE paper_positions
+      ADD COLUMN IF NOT EXISTS leverage NUMERIC,
+      ADD COLUMN IF NOT EXISTS carry_apy NUMERIC;`,
+  },
 ];
 
 /** Idempotent; safe on every boot and across concurrently starting instances (advisory lock). */

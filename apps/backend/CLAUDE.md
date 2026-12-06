@@ -113,6 +113,19 @@ Opinion, CCTP 자금 이동, EVM 서명은 모두 뺐다. 무엇을 뺐는지는
   포지션은 Kamino API로 읽는다). 볼트의 즉시 출금 버퍼를 넘는 출금은 늦어질 수 있다.
 - earn 지분 토큰(jlUSDC 등)은 spot 포지션이 아니다. spot 청산이 팔지 않는다.
 
+### LP · Loop: Meteora · Kamino Lend (연습 자금 전용, 결정 2026-12-07)
+
+- 사용자가 웹에서 주식 leg를 "Loop it on Kamino" / "Put it in a Meteora pool"로 바꿔서 만든다. 에이전트는 제안하지 않는다.
+- `lp`(`src/rails/lp/meteora.ts`): productId = Meteora DLMM 풀 주소. 단위 가치 `2·√(Px·Py)`, 진입 수수료 =
+  명목의 절반 × base fee, carry = 24시간 수수료 연율. TVL $1,000 미만 풀은 쓰지 않는다.
+- `loop`(`src/rails/loop/kaminoLend.ts`): productId = 주식 민트. USDC를 빌려주는 Kamino 마켓 중 max LTV가 가장 높은
+  곳을 쓴다. 레버리지는 max LTV의 80% 이내(0.05 단위)로 낮추고 1.1배 미만이면 거절, USDC 대출 여력이 모자라도 거절.
+  carry = `L·supplyApy − (L−1)·borrowApy`. 손실 하한은 넣은 돈 + 수수료.
+- `buildTx`는 던진다(연습 전용). paper 체결에 경고가 붙고 `/v1/baskets/approve`는 `409 practice_only`.
+- 공개 라우트 `GET /v1/lp/pools?mint=`, `GET /v1/loop/markets?mint=`. Kamino 마켓 목록은 부팅 때 미리 읽는다(`warm`).
+- 실거래로 열려면: Meteora DLMM 포지션 생성·청산 tx, Kamino 대출 루프 tx(플래시론 또는 반복), 청산 위험 감시,
+  라이브 포지션 읽기를 붙이고 라우트 허용 프로그램에 두 프로그램을 추가해야 한다.
+
 ### Prediction: Jupiter Prediction (베타)
 
 - `https://api.jup.ag/prediction/v1`. 흐름: `GET /events` → `POST /orders`(서명 전 tx) → 서명 → `POST /execute` →
@@ -283,6 +296,7 @@ solana-cli, surfpool, jq. Privy는 공식 CLI가 없어서 쓰지 않는다(npm�
 - Pacifica 주문은 Privy 서명 경로로는 아직 실거래 확인 안 함(로컬 dev 키로만 확인).
 - Solana perp 베뉴의 AdFi Decision Record 바인딩(Agentic-AdFi에서 형식부터).
 - Jupiter referral 계정, Pacifica builder code.
+- LP(Meteora)·루프(Kamino Lend) 실거래. 지금은 연습 자금 전용.
 
 ## 참고 링크
 

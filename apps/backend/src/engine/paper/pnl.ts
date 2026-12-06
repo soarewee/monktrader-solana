@@ -1,4 +1,4 @@
-import type { PaperPosition } from "./ledger.js";
+import { type PaperPosition, positionPnl } from "./ledger.js";
 
 export interface MarkedRow extends PaperPosition {
   mark: number;
@@ -13,10 +13,11 @@ export interface MarkResult {
   unmarked: { legId: string; error: string }[];
 }
 
-/** PnL net of entry fees. Long: (mark − entry)·size; short: (entry − mark)·size. */
+/** PnL net of entry fees (`positionPnl`): long (mark − entry)·size, short (entry − mark)·size, plus lp/loop carry to `at`. */
 export async function markToMarket(
   positions: PaperPosition[],
   mark: (p: PaperPosition) => Promise<number | { price: number; at: number }>,
+  at: number = Date.now(),
 ): Promise<MarkResult> {
   const unmarked: MarkResult["unmarked"] = [];
   const rows = await Promise.all(
@@ -24,8 +25,7 @@ export async function markToMarket(
       try {
         const got = await mark(p);
         const m = typeof got === "number" ? got : got.price;
-        const gross = (p.side === "long" ? m - p.entryPrice : p.entryPrice - m) * p.size;
-        return { ...p, mark: m, pnlUsd: gross - p.feesUsd, ...(typeof got === "number" ? {} : { markAt: got.at }) };
+        return { ...p, mark: m, pnlUsd: positionPnl(p, m, at), ...(typeof got === "number" ? {} : { markAt: got.at }) };
       } catch (e) {
         unmarked.push({ legId: p.legId, error: e instanceof Error ? e.message : String(e) });
         return { ...p, mark: NaN, pnlUsd: NaN };

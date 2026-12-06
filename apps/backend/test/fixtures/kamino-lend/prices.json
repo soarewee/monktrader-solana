@@ -1,0 +1,56 @@
+[
+ {
+  "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  "token": "USDC",
+  "usdPrice": "0.99975976",
+  "oracleStatus": "live"
+ },
+ {
+  "mint": "So11111111111111111111111111111111111111112",
+  "token": "SOL",
+  "usdPrice": "62.31955314",
+  "oracleStatus": "live"
+ },
+ {
+  "mint": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+  "token": "SPYx",
+  "usdPrice": "733.662808515446577",
+  "oracleStatus": "live"
+ },
+ {
+  "mint": "Xs8S1uUs1zvS2p7iwtsG3b6fkhpvmwz4GYU3gWAmWHZ",
+  "token": "QQQx",
+  "usdPrice": "656.907502805485251",
+  "oracleStatus": "live"
+ },
+ {
+  "mint": "XsvNBAYkrDRNhA7wPHQfX3ZUXZyZLdnCQDfHZ56bzpg",
+  "token": "HOODx",
+  "usdPrice": "69.075",
+  "oracleStatus": "live"
+ },
+ {
+  "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+  "token": "TSLAx",
+  "usdPrice": "410.65",
+  "oracleStatus": "live"
+ },
+ {
+  "mint": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+  "token": "NVDAx",
+  "usdPrice": "139.126245816654321",
+  "oracleStatus": "live"
+ },
+ {
+  "mint": "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp",
+  "token": "AAPLx",
+  "usdPrice": "347.109817386218812",
+  "oracleStatus": "live"
+ },
+ {
+  "mint": "XsP7xzNPvEHS1m6qfanPUGjNmdnmsLKEoNAnHjdxxyZ",
+  "token": "MSTRx",
+  "usdPrice": "64.4",
+  "oracleStatus": "stale"
+ }
+]

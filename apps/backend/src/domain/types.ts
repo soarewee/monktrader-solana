@@ -10,15 +10,26 @@
 import { z } from "zod";
 
 /** One rail per product category; each is a router over the venues that serve it. */
-export const RailSchema = z.enum(["perp", "spot", "earn", "prediction"]);
+export const RailSchema = z.enum(["perp", "spot", "earn", "prediction", "lp", "loop"]);
 export type Rail = z.infer<typeof RailSchema>;
 
 /** Every venue a router can send an order to. */
-export const VenueIdSchema = z.enum(["jupiter", "raydium", "phoenix", "pacifica", "jupiter-lend", "kamino"]);
+export const VenueIdSchema = z.enum(["jupiter", "raydium", "phoenix", "pacifica", "jupiter-lend", "kamino", "meteora", "kamino-lend"]);
 export type VenueId = z.infer<typeof VenueIdSchema>;
 
 /** Prediction rails take an outcome. */
 export const isPredictionRail = (rail: Rail): boolean => rail === "prediction";
+
+/**
+ * Rails that put a stock to work instead of just holding it (practice only for now):
+ * - lp: liquidity in a two-token pool (Meteora DLMM), e.g. SPYx–QQQx. productId = pool address.
+ * - loop: deposit the stock on Kamino Lend, borrow USDC, buy more, deposit again. productId = the stock's mint.
+ */
+export const isYieldRail = (rail: Rail): boolean => rail === "lp" || rail === "loop";
+
+/** A loop leg without `leverage` asks for this much; the venue lowers it to what the lender allows. */
+export const DEFAULT_LOOP_LEVERAGE = 2;
+export const MAX_LOOP_LEVERAGE = 3;
 
 export const SideSchema = z.enum(["long", "short"]);
 export type Side = z.infer<typeof SideSchema>;
@@ -57,6 +68,8 @@ export const BasketLegSchema = z
     outcome: z.enum(["yes", "no"]).optional(),
     /** Pins the venue; unset lets the rail's router pick the best venue for the user. */
     venue: VenueIdSchema.optional(),
+    /** Loop legs only: total exposure over the user's own money, e.g. 2 = $100 of your money holds $200 of the stock. */
+    leverage: z.number().gt(1).max(MAX_LOOP_LEVERAGE).optional(),
     sources: z.array(z.string()).default([]),
     /**
      * First 16 bytes of the leg's AdFi Decision Record hash, set by the agent on sponsored legs. Rails that have a
@@ -83,6 +96,12 @@ export const BasketLegSchema = z
     }
     if (leg.assetClass === "cash" && leg.rail !== "earn") {
       ctx.addIssue({ code: "custom", message: "cash is only valid on the earn rail", path: ["assetClass"] });
+    }
+    if (isYieldRail(leg.rail) && leg.assetClass !== "equity" && leg.assetClass !== "crypto") {
+      ctx.addIssue({ code: "custom", message: `${leg.rail} legs hold a stock or a token`, path: ["assetClass"] });
+    }
+    if (leg.leverage !== undefined && leg.rail !== "loop") {
+      ctx.addIssue({ code: "custom", message: "leverage only valid on loop legs", path: ["leverage"] });
     }
   });
 export type BasketLeg = z.infer<typeof BasketLegSchema>;
@@ -121,6 +140,31 @@ export interface Quote {
   venue?: VenueId;
   /** Every other venue the router asked, with its score or why it couldn't quote. */
   alternatives?: Alternative[];
+  /** lp/loop legs: what the position runs on (rates, leverage, pool). */
+  terms?: LegTerms;
+}
+
+/**
+ * The running terms of an lp or loop position, fixed when it is quoted.
+ * `carryApy` is the yearly rate the user's own money earns (+) or pays (−) besides the price move:
+ * lp = the pool's fee yield; loop = leverage·supplyApy − (leverage−1)·borrowApy.
+ */
+export interface LegTerms {
+  carryApy: number;
+  /** loop: total exposure over own money, after the lender's limit. */
+  leverage?: number;
+  /** loop: what the USDC loan costs and the stock deposit earns, a year. */
+  borrowApy?: number;
+  supplyApy?: number;
+  /** loop: loan over collateral at the start, and the most the market lends against this stock. */
+  ltv?: number;
+  maxLtv?: number;
+  /** loop: the lending market's name. lp: the pool's name, e.g. "SPYx-QQQx". */
+  market?: string;
+  /** lp: the two tokens and their mints, in pool order. */
+  pair?: [string, string];
+  pairMints?: [string, string];
+  tvlUsd?: number;
 }
 
 /** A venue the router compared but didn't pick. */

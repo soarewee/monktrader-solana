@@ -1,0 +1,32 @@
+{
+ "address": "CaXn3BMd41fCyuCsZQwL5j1Tgsnf9DFjhE75ts4RGfAd",
+ "name": "SPYx-QQQx",
+ "token_x": {
+  "address": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+  "name": "SP500 xStock",
+  "symbol": "SPYx",
+  "decimals": 8,
+  "price": 731.7370570135283
+ },
+ "token_y": {
+  "address": "Xs8S1uUs1zvS2p7iwtsG3b6fkhpvmwz4GYU3gWAmWHZ",
+  "name": "Nasdaq xStock",
+  "symbol": "QQQx",
+  "decimals": 8,
+  "price": 660.2729005146214
+ },
+ "tvl": 1986.14637550928,
+ "apr": 0.0075299021334358784,
+ "pool_config": {
+  "bin_step": 20,
+  "base_fee_pct": 0.2,
+  "max_fee_pct": 0.0,
+  "protocol_fee_pct": 5.0,
+  "collect_fee_mode": 0,
+  "pair_type": 3
+ },
+ "is_blacklisted": false,
+ "volume": {
+  "24h": 82.72424750472904
+ }
+}

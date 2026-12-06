@@ -1,5 +1,6 @@
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
+import { isYieldRail } from "../domain/types.js";
 import { Executor } from "../engine/executor.js";
 import type { Ledger } from "../engine/paper/ledger.js";
 import { MarkCache } from "../engine/paper/markCache.js";
@@ -26,6 +27,11 @@ export interface AppDeps {
   ledgerFor: (userId: string) => Ledger;
   /** Open prediction markets to browse (the prediction router's Jupiter venue). */
   prediction?: { listOpenMarkets(category: string, limit: number): Promise<unknown[]> };
+  /** Ways to put a stock to work: Meteora pools holding it (lp) and Kamino markets lending against it (loop). */
+  yieldVenues?: {
+    lpPools?: (mint: string, limit: number) => Promise<unknown[]>;
+    loopMarkets?: (mint: string) => Promise<unknown[]>;
+  };
   /** Synced product catalog (public read API + token-guarded sync trigger). */
   catalog?: CatalogDeps;
   tokens?: TokenRegistry;
@@ -132,6 +138,23 @@ export function createApp(deps: AppDeps) {
   });
 
   if (deps.catalog) registerCatalogRoutes(app, deps.catalog, deps.now ?? Date.now);
+
+  // Public market data (no user data), like the catalog: what an lp or loop leg on this stock would run on.
+  const mintParam = (v: string | undefined): string => {
+    if (!v || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(v)) throw new ApiError(400, "bad_request", "mint is required");
+    return v;
+  };
+  app.get("/v1/lp/pools", async (c) => {
+    const lp = deps.yieldVenues?.lpPools;
+    if (!lp) throw new ApiError(501, "not_configured", "lp not configured");
+    const limit = Math.min(Math.max(Number(c.req.query("limit") ?? 6) || 6, 1), 20);
+    return c.json({ pools: await lp(mintParam(c.req.query("mint")), limit) });
+  });
+  app.get("/v1/loop/markets", async (c) => {
+    const loop = deps.yieldVenues?.loopMarkets;
+    if (!loop) throw new ApiError(501, "not_configured", "loop not configured");
+    return c.json({ markets: await loop(mintParam(c.req.query("mint"))) });
+  });
 
   app.use("/v1/*", async (c, next) => {
     const who = await deps.auth(c.req.raw);
@@ -297,6 +320,9 @@ export function createApp(deps: AppDeps) {
     const live = deps.live;
     if (!live) throw new ApiError(501, "not_configured", "live execution not configured");
     const { basket, legs, warnings } = validated(await readJson(c));
+    // lp and loop legs are practice only; refuse here so a basket is never approved with a leg that can't be placed.
+    const practiceOnly = legs.filter((l) => isYieldRail(l.rail));
+    if (practiceOnly.length) throw new ApiError(409, "practice_only", "lp and loop legs run in practice only for now", practiceOnly.map((l) => ({ legId: l.id, rail: l.rail })));
     const adapters = live.adaptersFor ? await live.adaptersFor(c.get("userId")) : deps.adapters;
     const rs = await new Executor(adapters, { mode: "paper", allowLive: false, now: deps.now }).quoteBasket(legs);
     const failed = rs.filter((r) => r.error);
@@ -429,7 +455,7 @@ export function createApp(deps: AppDeps) {
       if (!a) throw new Error(`no adapter for ${p.rail}`);
       return marks.get(`${p.rail}|${p.venue ?? ""}|${p.productId}|${p.outcome ?? ""}`, () =>
         a.markPrice({ productId: p.productId, outcome: p.outcome, ...(p.venue ? { venue: p.venue } : {}) }));
-    });
+    }, (deps.now ?? Date.now)());
     return c.json(r);
   });
 

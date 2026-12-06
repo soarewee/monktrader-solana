@@ -1,0 +1,389 @@
+{
+ "total": 53,
+ "data": [
+  {
+   "address": "Ad36eQiYRSJEKdTjCYR1UhFBKkWWr9MUf3iG4zM5pwHB",
+   "name": "SPYx-SOL",
+   "token_x": {
+    "address": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+    "name": "SP500 xStock",
+    "symbol": "SPYx",
+    "decimals": 8,
+    "price": 731.8132095440469
+   },
+   "token_y": {
+    "address": "So11111111111111111111111111111111111111112",
+    "name": "Wrapped SOL",
+    "symbol": "SOL",
+    "decimals": 9,
+    "price": 62.28072072841392
+   },
+   "tvl": 54136.92527921764,
+   "apr": 0.8136111830114074,
+   "pool_config": {
+    "bin_step": 20,
+    "base_fee_pct": 0.2,
+    "max_fee_pct": 0.0,
+    "protocol_fee_pct": 5.0,
+    "collect_fee_mode": 0,
+    "pair_type": 3
+   },
+   "is_blacklisted": false,
+   "volume": {
+    "24h": 239954.1472769712
+   }
+  },
+  {
+   "address": "9sRL56L93yiyCJbn3a8WCDQ4dYZxiyzUPoh7uYZbwhQN",
+   "name": "SPY-SPYx",
+   "token_x": {
+    "address": "SPYBo66VJPFjh1pXMb9Le53kDYWTK1zzYVDeVRWtsbi",
+    "name": "SPDR S&P 500 ETF Trust - Backpack Securities",
+    "symbol": "SPY",
+    "decimals": 6,
+    "price": 731.6848662288195
+   },
+   "token_y": {
+    "address": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+    "name": "SP500 xStock",
+    "symbol": "SPYx",
+    "decimals": 8,
+    "price": 731.8246295031107
+   },
+   "tvl": 31530.420226327216,
+   "apr": 0.015263616647093373,
+   "pool_config": {
+    "bin_step": 1,
+    "base_fee_pct": 0.01,
+    "max_fee_pct": 0.0,
+    "protocol_fee_pct": 10.0,
+    "collect_fee_mode": 0,
+    "pair_type": 3
+   },
+   "is_blacklisted": false,
+   "volume": {
+    "24h": 40562.3749756142
+   }
+  },
+  {
+   "address": "Dk9YqpRdd8UkALuGcXrPhEck64Bkr68QoKBYn8A8stVe",
+   "name": "SPYx-SPYon",
+   "token_x": {
+    "address": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+    "name": "SP500 xStock",
+    "symbol": "SPYx",
+    "decimals": 8,
+    "price": 730.3615650188651
+   },
+   "token_y": {
+    "address": "k18WJUULWheRkSpSquYGdNNmtuE2Vbw1hpuUi92ondo",
+    "name": "SPDR S&P 500 ETF (Ondo Tokenized)",
+    "symbol": "SPYon",
+    "decimals": 9,
+    "price": 727.6025964155193
+   },
+   "tvl": 13061.078936867856,
+   "apr": 2.6205704617580164e-06,
+   "pool_config": {
+    "bin_step": 10,
+    "base_fee_pct": 0.1,
+    "max_fee_pct": 0.0,
+    "protocol_fee_pct": 10.0,
+    "collect_fee_mode": 0,
+    "pair_type": 3
+   },
+   "is_blacklisted": false,
+   "volume": {
+    "24h": 0.3792338420228959
+   }
+  },
+  {
+   "address": "9AbQxo8j6CH7xgXpghBhMXj4RxGudLBMzk5cf7TeWQE2",
+   "name": "SPYx-USDC",
+   "token_x": {
+    "address": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+    "name": "SP500 xStock",
+    "symbol": "SPYx",
+    "decimals": 8,
+    "price": 731.8246295031107
+   },
+   "token_y": {
+    "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    "name": "USD Coin",
+    "symbol": "USDC",
+    "decimals": 6,
+    "price": 0.9997322405648856
+   },
+   "tvl": 5174.66508140527,
+   "apr": 0.01096696878441249,
+   "pool_config": {
+    "bin_step": 20,
+    "base_fee_pct": 0.2,
+    "max_fee_pct": 0.0,
+    "protocol_fee_pct": 5.0,
+    "collect_fee_mode": 0,
+    "pair_type": 3
+   },
+   "is_blacklisted": false,
+   "volume": {
+    "24h": 280.42264854784617
+   }
+  },
+  {
+   "address": "DuRgqBRK4Q61aSZewy4QNJ3W38Sn78zLebgm9mMP3Wkr",
+   "name": "AAPLx-SPYx",
+   "token_x": {
+    "address": "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp",
+    "name": "Apple xStock",
+    "symbol": "AAPLx",
+    "decimals": 8,
+    "price": 345.99244755575785
+   },
+   "token_y": {
+    "address": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+    "name": "SP500 xStock",
+    "symbol": "SPYx",
+    "decimals": 8,
+    "price": 730.3615650188651
+   },
+   "tvl": 3884.077118635933,
+   "apr": 0.0001939732275747283,
+   "pool_config": {
+    "bin_step": 25,
+    "base_fee_pct": 0.25,
+    "max_fee_pct": 0.0,
+    "protocol_fee_pct": 5.0,
+    "collect_fee_mode": 0,
+    "pair_type": 3
+   },
+   "is_blacklisted": false,
+   "volume": {
+    "24h": 3.3312716143883345
+   }
+  },
+  {
+   "address": "CaXn3BMd41fCyuCsZQwL5j1Tgsnf9DFjhE75ts4RGfAd",
+   "name": "SPYx-QQQx",
+   "token_x": {
+    "address": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+    "name": "SP500 xStock",
+    "symbol": "SPYx",
+    "decimals": 8,
+    "price": 731.8246295031107
+   },
+   "token_y": {
+    "address": "Xs8S1uUs1zvS2p7iwtsG3b6fkhpvmwz4GYU3gWAmWHZ",
+    "name": "Nasdaq xStock",
+    "symbol": "QQQx",
+    "decimals": 8,
+    "price": 660.523460695744
+   },
+   "tvl": 1986.14637550928,
+   "apr": 0.0075299021334358784,
+   "pool_config": {
+    "bin_step": 20,
+    "base_fee_pct": 0.2,
+    "max_fee_pct": 0.0,
+    "protocol_fee_pct": 5.0,
+    "collect_fee_mode": 0,
+    "pair_type": 3
+   },
+   "is_blacklisted": false,
+   "volume": {
+    "24h": 82.72424750472904
+   }
+  },
+  {
+   "address": "5JWX8pQhJNpFMjPwKhFSSVWRpss4wSyoqgRGnBNJfyuX",
+   "name": "SPYx-SOL",
+   "token_x": {
+    "address": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+    "name": "SP500 xStock",
+    "symbol": "SPYx",
+    "decimals": 8,
+    "price": 730.3688065012814
+   },
+   "token_y": {
+    "address": "So11111111111111111111111111111111111111112",
+    "name": "Wrapped SOL",
+    "symbol": "SOL",
+    "decimals": 9,
+    "price": 61.33762856352977
+   },
+   "tvl": 1011.8475586080502,
+   "apr": 0.0,
+   "pool_config": {
+    "bin_step": 25,
+    "base_fee_pct": 0.25,
+    "max_fee_pct": 0.0,
+    "protocol_fee_pct": 10.0,
+    "collect_fee_mode": 0,
+    "pair_type": 3
+   },
+   "is_blacklisted": false,
+   "volume": {
+    "24h": 0.0
+   }
+  },
+  {
+   "address": "AJ1q6xXr1eehwBUjdAy8NivQbNWA7NBoYA21hhVw4pUb",
+   "name": "SPYx-USDC",
+   "token_x": {
+    "address": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+    "name": "SP500 xStock",
+    "symbol": "SPYx",
+    "decimals": 8,
+    "price": 731.7351075608904
+   },
+   "token_y": {
+    "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    "name": "USD Coin",
+    "symbol": "USDC",
+    "decimals": 6,
+    "price": 0.9997309603894666
+   },
+   "tvl": 733.1375058843466,
+   "apr": 3.341817328465122e-05,
+   "pool_config": {
+    "bin_step": 10,
+    "base_fee_pct": 0.02,
+    "max_fee_pct": 0.0,
+    "protocol_fee_pct": 5.0,
+    "collect_fee_mode": 0,
+    "pair_type": 3
+   },
+   "is_blacklisted": false,
+   "volume": {
+    "24h": 0.6421543011972279
+   }
+  },
+  {
+   "address": "9YSi9RRBShzkFuBDcv7LjpSKGYzNGW4bLDH67M75ThVf",
+   "name": "SPYx-QQQx",
+   "token_x": {
+    "address": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+    "name": "SP500 xStock",
+    "symbol": "SPYx",
+    "decimals": 8,
+    "price": 730.1327938492639
+   },
+   "token_y": {
+    "address": "Xs8S1uUs1zvS2p7iwtsG3b6fkhpvmwz4GYU3gWAmWHZ",
+    "name": "Nasdaq xStock",
+    "symbol": "QQQx",
+    "decimals": 8,
+    "price": 655.6838773752796
+   },
+   "tvl": 115.0478513643076,
+   "apr": 0.0,
+   "pool_config": {
+    "bin_step": 10,
+    "base_fee_pct": 0.1,
+    "max_fee_pct": 0.0,
+    "protocol_fee_pct": 5.0,
+    "collect_fee_mode": 0,
+    "pair_type": 3
+   },
+   "is_blacklisted": false,
+   "volume": {
+    "24h": 0.0
+   }
+  },
+  {
+   "address": "2L5EY129fG17piEc3kQuqrXGk6BbHZ2L8eAuaiGypdPW",
+   "name": "SPYx-LLM",
+   "token_x": {
+    "address": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+    "name": "SP500 xStock",
+    "symbol": "SPYx",
+    "decimals": 8,
+    "price": 730.1744550056256
+   },
+   "token_y": {
+    "address": "BnszRWbs9LxSzsCUUS57HMTNNtyDHFsnmZ1mVhAYdaos",
+    "name": "Latina Language Model",
+    "symbol": "LLM",
+    "decimals": 9,
+    "price": 6.464097981419823e-06
+   },
+   "tvl": 18.21830848038468,
+   "apr": 0.0,
+   "pool_config": {
+    "bin_step": 80,
+    "base_fee_pct": 0.1,
+    "max_fee_pct": 0.0,
+    "protocol_fee_pct": 10.0,
+    "collect_fee_mode": 0,
+    "pair_type": 3
+   },
+   "is_blacklisted": false,
+   "volume": {
+    "24h": 0.0
+   }
+  },
+  {
+   "address": "EnjpGcKMVbB8tqMeJH7vA6tM1Y2YZdjcLKHpYtZ86wn2",
+   "name": "STONKS-SPYx",
+   "token_x": {
+    "address": "7CLBRXBp534WyZfgMDnR3E4VyedeHVPFQe3P1EHDpump",
+    "name": "STONKS9800",
+    "symbol": "STONKS",
+    "decimals": 6,
+    "price": 6.904620342937744e-05
+   },
+   "token_y": {
+    "address": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+    "name": "SP500 xStock",
+    "symbol": "SPYx",
+    "decimals": 8,
+    "price": 730.2976853991703
+   },
+   "tvl": 0.4519278788137159,
+   "apr": 0.0,
+   "pool_config": {
+    "bin_step": 80,
+    "base_fee_pct": 0.1,
+    "max_fee_pct": 0.0,
+    "protocol_fee_pct": 10.0,
+    "collect_fee_mode": 0,
+    "pair_type": 3
+   },
+   "is_blacklisted": false,
+   "volume": {
+    "24h": 0.0
+   }
+  },
+  {
+   "address": "6F3wbMdeQiD2xE61GVhgsrcs7T4hpbwgdZ26YcxLg63H",
+   "name": "cbBTC-SPYx",
+   "token_x": {
+    "address": "cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij",
+    "name": "Coinbase Wrapped BTC",
+    "symbol": "cbBTC",
+    "decimals": 8,
+    "price": 46089.97881726535
+   },
+   "token_y": {
+    "address": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+    "name": "SP500 xStock",
+    "symbol": "SPYx",
+    "decimals": 8,
+    "price": 730.1486721038556
+   },
+   "tvl": 0.10294185543527826,
+   "apr": 0.0,
+   "pool_config": {
+    "bin_step": 4,
+    "base_fee_pct": 0.04,
+    "max_fee_pct": 0.0,
+    "protocol_fee_pct": 5.0,
+    "collect_fee_mode": 0,
+    "pair_type": 3
+   },
+   "is_blacklisted": false,
+   "volume": {
+    "24h": 0.0
+   }
+  }
+ ]
+}

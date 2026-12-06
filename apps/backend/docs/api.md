@@ -14,8 +14,9 @@ Authorization: Bearer <privy access token>     # from getAccessToken() in @privy
 
 (or the `privy-token` HttpOnly cookie). Missing/invalid → `401 unauthorized`.
 
-Local dev without a frontend: run the server with `AUTH_MODE=dev` and send `x-dev-user: <any-name>`.
-Dev mode is refused when `NODE_ENV=production`.
+Local dev without a frontend: run the server with `AUTH_MODE=dev` and send `x-dev-user: <any-name>`, or
+`Authorization: Bearer dev:<any-name>` (what the web app sends with `VITE_DEV_USER`). Dev mode is refused when
+`NODE_ENV=production`.
 
 CORS: allowed origins come from `CORS_ORIGINS` (comma-separated), default `http://localhost:3000` and
 `http://localhost:5173`.
@@ -36,6 +37,7 @@ CORS: allowed origins come from `CORS_ORIGINS` (comma-separated), default `http:
 | 404 | `approval_not_found` | approval unknown, expired, already used, or another user's |
 | 409 | `basket_partial` | (approve) some legs couldn't be quoted; `details` per leg |
 | 409 | `live_disabled` | server not in live mode |
+| 409 | `practice_only` | (approve) the basket has an `lp` or `loop` leg; those run on paper only for now |
 | 409 | `signer_not_set_up` | user hasn't delegated the Solana server signer |
 | 409 | `close_in_progress` | a close-all for this user is already running |
 | 409 | `already_running` | (catalog sync) a sync is already running |
@@ -62,12 +64,13 @@ Produced by the agent; the backend re-validates everything.
 
 | Field | Values |
 | --- | --- |
-| `rail` | `perp` · `spot` · `earn` · `prediction` |
-| `productId` | perp: canonical underlying (`SOL`, `NVDA`, `GOLD`; venue spellings such as `XAU` map to `GOLD`). spot: token mint. earn: stablecoin mint. prediction: Jupiter market id |
+| `rail` | `perp` · `spot` · `earn` · `prediction` · `lp` · `loop` (paper only) |
+| `productId` | perp: canonical underlying (`SOL`, `NVDA`, `GOLD`; venue spellings such as `XAU` map to `GOLD`). spot: token mint. earn: stablecoin mint. prediction: Jupiter market id. lp: Meteora DLMM pool address. loop: the stock's mint |
 | `assetClass` | `crypto` · `equity` · `private` (pre-IPO) · `commodity` · `prediction` · `cash` (earn only) |
 | `side` | `long` / `short`. Shorts only on `perp`. Prediction legs are `long` + `outcome: "yes" \| "no"` |
 | `venue` | Optional: `phoenix`, `pacifica` (perp), `jupiter`, `raydium` (spot), `jupiter-lend`, `kamino` (earn), `jupiter` (prediction). Unset lets the router pick |
 | `decisionTag` | Optional, `0x` + 32 hex digits. Accepted, but no Solana venue carries it in the order yet |
+| `leverage` | Loop legs only: exposure over the money put in, above 1 and at most 3 (default 2). Lowered to what the market allows |
 
 Rules enforced: weights sum to 1; notional ≤ $1,000 (MVP cap); shorts only on perp; prediction legs need `outcome` and
 other legs must not have one; earn legs are `cash` and `cash` only on earn; pre-IPO (`private`) legs ≤ 10% each and
@@ -101,6 +104,29 @@ Pacifica its market's minimum order, Phoenix one lot.
 - `sponsored: true` when the picked venue is in `SPONSORED_VENUES`. A sponsor only wins within
   `MAX_SPONSOR_PREMIUM_BPS` of the best score (default 0 = equal or better).
 - `venueData` is opaque; don't read it.
+- `lp` and `loop` quotes add `terms`: `carryApy` (what the money put in earns or pays a year besides the price), and
+  for a loop `leverage` (after lowering), `borrowApy`, `supplyApy`, `ltv`, `maxLtv`, `market`; for a pool `pair`,
+  `pairMints`, `tvlUsd`. A pool's `expectedPrice` is the value of one unit (`2·√(Px·Py)`), a loop's is the stock's
+  price and `expectedSize` the whole exposure.
+
+## Putting a stock to work: `lp` and `loop` (paper only)
+
+- `lp`: the leg's notional goes into a Meteora DLMM pool next to another token (e.g. SPYx–QQQx). Fee on entry is
+  half the notional times the pool's base fee; the position earns the pool's fees a year (`carryApy`).
+- `loop`: the stock is deposited on Kamino Lend, USDC is borrowed against it, more stock is bought and deposited.
+  The market with the highest max LTV that lends USDC is used; leverage starts at no more than 80% of its max LTV
+  (in 0.05 steps) and below 1.1× the leg is refused. Carry = `L·supplyApy − (L−1)·borrowApy`. A loop's loss is
+  floored at the money put in plus fees.
+- Paper fills carry `warning: "tx not built: … practice only for now"`; `POST /v1/baskets/approve` answers
+  `409 practice_only`.
+
+### `GET /v1/lp/pools?mint=<mint>&limit=6` (no auth)
+`{ "pools": [{ "address", "name", "pair", "pairMints", "tvlUsd", "feeApy", "volume24hUsd", "stockPair" }] }`: Meteora
+pools holding the token with at least $1,000 in them, pools of two stocks first, then by fees.
+
+### `GET /v1/loop/markets?mint=<mint>` (no auth)
+`{ "markets": [{ "market", "name", "token", "maxLtv", "maxLeverage", "borrowApy", "supplyApy", "lendableUsd" }] }`:
+Kamino markets lending USDC against the token, highest max LTV first. Empty when none does.
 
 ## Endpoints
 
@@ -141,7 +167,10 @@ Body = Basket. Executes in paper mode (real quotes, virtual fills) and stores po
 the transaction (empty wallet, blocked region, isolated-margin-only perp); the paper fill uses the real quote anyway.
 
 ### `GET /v1/paper/positions`
-`{ "positions": [{ "basketId", "legId", "rail", "productId", "outcome?", "venue?", "side", "size", "entryPrice", "feesUsd", "openedAt" }] }`
+`{ "positions": [{ "basketId", "legId", "rail", "productId", "outcome?", "venue?", "side", "size", "entryPrice", "feesUsd", "openedAt", "leverage?", "carryApy?" }] }`
+
+`leverage` and `carryApy` are set on loop and pool positions: a loop's money put in is `size·entryPrice/leverage`, and
+`pnlUsd` counts `carryApy` over the time held.
 
 ### `GET /v1/paper/pnl`
 `{ "rows": [{ ...position, "mark": 130.86, "pnlUsd": -0.0171, "markAt": 1796533200000 }], "totalPnlUsd": -0.86, "unmarked": [{ "legId", "error" }] }`

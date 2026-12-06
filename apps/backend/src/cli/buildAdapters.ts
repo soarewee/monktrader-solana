@@ -4,6 +4,8 @@ import { JupiterClient } from "../rails/jupiter/client.js";
 import { TokenRegistry } from "../rails/jupiter/tokens.js";
 import { JupiterLendVenue } from "../rails/earn/jupiterLend.js";
 import { KaminoEarnVenue } from "../rails/earn/kamino.js";
+import { KaminoLoopVenue } from "../rails/loop/kaminoLend.js";
+import { MeteoraLpVenue } from "../rails/lp/meteora.js";
 import { PacificaPerpVenue } from "../rails/perp/pacifica.js";
 import { PhoenixPerpVenue } from "../rails/perp/phoenix.js";
 import { JupiterPredictionVenue } from "../rails/prediction/jupiter.js";
@@ -46,6 +48,9 @@ export function buildVenues(env: Env, owner: string, feeds: VenueFeeds = {}): Re
       new PacificaPerpVenue({ owner, rpcUrl: env.HELIUS_RPC_URL, live: env.EXECUTION_MODE === "live" }),
     ],
     earn: [jupiterLend, kamino],
+    // Practice only: quotes and marks from mainnet data, `buildTx` refuses (like Phoenix isolated markets).
+    lp: [new MeteoraLpVenue()],
+    loop: [new KaminoLoopVenue({ borrowMint: env.QUOTE_MINT_USDC })],
   };
 }
 
@@ -57,4 +62,14 @@ export function buildAdapters(env: Env, opts: { solOwner?: string; feeds?: Venue
   return (Object.keys(venues) as Rail[]).map(
     (rail) => new CategoryRouter({ rail, venues: venues[rail], sponsoredVenues: env.SPONSORED_VENUES, maxSponsorPremiumBps: env.MAX_SPONSOR_PREMIUM_BPS }),
   );
+}
+
+/** The lp and loop venues' market lists, for the public `/v1/lp/pools` and `/v1/loop/markets` routes. */
+export function yieldVenues(adapters: CategoryRouter[]) {
+  const lp = adapters.find((a) => a.rail === "lp")?.venue("meteora") as MeteoraLpVenue | undefined;
+  const loop = adapters.find((a) => a.rail === "loop")?.venue("kamino-lend") as KaminoLoopVenue | undefined;
+  return {
+    ...(lp ? { lpPools: (mint: string, limit: number) => lp.poolsFor(mint, limit) } : {}),
+    ...(loop ? { loopMarkets: (mint: string) => loop.options(mint), warm: () => loop.warm() } : {}),
+  };
 }

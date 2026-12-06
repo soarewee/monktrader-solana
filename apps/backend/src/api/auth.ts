@@ -25,10 +25,14 @@ export function privyAuthenticator(privy: PrivyClient): Authenticator {
   };
 }
 
-/** Local development only: trusts `x-dev-user`. Namespaced so it can never collide with a Privy DID. */
+/**
+ * Local development only: trusts `x-dev-user`, or `Authorization: Bearer dev:<user>` (what the web app sends with
+ * VITE_DEV_USER, so a browser needs no extra CORS header). Namespaced so it can never collide with a Privy DID.
+ */
 export function devAuthenticator(): Authenticator {
   return async (req) => {
-    const u = req.headers.get("x-dev-user")?.trim();
+    const bearer = /^Bearer dev:(.+)$/i.exec(req.headers.get("authorization") ?? "")?.[1];
+    const u = (req.headers.get("x-dev-user") ?? bearer)?.trim();
     return u ? { userId: `dev:${u}` } : null;
   };
 }
