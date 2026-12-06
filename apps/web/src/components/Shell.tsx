@@ -140,8 +140,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
           {[["/", "Home"], ["/takes", "Your takes"], ["/explore", "Explore markets"], ["/wallet", "Wallet"]].map(([to, label]) => (
             <Link key={to} to={to} className={`drawer-item ${here === to ? "on" : ""}`}>{label}</Link>
           ))}
-          {/* A separate HTML page (partners.html) with a copy of this menu. Change it there too when this changes. */}
-          <a href="/partners" className="drawer-item">For partners</a>
+          {/* A separate HTML page (why-solana.html) with a copy of this menu. Change it there too when this changes. */}
+          <a href="/why-solana" className="drawer-item">Why Solana</a>
         </div>
         <div className="drawer-account">
           {auth.authenticated ? (

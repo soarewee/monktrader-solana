@@ -30,23 +30,23 @@ For a deployed domain, add it to Privy's allowed origins and ask the finance bac
 | `/basket/:id` | A practice basket whose take isn't in this browser (started in another browser or device, or storage was cleared). Takes are kept in the browser, positions on the account, so this shows the positions and how they're doing, named from the basket and leg ids, and says the chat is where the take was started | (not in Supertake) |
 | `/wallet` | Real-money setup by `stage`, Polymarket signatures and deposit, Limitless (behind a flag), live positions, close-all with a confirm | "Connect a brokerage" |
 | `/explore` | Browse the product catalog and prediction markets; turn a market into a take | (not in Supertake) |
-| `/partners` | For partners (venues). Plain HTML (`partners.html`) | (not in Supertake) |
+| `/why-solana` | Why Solana, in two parts: how an idea is routed to sponsored venues, then why it is built on Solana (momentum, retail, one chain, a stock-backed loop example, engine). Plain HTML (`why-solana.html`) | (not in Supertake) |
 
 Every address is one screen, and `/` is Home. On Home, typing a take or tapping "Try this take" starts a real take;
 the "Try" chips only play a sample conversation. `/?take=<text>` starts that take right away (for links from
-elsewhere). The partner page is plain HTML with a copy of the app's menu (`.site-drawer` in `landing.css`); if the menu
-changes in `src/components/Shell.tsx`, change it in `partners.html` too.
+elsewhere). The Why Solana page is plain HTML with a copy of the app's menu (`.site-drawer` in `landing.css`); if the
+menu changes in `src/components/Shell.tsx`, change it in `why-solana.html` too.
 
 Old addresses redirect: `/app/...` to the same path without `/app`, `/about` (the old landing page, now Home) to `/`,
-and `/partners.html` to `/partners`. Hosts need the same rules: `vercel.json` for Vercel, `public/_redirects` for
+and `/partners` (the old partner page) and `/why-solana.html` to `/why-solana`. Hosts need the same rules: `vercel.json` for Vercel, `public/_redirects` for
 Netlify; the dev and preview servers do it in `vite.config.ts`.
 
 One app for phones and computers. Below 1024px it's a single column with a slide-out menu and the activate bar
 fixed to the bottom; from 1024px the menu becomes a fixed sidebar and the take page splits into the basket (left)
 and a sticky "Invest in this take" panel (right). The breakpoint is `DESKTOP` in `src/components/Shell.tsx`.
 
-Files: the app is `index.html` + `src/`; the partner page is `partners.html`. `landing.css` holds the site look
-shared by Home (`src/screens/Home.tsx`, `home.css`) and the partner page, all scoped under `.landing` so it never
+Files: the app is `index.html` + `src/`; the Why Solana page is `why-solana.html`. `landing.css` holds the site look
+shared by Home (`src/screens/Home.tsx`, `home.css`) and the Why Solana page, all scoped under `.landing` so it never
 touches the app's own `src/style.css`. Images are in `public/brand/`.
 
 Not built, because nothing serves them yet: the historical performance chart, the leaderboard, public share

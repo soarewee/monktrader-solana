@@ -310,7 +310,7 @@ export function Home() {
               <a href="#how" onClick={jump("how")}>How it works</a>
               <a href="#features" onClick={jump("features")}>Features</a>
               <a href="#faq" onClick={jump("faq")}>FAQ</a>
-              <a href="/partners">For partners</a>
+              <a href="/why-solana">Why Solana</a>
               <a href="#terms">Terms</a>
               <a href="#privacy">Privacy</a>
             </nav>

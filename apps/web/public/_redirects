@@ -2,5 +2,7 @@
 /app/*      /:splat       301
 /about      /             301
 /about.html /             301
-/partners   /partners.html  200
+/partners   /why-solana   301
+/partners.html /why-solana 301
+/why-solana /why-solana.html 200
 /*          /index.html   200

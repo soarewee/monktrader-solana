@@ -1,4 +1,4 @@
-/* Monktrader site styles, shared by Home (src/screens/Home.tsx, inside the app) and the partner page (partners.html,
+/* Monktrader site styles, shared by Home (src/screens/Home.tsx, inside the app) and the Why Solana page (why-solana.html,
    <body class="landing">). Everything sits under .landing so it never touches the app's own styles (src/style.css).
    Layout: brand-cream ground from the logo, ink outlines with offset shadows, one live demo per page. */
 .landing {
@@ -194,7 +194,7 @@
 @keyframes landing-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes landing-fade { from { opacity: 0; } }
 
-/* When .landing is the whole page (partners.html). */
+/* When .landing is the whole page (why-solana.html). */
 html:has(> body.landing) { scroll-behavior: smooth; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html:has(> body.landing) { scroll-behavior: auto; } }
 body.landing { margin: 0; }

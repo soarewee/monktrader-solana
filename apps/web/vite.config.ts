@@ -4,14 +4,21 @@ import { type Connect, type Plugin, defineConfig } from "vite";
 
 /**
  * One site, one address per screen:
- *   /partners   For partners   (partners.html, plain HTML)
+ *   /why-solana   Why Solana   (why-solana.html, plain HTML)
  *   everything else            the web app (index.html, React): / is Home, then /c/:id, /take/:id, /takes, ...
  * Old addresses redirect: /app/... to the same path without /app, /about (the old landing page) to Home, and
- * /partners.html to /partners. Vite's own fallback sends every other path to index.html.
+ * /partners (the old partner page) and /why-solana.html to /why-solana. Vite's own fallback sends every other path
+ * to index.html.
  * Hosts need the same rules in production (public/_redirects for Netlify, vercel.json for Vercel).
  */
-const PAGES: Record<string, string> = { "/partners": "/partners.html" };
-const MOVED: Record<string, string> = { "/about": "/", "/about.html": "/", "/partners.html": "/partners" };
+const PAGES: Record<string, string> = { "/why-solana": "/why-solana.html" };
+const MOVED: Record<string, string> = {
+  "/about": "/",
+  "/about.html": "/",
+  "/partners": "/why-solana",
+  "/partners.html": "/why-solana",
+  "/why-solana.html": "/why-solana",
+};
 
 const routes: Connect.NextHandleFunction = (req, res, next) => {
   const url = req.url ?? "";
@@ -48,7 +55,7 @@ export default defineConfig({
     rolldownOptions: {
       input: {
         app: resolve(import.meta.dirname, "index.html"),
-        partners: resolve(import.meta.dirname, "partners.html"),
+        whySolana: resolve(import.meta.dirname, "why-solana.html"),
       },
     },
   },

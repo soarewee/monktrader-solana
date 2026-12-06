@@ -1,8 +1,8 @@
 import { useEffect, useSyncExternalStore } from "react";
 
 /**
- * A tiny history router for the app's screens: /, /c/:id, /take/:id, /basket/:id, /takes, /wallet, /explore. /partners is a
- * separate HTML page (partners.html), so links to it are plain <a> tags, not <Link>.
+ * A tiny history router for the app's screens: /, /c/:id, /take/:id, /basket/:id, /takes, /wallet, /explore. /why-solana is a
+ * separate HTML page (why-solana.html), so links to it are plain <a> tags, not <Link>.
  */
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
