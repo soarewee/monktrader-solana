@@ -298,6 +298,19 @@
 .risk b { color: var(--ink); }
 
 /* Part 2 · Engine. */
+/* Part 2 · Engine: what money can do on Solana. Four moves on one stock, each with the venue that does it today. */
+.play { margin-top: clamp(1.6rem, 3vw, 2.2rem); display: grid; gap: 1.1rem; padding: clamp(1.2rem, 3vw, 1.8rem); border-radius: 14px; background: var(--skin); color: var(--ink); }
+.play-head { display: grid; gap: .45rem; max-width: 62ch; }
+.play-head h3 { font: 800 clamp(1.35rem, 2.6vw, 1.8rem)/1.12 var(--display); font-stretch: 82%; letter-spacing: -.02em; }
+.play-head p:not(.eyebrow) { color: var(--muted); font-size: .98rem; line-height: 1.5; }
+.play-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
+.play-list li { background: var(--card); border: 1px solid var(--line-strong); border-radius: 12px; padding: 1rem 1.05rem 1.1rem; display: grid; gap: .5rem; align-content: start; min-width: 0; }
+.play-list .logos img { width: 34px; height: 34px; }
+.play-list b { font: 800 1.15rem/1.15 var(--display); font-stretch: 82%; letter-spacing: -.01em; color: var(--robe); }
+.play-list small { font-size: .86rem; line-height: 1.45; color: var(--muted); }
+.play-list small a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.play-fact { font-size: .8rem; line-height: 1.4; font-weight: 600; color: var(--ink); padding-top: .5rem; border-top: 1px solid var(--line); }
+.play > .fine { font-size: .8rem; color: var(--muted); }
 .sol-take { margin-top: clamp(1.6rem, 3vw, 2.2rem); background: var(--ink); color: var(--on-ink); border-radius: 14px; padding: clamp(1.4rem, 3vw, 2rem); display: grid; gap: .9rem; align-content: start; box-shadow: 6px 6px 0 var(--robe); }
 .sol-take .eyebrow { color: color-mix(in srgb, currentColor 68%, transparent); }
 .sol-take .line { font: 800 clamp(1.45rem, 2.8vw, 2rem)/1.12 var(--display); font-stretch: 82%; letter-spacing: -.02em; margin: 0; max-width: 34ch; }
@@ -433,7 +446,7 @@ html[data-skin="solana"] body.landing .contact-line code { background: rgba(244,
         <a class="frame part-card" href="#solana">
           <span class="no">02</span>
           <b>Why Solana</b>
-          <small>Institutions, the Foundation and retail traders are here, and every leg runs on one chain.</small>
+          <small>Institutions, the Foundation and retail traders are here, every leg runs on one chain, and money is free to get creative.</small>
           <span class="art"><span class="logos"><img src="/logos/solana-mark.svg" alt="" width="30" height="30" /><img src="/logos/assets/nvda.svg" alt="" width="30" height="30" /><img src="/logos/kalshi.png" alt="" width="30" height="30" /><img src="/logos/usdc.png" alt="" width="30" height="30" /></span><span class="pill pill-long">One chain</span></span>
           <span class="go" aria-hidden="true">↓</span>
         </a>
@@ -794,8 +807,8 @@ html[data-skin="solana"] body.landing .contact-line code { background: rgba(244,
     <div class="wrap">
       <div class="sec-head">
         <p class="eyebrow">Why Solana · Engine</p>
-        <h2>Fast, final, and one place to learn.</h2>
-        <p>A basket fires several orders at once. Solana settles them together, and a new user only ever learns one chain.</p>
+        <h2>Fast, final, one place, and free to get creative.</h2>
+        <p>A basket fires several orders at once. Solana settles them together, a new user only ever learns one chain, and the money in that one wallet can do far more than sit.</p>
       </div>
       <div class="wins">
         <div class="frame win">
@@ -819,6 +832,37 @@ html[data-skin="solana"] body.landing .contact-line code { background: rgba(244,
           <p>One wallet, one USDC balance, one fee token. A new user never meets a bridge or a second wallet.</p>
           <p class="fine">That is what makes “one sentence, one approval” possible.</p>
         </div>
+      </div>
+      <div class="play">
+        <div class="play-head">
+          <p class="eyebrow">Free to get creative</p>
+          <h3>The most room to get creative with your money.</h3>
+          <p>On Solana a stock is not just something you hold. Pool it, borrow against it, loop it or hedge it, all from the same wallet and the same USDC, each step final in about 150&nbsp;ms.</p>
+        </div>
+        <ul class="play-list">
+          <li>
+            <span class="logos"><img src="/logos/meteora.svg" alt="" width="34" height="34" /><img src="/logos/assets/spy.svg" alt="" width="34" height="34" /><img src="/logos/assets/qqq.svg" alt="" width="34" height="34" /></span>
+            <b>LP a stock pair</b>
+            <small>Pool SPYx with QQQx on Meteora, or NVDAx with TSLAx, and earn a fee every time someone swaps one for the other.</small>
+            <span class="play-fact">Meteora traded $949M of tokenized stocks in November, up 111% from October. <a class="src" href="https://cryptobriefing.com/meteora-hits-949m-record-in-solana-tokenized-equities-trading-for-november" target="_blank" rel="noopener">Read more</a></span>
+          </li>
+          <li>
+            <span class="logos"><img src="/logos/backpack.svg" alt="" width="34" height="34" /><img src="/logos/assets/nvda.svg" alt="" width="34" height="34" /><img src="/logos/assets/tsla.svg" alt="" width="34" height="34" /></span>
+            <b>Borrow against it</b>
+            <small>Backpack stocks and ETFs such as NVDA and TSLA count as collateral. Borrow dollars and keep the shares.</small>
+          </li>
+          <li>
+            <span class="logos"><img src="/logos/kamino.png" alt="" width="34" height="34" /><img src="/logos/assets/mu.svg" alt="" width="34" height="34" /></span>
+            <b>Loop it</b>
+            <small>Borrow USDC against MU on Kamino, buy more MU and deposit it again, like the <a href="#loop">example above</a>.</small>
+          </li>
+          <li>
+            <span class="logos"><img src="/logos/phoenix.png" alt="" width="34" height="34" /><img src="/logos/assets/nflx.svg" alt="" width="34" height="34" /></span>
+            <b>Hedge it</b>
+            <small>Keep the shares and short a stock perp on Phoenix with the dollars you borrowed.</small>
+          </li>
+        </ul>
+        <p class="fine">Not in Monktrader yet. This is where baskets go next. A pool can lose value when its two prices move apart, and a loan can be liquidated. Pools as listed on Meteora on Dec 7, 2026.</p>
       </div>
       <div class="sol-take">
         <p class="eyebrow">Same direction</p>
