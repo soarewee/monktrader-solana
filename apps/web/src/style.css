@@ -372,6 +372,12 @@ ul.note { padding-left: 1.6rem; }
 
 /* Takes: one card per basket, each with its own result */
 .take-cards { display: grid; gap: .8rem; grid-template-columns: minmax(0, 1fr); align-items: start; }
+/* One column: the two stacks dissolve and the cards fall back into their own order. Two columns: each stacks alone. */
+.take-col { display: contents; }
+.take-slot { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.take-card-pnl { font-size: 1.05rem; }
+.take-card-pnl.gain { color: var(--gain); }
+.take-card-pnl.loss { color: var(--loss); }
 .take-card { container-type: inline-size; display: grid; gap: .8rem; align-content: start; grid-template-columns: minmax(0, 1fr); background: var(--card); border: 1px solid var(--line-strong); border-radius: 16px; padding: 1rem 1.1rem; text-decoration: none; transition: transform 160ms var(--ease-out), border-color 150ms ease; }
 a.take-card:active { transform: scale(.985); }
 @media (hover: hover) and (pointer: fine) { a.take-card:hover { border-color: var(--ink); } }
@@ -381,7 +387,9 @@ a.take-card:active { transform: scale(.985); }
 /* A take card's positions: picture, name, direction, worth now, return. The rest shows on pointing (see .pos-tip).
    In a narrow card the worth and the return stack in one column so the name keeps its room. */
 .pos-rows { list-style: none; margin: -.2rem 0 0; padding: 0; display: grid; }
-.pos-row { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto 5.2rem; grid-template-areas: "logo name tag val ret"; gap: .65rem; align-items: center; padding: .5rem .35rem; margin: 0 -.35rem; border-radius: 10px; border-top: 1px solid var(--line); }
+.pos-row { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto 5.2rem; grid-template-areas: "logo name tag val ret"; gap: .65rem; align-items: center; padding: .42rem .35rem; margin: 0 -.35rem; border-radius: 10px; }
+/* A straight hairline between rows (a border would bend with the row's rounded hover shape). */
+.pos-row + .pos-row::before { content: ""; position: absolute; left: .35rem; right: .35rem; top: 0; height: 1px; background: var(--line); }
 .pos-row > .asset-logo { grid-area: logo; }
 .pos-row > .pos-name { grid-area: name; }
 .pos-row > .pill { grid-area: tag; }
@@ -392,7 +400,6 @@ a.take-card:active { transform: scale(.985); }
   .pos-row > .pos-val, .pos-row > .pos-ret { align-self: end; }
   .pos-row > .pos-ret { align-self: start; font-size: .78rem; }
 }
-.pos-row:first-child { border-top: 0; }
 .pos-name { min-width: 0; line-height: 1.3; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pos-name .mono { font-size: .72rem; }
 .pos-meta { display: none; white-space: normal; }
@@ -481,6 +488,7 @@ a.take-card:active { transform: scale(.985); }
   /* The conversation keeps a reading width instead of stretching across a wide screen. */
   .page > .chat { max-width: 760px; }
   .take-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .take-col { display: grid; gap: .8rem; grid-template-columns: minmax(0, 1fr); align-content: start; }
   .page:has(.take-grid) { padding-bottom: 4rem; }
 
   .modal { width: min(100%, 520px); }

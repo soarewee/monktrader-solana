@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { AssetLogo, positionSubject, positionVenue } from "../components/AssetLogo";
 import { Delta, ResultHeadline, UpDownStrip, priceLine, stripOrder } from "../components/charts";
 import { ErrorNote } from "../components/ui";
@@ -64,9 +64,7 @@ export function Takes() {
           <ErrorNote>{paper.error}</ErrorNote>
           {practice && practice.length === 0 && <p className="muted">No practice takes yet. <Link to="/" className="link-btn">Start one →</Link></p>}
           {practice && practice.length > 0 && (
-            <div className="take-cards">
-              {practice.map((r) => <TakeCard key={r.id} result={r} take={list.find((t) => t.proposal?.basket.id === r.id)} />)}
-            </div>
+            <TakeColumns cards={practice.map((r) => ({ key: r.id, rows: r.positions.length, node: <TakeCard result={r} take={list.find((t) => t.proposal?.basket.id === r.id)} /> }))} />
           )}
           {practice && practice.length > 0 && <p className="fine">Practice money at real market prices{paper.at ? `, as of ${shortDate(paper.at, true)}` : ""}. Open a take to see what moved it.</p>}
         </section>
@@ -78,9 +76,7 @@ export function Takes() {
           <ErrorNote>{live.error}</ErrorNote>
           {!live.data && !live.error && <p className="muted">Reading your wallet…</p>}
           {real && (
-            <div className="take-cards">
-              {real.map((r) => <TakeCard key={r.take.id} result={r.result} take={r.take} real />)}
-            </div>
+            <TakeColumns cards={real.map((r) => ({ key: r.take.id, rows: r.result.positions.length, node: <TakeCard result={r.result} take={r.take} real /> }))} />
           )}
           <p className="fine">Read from your wallet's open positions.</p>
           <Link to="/wallet" className="link-btn">Positions and close-all are in your wallet →</Link>
@@ -104,6 +100,29 @@ export function Takes() {
   );
 }
 
+/**
+ * Take cards in two columns that each stack on their own, so a short card never leaves a hole beside a long one.
+ * Each card goes to whichever column is shorter so far (heights guessed from the number of positions). On a narrow
+ * screen the columns dissolve and `order` puts the cards back in their original order.
+ */
+function TakeColumns({ cards }: { cards: { key: string; rows: number; node: ReactNode }[] }) {
+  const cols: { height: number; items: { key: string; order: number; node: ReactNode }[] }[] = [{ height: 0, items: [] }, { height: 0, items: [] }];
+  cards.forEach((c, order) => {
+    const col = cols[1].height < cols[0].height ? cols[1] : cols[0];
+    col.items.push({ key: c.key, order, node: c.node });
+    col.height += 150 + c.rows * 52;
+  });
+  return (
+    <div className="take-cards">
+      {cols.map((col, i) => (
+        <div className="take-col" key={i}>
+          {col.items.map((it) => <div className="take-slot" key={it.key} style={{ order: it.order }}>{it.node}</div>)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** One basket's result, on its own: what it made or lost, the return, and how many of its positions are up. */
 export function TakeCard({ result, take, real }: { result: BasketResult; take?: Take; real?: boolean }) {
   const empty = result.positions.length === 0;
@@ -119,7 +138,7 @@ export function TakeCard({ result, take, real }: { result: BasketResult; take?: 
         </span>
         {!empty && (
           <span className="take-card-num">
-            <span className="mono">{signedUsd(result.pnlUsd)}</span>
+            <span className={`mono take-card-pnl ${result.pnlUsd > 0 ? "gain" : result.pnlUsd < 0 ? "loss" : ""}`}>{signedUsd(result.pnlUsd)}</span>
             <span className="small block"><Delta frac={result.returnFrac} /></span>
           </span>
         )}
