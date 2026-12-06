@@ -18,8 +18,10 @@ export type Outcome = "yes" | "no";
 
 export interface BasketLeg {
   id: string;
-  /** Human name of what the leg is exposed to, e.g. "Tesla". */
+  /** Human name of what the leg is exposed to, e.g. "Tesla". The listing's own name when we have one. */
   entity: string;
+  /** What the research called it, when that differs from the listing's name ("Google" for "Alphabet (Google)"). */
+  askedAs?: string;
   /** perp: canonical underlying ("SOL", "NVDA", "GOLD"); spot: Solana mint; prediction: Jupiter market id ("POLY-1339767"). */
   productId: string;
   rail: Rail;

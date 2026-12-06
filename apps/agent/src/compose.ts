@@ -63,7 +63,8 @@ export async function mapToProducts(
     taken.add(product.productId);
     legs.push({
       id: `${link.side}-${product.symbol.toLowerCase()}`,
-      entity: link.entity,
+      entity: link.shown ?? link.entity,
+      ...(link.shown && link.shown !== link.entity ? { askedAs: link.entity } : {}),
       productId: product.productId,
       rail: product.rail,
       assetClass: product.assetClass,
@@ -265,7 +266,7 @@ function build(intent: ReadyIntent, legs: ProposedLeg[], dropped: DroppedLink[],
  */
 function leftOut(legs: ProposedLeg[], dropped: DroppedLink[]): DroppedLink[] {
   const key = (entity: string, side: string) => `${entity.trim().toLowerCase()}|${side}`;
-  const held = new Set(legs.map((leg) => key(leg.entity, leg.side)));
+  const held = new Set(legs.flatMap((leg) => [key(leg.entity, leg.side), ...(leg.askedAs ? [key(leg.askedAs, leg.side)] : [])]));
   const last = new Map<string, DroppedLink>();
   for (const d of dropped) {
     const k = key(d.entity, d.side);

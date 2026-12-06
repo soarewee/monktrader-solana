@@ -3,7 +3,7 @@ import type { CatalogMarket, CatalogProduct } from "../src/catalog/normalize.js"
 import type { CatalogStore } from "../src/catalog/store.js";
 
 const p = (o: Partial<CatalogProduct> & Pick<CatalogProduct, "productId" | "entityKey" | "assetClass">): CatalogProduct => ({
-  rail: "perp", venue: "phoenix", symbol: o.entityKey, name: o.productId, kind: "perp", shortable: true, liquidityUsd: 1e7, volume24hUsd: 1e6, ...o,
+  rail: "perp", venue: "phoenix", symbol: o.entityKey, name: `${o.entityKey} perp`, kind: "perp", shortable: true, liquidityUsd: 1e7, volume24hUsd: 1e6, ...o,
 });
 const m = (o: Partial<CatalogMarket> & Pick<CatalogMarket, "marketId" | "title">): CatalogMarket => ({
   venue: "jupiter", eventTitle: o.title, rules: "r", url: "u", closesAt: "2027-06-01T00:00:00.000Z", tags: [], matchKeys: [], volumeUsd: 50_000, liquidityUsd: 1000, executable: true, ...o,
@@ -63,11 +63,15 @@ export function catalogStoreContract(name: string, make: () => Promise<CatalogSt
       expect(menu).toContainEqual({ ticker: "SOL", assetClass: "crypto", kinds: ["spot"] });
       expect(menu.find((l) => l.ticker === "THIN")).toBeUndefined();
     });
-    it("listed names a ticker that is two different things, and only then", async () => {
+    it("listed gives the venue's name for a ticker, so two things under one ticker can be told apart", async () => {
       await s.upsertProducts("pacifica", [p({ productId: "BP", rail: "perp", venue: "pacifica", entityKey: "BP", assetClass: "equity", name: "BP perp (Pacifica)" })], T1);
       await s.upsertProducts("phoenix", [p({ productId: "BP", rail: "perp", venue: "phoenix", entityKey: "BP", assetClass: "crypto", name: "Backpack perp (Phoenix)" })], T1);
       const menu = await s.listed();
       expect(menu).toContainEqual({ ticker: "BP", assetClass: "crypto", kinds: ["perp"], name: "Backpack" });
+      // The name is found on any venue's row, not only on the deepest one.
+      await s.upsertProducts("pacifica", [p({ productId: "ADA", rail: "perp", venue: "pacifica", entityKey: "ADA", assetClass: "crypto", name: "ADA perp (Pacifica)", liquidityUsd: 9e9 })], T1);
+      await s.upsertProducts("phoenix", [p({ productId: "ADA", rail: "perp", venue: "phoenix", entityKey: "ADA", assetClass: "crypto", name: "Cardano perp (Phoenix)" })], T1);
+      expect(await s.listed()).toContainEqual({ ticker: "ADA", assetClass: "crypto", kinds: ["perp"], name: "Cardano" });
       expect(menu).toContainEqual({ ticker: "BP", assetClass: "equity", kinds: ["perp"] });
     });
     it("two venues same perp product coexist", async () => {

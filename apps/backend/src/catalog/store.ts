@@ -104,7 +104,7 @@ function liquidEnough(r: CatalogProduct, q: Required<ProductQuery>): boolean {
 }
 const KIND_ORDER: CatalogProduct["kind"][] = ["perp", "spot", "earn"];
 /** The agent's menu: one listing per (ticker, class), with every way it can be traded. */
-function menuOf(rows: Iterable<CatalogProduct>): Listing[] {
+function menuOf(rows: CatalogProduct[], names: Pick<CatalogProduct, "entityKey" | "assetClass" | "name">[] = rows): Listing[] {
   const q = { ...DEFAULTS } as Required<ProductQuery>;
   const menu = new Map<string, { ticker: string; assetClass: CatalogAssetClass; kinds: Set<CatalogProduct["kind"]>; name?: string }>();
   for (const r of rows) {
@@ -112,20 +112,24 @@ function menuOf(rows: Iterable<CatalogProduct>): Listing[] {
     const key = `${r.entityKey}:${r.assetClass}`;
     const l = menu.get(key) ?? { ticker: r.entityKey, assetClass: r.assetClass, kinds: new Set() };
     l.kinds.add(r.kind);
-    // The venue's own name for it, without the "perp (Venue)" tail; the longest one says the most.
-    const name = r.name.replace(/\s*\([^)]*\)\s*$/, "").replace(/\s+perp$/i, "").trim();
-    if (name && name.toUpperCase() !== r.entityKey.toUpperCase() && name.length > (l.name?.length ?? 0)) l.name = name;
     menu.set(key, l);
   }
-  // One ticker can be two different things (BP the oil company and BP the Backpack token, seen 2026-12-06). Those
-  // listings carry a name so whoever reads the menu can tell them apart; the rest stay as they were.
-  const perTicker = new Map<string, number>();
-  for (const l of menu.values()) perTicker.set(l.ticker, (perTicker.get(l.ticker) ?? 0) + 1);
+  // Any venue's name will do, so every row is read for it, not only the deepest one per kind.
+  for (const r of names) {
+    const l = menu.get(`${r.entityKey}:${r.assetClass}`);
+    if (!l) continue;
+    // The venue's own name for it, without the "perp (Venue)" tail. The shortest is the plainest ("NVIDIA").
+    const name = r.name.replace(/\s*\([^)]*\)\s*$/, "").replace(/\s+perp$/i, "").trim();
+    if (name && name.toUpperCase() !== r.entityKey.toUpperCase() && name.length < (l.name?.length ?? Infinity)) l.name = name;
+  }
+  // A listing carries the venue's name whenever the venue has one. One ticker can be two different things (BP the
+  // oil company and BP the Backpack token), and the agent checks a leg's name against it before anything is bought
+  // (a leg called "Hedera" bought HYPE, both seen 2026-12-06).
   return [...menu.values()].map((l) => ({
     ticker: l.ticker,
     assetClass: l.assetClass,
     kinds: KIND_ORDER.filter((k) => l.kinds.has(k)),
-    ...(l.name && perTicker.get(l.ticker)! > 1 ? { name: l.name } : {}),
+    ...(l.name ? { name: l.name } : {}),
   }));
 }
 function productMatches(r: CatalogProduct, kind: EntityKind, q: Required<ProductQuery>): boolean {
@@ -280,7 +284,8 @@ export class PgCatalogStore implements CatalogStore {
       SELECT DISTINCT ON (entity_key, asset_class, kind) *
       FROM catalog_products WHERE status = 'active'
       ORDER BY entity_key, asset_class, kind, liquidity_usd DESC`;
-    return menuOf(rows.map(toProduct));
+    const names = await this.db`SELECT DISTINCT entity_key, asset_class, name FROM catalog_products WHERE status = 'active'`;
+    return menuOf(rows.map(toProduct), names.map((n) => ({ entityKey: n.entity_key as string, assetClass: n.asset_class as CatalogAssetClass, name: n.name as string })));
   }
 
   async products(tickers: string[], kind: EntityKind, q: ProductQuery = {}) {

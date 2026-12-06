@@ -3,6 +3,7 @@ import type { AssetClass, Side } from "./basket.js";
 import { type Catalog, FX_PAIRS, type Listing } from "./catalog.js";
 import type { Intent } from "./intent.js";
 import { type Model, askJson } from "./model.js";
+import { sameAsset, shownName } from "./names.js";
 
 /**
  * Step 3 of the flow: expand the theme into people → companies → things one can trade, and keep only the links
@@ -35,7 +36,10 @@ const LinkSchema = z.object({
   /** A search that should find a page stating the relationship. */
   query: z.string().min(1),
 });
-export type Link = z.infer<typeof LinkSchema>;
+export type Link = z.infer<typeof LinkSchema> & {
+  /** The listing's own name for what this link trades, set once its ticker is checked. The leg is called this. */
+  shown?: string;
+};
 
 /**
  * One unusable link must not cost the whole answer: models list a private company with no ticker, and the rest of
@@ -296,7 +300,7 @@ const MENU_HEADINGS: [AssetClass, string][] = [
 /** The menu as the model reads it: tickers grouped by what they are. */
 export function menuText(menu: Listing[]): string {
   return MENU_HEADINGS.map(([assetClass, heading]) => {
-    // A ticker that is two different things on the menu is shown with what it is here: "BP (Backpack)".
+    // A ticker is shown with the venue's name for it: "HYPE (Hyperliquid)", "BP (Backpack)".
     const named = new Map(menu.filter((l) => l.assetClass === assetClass && l.name).map((l) => [l.ticker, l.name!]));
     const sameTicker = (ticker: string) => menu.filter((l) => l.ticker === ticker).length > 1;
     const tickers = menu
@@ -316,6 +320,36 @@ export function menuText(menu: Listing[]): string {
 export function onMenu(link: Pick<Link, "tickers" | "kind">, menu: Listing[]): boolean {
   const wanted = new Set(link.tickers.map((t) => t.trim().replace(/^\$/, "").replace(/\s*\(.*$/, "").toUpperCase()));
   return menu.some((l) => wanted.has(l.ticker.toUpperCase()) && CLASSES_FOR_KIND[link.kind].includes(l.assetClass));
+}
+
+/**
+ * The model picks tickers from the menu, and it can file one under the wrong name: it wanted Hedera, we do not list
+ * HBAR, and it wrote HYPE (seen 2026-12-06: a leg called "Hedera" that bought Hyperliquid). Every other check reads
+ * the name, so nothing caught it. Here each listed ticker is compared with the name it sits under (`sameAsset`, no
+ * model involved); a ticker that is something else is taken off the link, and a link left with nothing we list is
+ * dropped.
+ */
+export function rightTickers(menu: Listing[], intent: Intent, fit: { links: Link[]; dropped: DroppedLink[] }): { links: Link[]; dropped: DroppedLink[] } {
+  const bare = (t: string) => t.trim().replace(/^\$/, "").replace(/\s*\(.*$/, "").toUpperCase();
+  const listing = (link: Link, ticker: string) =>
+    menu.find((l) => l.ticker.toUpperCase() === bare(ticker) && CLASSES_FOR_KIND[link.kind].includes(l.assetClass));
+  const links: Link[] = [];
+  const dropped = [...fit.dropped];
+  for (const link of fit.links) {
+    const tickers = link.tickers.filter((t) => {
+      const l = listing(link, t);
+      return !l || sameAsset(link.entity, l);
+    });
+    // The leg is named after what is listed, so the name the user reads and the thing bought cannot differ.
+    const first = tickers.map((t) => listing(link, t)).find((l) => l);
+    const shown = first && shownName(first);
+    if (onMenu({ ...link, tickers }, menu) || tickers.length === link.tickers.length) links.push({ ...link, tickers, ...(shown ? { shown } : {}) });
+    // What the model wanted is not listed. The user hears about it only when they asked for it by name.
+    else if (namedInTake(intent.theme, { ...link, tickers }) && !dropped.some((d) => d.entity === link.entity)) {
+      dropped.push({ entity: link.entity, side: link.side, reason: "not listed on any venue we trade on" });
+    }
+  }
+  return { links, dropped };
 }
 
 /**
@@ -504,7 +538,7 @@ export async function research(
   const ideas: Link[] = [...found.map(({ evidence: _evidence, ...link }) => link), ...recalled.filter((link) => !proven.has(normalize(link.entity)))];
   // What the source has to show: the take, and how we read it when it needed reading.
   const take = reading ? `${intent.theme}\nRead as: ${reading}` : intent.theme;
-  const fitted = menu ? await fitToMenu(deps.model, menu, intent, ideas) : { links: ideas, dropped: [] };
+  const fitted = menu ? rightTickers(menu, intent, await fitToMenu(deps.model, menu, intent, ideas)) : { links: ideas, dropped: [] };
   // Several links often share a search (the same "X mafia" page), so each query runs once.
   const searches = new Map<string, Promise<Doc[]>>();
   const searcher: Searcher = {
@@ -561,7 +595,7 @@ export async function research(
   // Too thin after the source check: one more round, telling the model what failed so it looks elsewhere on the menu.
   if (menu && sourced.length < ENOUGH_LINKS) {
     const tried = dropped.filter((d) => d.reason !== "not listed on any venue we trade on");
-    const again = await fitToMenu(deps.model, menu, intent, sourced, tried.map((d) => ({ entity: d.entity, reason: d.reason })));
+    const again = rightTickers(menu, intent, await fitToMenu(deps.model, menu, intent, sourced, tried.map((d) => ({ entity: d.entity, reason: d.reason }))));
     await check(again.links);
   }
   return { sourced, dropped, ...(reading ? { reading } : {}) };

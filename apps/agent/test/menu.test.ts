@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { propose } from "../src/agent.js";
 import { staticCatalog } from "../src/catalog.js";
 import type { ReadyIntent } from "../src/intent.js";
+import { sameAsset, shownName } from "../src/names.js";
 import { fitToMenu, fixKind, menuText, onMenu } from "../src/research.js";
 import { TSLA_PERP, pages, scriptedModel } from "./fixture.js";
 
@@ -99,6 +100,54 @@ describe("the model is held to what we can trade", () => {
     expect(text).toContain("Stocks and indices: BP (the equity of that ticker), NVDA");
     expect(text).toContain("Crypto: BP (Backpack)");
     expect(onMenu({ tickers: ["BP (Backpack)"], kind: "token" }, menu)).toBe(true);
+  });
+
+  it("drops a leg whose ticker is a different asset from its name, and says so only when the user named it", async () => {
+    // The model wanted Hedera, which is not listed, and filed it under a ticker that is.
+    const hedera = { ...link("Hedera", "DOGE", "long", "banks settle on it"), kind: "token" as const };
+    const script = { intent: () => ({}), links: [hedera, IDEAS[2]], citations: { NVIDIA: quote("NVIDIA"), Hedera: quote("Hedera") } };
+    const quiet = await propose({ model: scriptedModel(script), searcher: SEARCH, catalog: CATALOG }, intent);
+    expect(quiet.legs.map((l) => l.id)).toEqual(["long-nvda"]);
+    expect(quiet.dropped).toEqual([]);
+    const named = await propose({ model: scriptedModel(script), searcher: SEARCH, catalog: CATALOG }, { ...intent, theme: "Hedera and AI chips" });
+    expect(named.legs.map((l) => l.id)).toEqual(["long-nvda"]);
+    expect(named.dropped).toContainEqual({ entity: "Hedera", side: "long", reason: "not listed on any venue we trade on" });
+  });
+
+  it("tells by the names alone whether a ticker is the thing a leg is called", () => {
+    const l = (ticker: string, name?: string, assetClass: "crypto" | "equity" | "commodity" | "fx" = "crypto") => ({ ticker, assetClass, ...(name ? { name } : {}) });
+    // What was seen: Hedera filed under HYPE.
+    expect(sameAsset("Hedera", l("HYPE", "Hyperliquid"))).toBe(false);
+    expect(sameAsset("Hedera", l("HYPE"))).toBe(false);
+    expect(sameAsset("Hyperliquid", l("HYPE", "Hyperliquid"))).toBe(true);
+    expect(sameAsset("Monero", l("MON", "Monad"))).toBe(false);
+    // The venue's name, the ticker itself, a name people also use, or the ticker as the name shortened.
+    expect(sameAsset("Stellar", l("XLM", "Stellar"))).toBe(true);
+    expect(sameAsset("long-dated US Treasuries", l("TLT", "20+ Year Treasury Bond ETF", "equity"))).toBe(true);
+    expect(sameAsset("XRP", l("XRP"))).toBe(true);
+    expect(sameAsset("Ripple", l("XRP"))).toBe(true);
+    expect(sameAsset("Crude oil", l("WTI", "West Texas Intermediate", "commodity"))).toBe(true);
+    expect(sameAsset("US dollar", l("EURUSD", "Euro", "fx"))).toBe(true);
+    expect(sameAsset("Nvidia", l("NVDA", undefined, "equity"))).toBe(true);
+    expect(sameAsset("Adobe", l("ADBE", undefined, "equity"))).toBe(true);
+    expect(sameAsset("Figma", l("ADBE", undefined, "equity"))).toBe(false);
+    // A venue name that is only the ticker with a tail says nothing more than the ticker does.
+    expect(sameAsset("Advanced Micro Devices", l("AMD", "AMD xStock", "equity"))).toBe(true);
+    expect(sameAsset("Anthropic", l("ANT", "Anthropic - Backpack Securities", "equity"))).toBe(true);
+    // Names from the generated coin table and the hand-kept list, with no venue name to go on.
+    expect(sameAsset("Monero", l("XMR"))).toBe(true);
+    expect(sameAsset("Bitcoin Cash", l("BCH"))).toBe(true);
+    expect(sameAsset("Bitcoin Cash", l("BTC", "Bitcoin"))).toBe(false);
+    expect(sameAsset("Hedera", l("HYPE"))).toBe(false);
+    expect(sameAsset("Google", l("GOOGL", "Google", "equity"))).toBe(true);
+    expect(sameAsset("Natural gas", l("NATGAS", undefined, "commodity"))).toBe(true);
+    // The leg is called what the listing is.
+    expect(shownName(l("HYPE", "Hyperliquid"))).toBe("Hyperliquid");
+    expect(shownName(l("HYPE"))).toBe("Hyperliquid");
+    expect(shownName(l("GOLD", "XAU", "commodity"))).toBe("Gold");
+    expect(shownName(l("EURUSD", "Euro", "fx"))).toBe("Euro against the US dollar");
+    expect(shownName(l("CRWD", "CrowdStrike xStock", "equity"))).toBe("CrowdStrike");
+    expect(shownName(l("NVDA", undefined, "equity"))).toBeUndefined();
   });
 
   it("lets nothing through that is not on the menu, whatever the model answers", async () => {
