@@ -70,10 +70,110 @@
 .markets span { background: var(--skin); color: var(--robe); border-radius: 999px; padding: .35rem .7rem; font-size: .85rem; font-weight: 500; }
 .bignum { font: 900 clamp(2.4rem, 5vw, 3.4rem)/1 var(--display); font-stretch: 80%; letter-spacing: -.03em; }
 
-.quotes { display: grid; gap: .8rem; }
-.quotes div { background: var(--ink); color: var(--on-ink); border-radius: 12px; padding: .9rem 1.1rem; font-weight: 600; }
-.quotes div:nth-child(2) { margin-left: clamp(0px, 6vw, 3rem); background: var(--robe); color: #FFF8EE; }
-.quotes div:nth-child(3) { margin-left: clamp(0px, 3vw, 1.5rem); }
+/* Three ideas the AI is working on. Two rows stay on "Analyzing" with their asset logos cycling; the middle one is
+   open and builds its basket step by step with the app's build steps (src/screens/Chat.tsx STAGES). The markup is
+   the finished basket, so with no JS or with reduced motion the end state shows. */
+.think { display: grid; gap: .8rem; min-width: 0; }
+.idea { background: var(--card); border: 1px solid var(--line-strong); border-radius: 14px; min-width: 0; }
+.idea-q { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .9rem; padding: .85rem 1.1rem; }
+.idea-q.busy { flex-direction: column; align-items: flex-start; }
+.idea-q b { font-weight: 600; }
+.scan { display: inline-flex; align-items: center; gap: .45rem; font: 500 .7rem/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--robe); }
+.monk { width: 22px; height: auto; flex: none; filter: var(--logo-filter); }
+.scan-logos { position: relative; width: 22px; height: 22px; flex: none; }
+.scan-logos img { position: absolute; inset: 0; width: 22px; height: 22px; border-radius: 50%; object-fit: contain; background: #fff; opacity: 0; animation: scan-cycle 2.4s linear infinite; }
+.scan-logos img:nth-child(2) { animation-delay: -1.8s; }
+.scan-logos img:nth-child(3) { animation-delay: -1.2s; }
+.scan-logos img:nth-child(4) { animation-delay: -.6s; }
+.dots { display: inline-flex; gap: 3px; }
+.dots i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: dot-bob 1.2s ease-in-out infinite; }
+.dots i:nth-child(2) { animation-delay: .15s; }
+.dots i:nth-child(3) { animation-delay: .3s; }
+.idea.open .idea-q { justify-content: flex-end; padding: 1rem 1.2rem .3rem; }
+.idea.open .idea-q b { background: var(--ink); color: var(--on-ink); border-radius: 14px 14px 4px 14px; padding: .6rem .95rem; }
+.idea-body { padding: .5rem 1.2rem 1.2rem; display: grid; gap: .7rem; }
+.idea-status { display: flex; align-items: center; gap: .5rem; margin: 0; font-size: .88rem; color: var(--muted); min-height: 24px; min-width: 0; }
+.idea-say { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.idea-status .ok { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--long); color: var(--paper); font-size: .72rem; font-weight: 700; }
+.idea-status .dots { color: var(--robe); flex: none; }
+.idea.done .idea-status .scan-logos, .idea.done .idea-status .dots, .idea:not(.done) .idea-status .ok { display: none; }
+.idea.done .idea-say { color: var(--ink); font-weight: 600; }
+.legs { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
+.legs li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto 2.6rem; align-items: center; gap: .65rem; padding: .55rem .75rem; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); transition: opacity .35s ease, transform .45s var(--ease-out); }
+.legs img { width: 26px; height: 26px; border-radius: 50%; object-fit: contain; background: #fff; }
+.legs .nm { display: grid; min-width: 0; line-height: 1.25; }
+.legs .nm b { font-size: .92rem; font-weight: 600; }
+.legs .nm small { font-size: .72rem; color: var(--muted); }
+.legs .w { text-align: right; font: 600 .9rem/1 var(--mono); }
+.split-bar { display: flex; gap: 2px; height: 8px; border-radius: 99px; overflow: hidden; background: var(--line); }
+.split-bar i { flex: 0 1 var(--w); transition: flex-basis .6s var(--ease-out); }
+.split-bar .s { background: var(--short); }
+.split-bar .l { background: var(--long); }
+.split-bar .p { background: var(--predict); }
+/* While it builds (JS sets .run and data-n, the number of legs found so far). Hidden legs keep their room so the
+   card never changes height. */
+.idea.run .legs li { opacity: 0; transform: translateY(8px); }
+.idea.run .split-bar i { flex-basis: 0; }
+.idea.run[data-n="1"] .legs li:nth-child(-n+1), .idea.run[data-n="2"] .legs li:nth-child(-n+2), .idea.run[data-n="3"] .legs li { opacity: 1; transform: none; }
+.idea.run[data-n="1"] .split-bar i:nth-child(-n+1), .idea.run[data-n="2"] .split-bar i:nth-child(-n+2), .idea.run[data-n="3"] .split-bar i { flex-basis: var(--w); }
+@media (prefers-reduced-motion: reduce) {
+  .scan-logos img, .dots i { animation: none; }
+  .scan-logos img:first-child { opacity: 1; }
+  .legs li, .split-bar i { transition: none; }
+}
+
+/* What we built: four steps from a sentence to orders. */
+.pipe { list-style: none; margin: 0 0 clamp(2rem, 4vw, 2.8rem); padding: 0; display: grid; gap: 1.2rem .9rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container (min-width: 760px) { .pipe { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.6rem; } }
+.pipe li { position: relative; display: grid; gap: .3rem; align-content: start; min-width: 0; }
+.pipe-art { height: 116px; display: grid; place-items: center; padding: .6rem; margin-bottom: .45rem; background: var(--card); border: 1px solid var(--line-strong); border-radius: 14px; }
+@container (min-width: 760px) {
+  .pipe li:not(:last-child) .pipe-art::after { content: "→"; position: absolute; top: 58px; right: -1.3rem; transform: translateY(-50%); color: var(--robe); font-weight: 700; }
+}
+.pipe li > b { display: flex; align-items: center; gap: .5rem; font-size: 1.02rem; line-height: 1.2; }
+.pipe .n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--ink); color: var(--on-ink); font: 600 .72rem/1 var(--mono); }
+.pipe small { color: var(--muted); font-size: .85rem; line-height: 1.4; }
+.bubble { background: var(--ink); color: var(--on-ink); border-radius: 12px 12px 4px 12px; padding: .5rem .75rem; font-size: .84rem; font-weight: 600; line-height: 1.3; }
+.mini-legs { display: grid; gap: 4px; }
+.mini-legs > span { display: flex; align-items: center; gap: .4rem; }
+.mini-legs img { width: 18px; height: 18px; border-radius: 50%; object-fit: contain; background: #fff; }
+.mini-legs .pill { font-size: .56rem; padding: .25rem .45rem; }
+.approve { background: var(--ink); color: var(--on-ink); border-radius: 999px; padding: .6rem 1.15rem; font-weight: 600; font-size: .92rem; box-shadow: 3px 3px 0 var(--robe); white-space: nowrap; }
+.venue-logos { display: flex; }
+.venue-logos img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px var(--card); }
+.venue-logos img + img { margin-left: -6px; }
+.maps { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.maps li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: .6rem; padding: .6rem .85rem; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; }
+.maps q { font-weight: 600; }
+.maps .to { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; }
+.maps small { color: var(--muted); font-size: .8rem; line-height: 1.25; }
+.maps .arr, .shrink .arr { color: var(--robe); font-weight: 700; }
+.shrink { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .9rem; }
+.gone { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.gone li { font-size: .9rem; color: var(--muted); text-decoration: line-through 1.5px color-mix(in srgb, var(--short) 75%, transparent); }
+.one { margin: 0; display: grid; gap: .45rem; }
+.one b { background: var(--ink); color: var(--on-ink); border-radius: 10px; padding: .55rem .85rem; font-size: .92rem; text-align: center; white-space: nowrap; }
+.win-ic { width: 30px; height: 30px; fill: none; stroke: var(--robe); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Why Solana: short bar comparisons and logos instead of paragraphs. */
+.cmp { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .45rem .6rem; font-size: .8rem; }
+.cmp-k { color: var(--muted); }
+.cmp-bar { height: 10px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.cmp-bar i { display: block; height: 100%; width: max(var(--w), 5px); border-radius: inherit; background: var(--robe); }
+.cmp-bar.dim i { background: color-mix(in srgb, var(--muted) 50%, transparent); }
+.cmp b { font: 600 .8rem/1 var(--mono); text-align: right; }
+.win .minis { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.win .minis p { margin: 0; display: grid; gap: .2rem; align-content: start; padding: .6rem .7rem; background: var(--skin); border-radius: 10px; color: var(--ink); font-size: .78rem; line-height: 1.3; }
+.minis b { font: 800 1.25rem/1 var(--display); font-stretch: 82%; color: var(--robe); }
+.legs-on { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; text-align: center; }
+.legs-on li { display: grid; justify-items: center; align-content: start; gap: .4rem; font-size: .78rem; line-height: 1.25; color: var(--muted); }
+.legs-on img { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px var(--card), 0 0 0 3.5px var(--line-strong); }
+.legs-on .pair { display: flex; }
+.legs-on .pair img + img { margin-left: -10px; }
+.win p.fine { font-size: .8rem; }
+.win p.fine .pill { margin-right: .3rem; vertical-align: 1px; }
+.stat-head { display: flex; align-items: center; gap: .55rem; }
+.stat-head img { width: 30px; height: 30px; border-radius: 50%; flex: none; }
 
 .wins { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
 .win { padding: 1.4rem; display: grid; gap: .6rem; align-content: start; }
@@ -169,6 +269,8 @@
 .contact-line { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
 .contact-line code { font: 500 1rem/1 var(--mono); background: var(--paper); color: var(--ink); padding: .75rem 1rem; border-radius: 8px; user-select: all; }
 }
+@keyframes scan-cycle { 0% { opacity: 0; transform: translateY(6px) scale(.8); } 6%, 22% { opacity: 1; transform: none; } 28%, 100% { opacity: 0; transform: translateY(-6px) scale(.8); } }
+@keyframes dot-bob { 0%, 60%, 100% { opacity: .25; transform: none; } 30% { opacity: 1; transform: translateY(-2px); } }
 /* ---- Solana skin, toned down for partners ----
    The app's Solana colours (src/skin-solana.css) with less shine: deep indigo where the brand page has black, solid
    purple instead of the purple-to-green gradient, calm tiles, and a closing band with only a faint glow. Rules start
@@ -204,11 +306,14 @@ html[data-skin="solana"] body.landing .tile { box-shadow: 4px 4px 0 var(--shadow
 html[data-skin="solana"] body.landing .vs-card.mt,
 html[data-skin="solana"] body.landing .sol-take { background: var(--deep); color: var(--deep-ink); box-shadow: 6px 6px 0 color-mix(in srgb, var(--robe) 55%, var(--shadow)); }
 html[data-skin="solana"] body.landing .sol-take .eyebrow { color: color-mix(in srgb, var(--deep-ink) 68%, transparent); }
-html[data-skin="solana"] body.landing .quotes div,
 html[data-skin="solana"] body.landing .tree-foot,
 html[data-skin="solana"] body.landing .branch .kind,
+html[data-skin="solana"] body.landing .one b,
 html[data-skin="solana"] body.landing .chat-line .me { background: var(--deep); color: var(--deep-ink); }
-html[data-skin="solana"] body.landing .quotes div:nth-child(2) { background: #7C35F0; color: #FFFFFF; }
+html[data-skin="solana"] body.landing .idea.open .idea-q b,
+html[data-skin="solana"] body.landing .bubble,
+html[data-skin="solana"] body.landing .pipe .n { background: #7C35F0; color: #FFFFFF; }
+html[data-skin="solana"] body.landing .approve { background: var(--sol-grad-btn); color: #100C1F; box-shadow: 3px 3px 0 var(--shadow); }
 html[data-skin="solana"] body.landing .checks .v { color: #6FE3B4; }
 html[data-skin="solana"] body.landing .venue-box .checks .v { color: var(--long); }
 html[data-skin="solana"] body.landing .vs-volume { background: #6FE3B4; color: #0B3326; }
@@ -344,16 +449,36 @@ html[data-skin="solana"] body.landing .contact-line code { background: rgba(244,
           <h2>AI is changing how people invest</h2>
         </div>
         <div class="prose">
-          <p>With AI, you don’t need to be a pro trader to find and read market information. Many investors now use AI to review stocks and interpret the news.</p>
-          <p>Decisions have changed too. Investors used to pick one ETF or one stock. Now many look at a single idea from several angles with AI, trade US stocks and commodities as perps on decentralized exchanges, and take positions on elections and rates in prediction markets.</p>
-          <p>Some go one step further and turn an idea straight into positions, buying it as a basket split across markets. <strong>These are the people Monktrader brings together.</strong></p>
-          <p>We expect the next channel to be one where AI turns an idea into a real trade. We’re building it.</p>
+          <p>With AI, anyone can read the market. Many investors now use it to review stocks and the news.</p>
+          <p>One idea now spreads across stock perps, commodities and prediction markets, and some people buy it as one basket. <strong>These are the people Monktrader brings together.</strong></p>
+          <p>The next channel turns an idea into a real trade. We’re building it.</p>
         </div>
       </div>
-      <div class="quotes" aria-label="Example ideas">
-        <div>“AI will keep getting better.”</div>
-        <div>“Korea’s birth rate is way too low.”</div>
-        <div>“What if Russia escalates the war?”</div>
+      <div class="think" aria-label="Example: Monktrader’s AI working on three ideas">
+        <div class="idea">
+          <div class="idea-q busy">
+            <b>“AI will keep getting better.”</b>
+            <span class="scan"><img class="monk" src="/brand/mark.png" alt="" width="20" height="18" /><span class="scan-logos" aria-hidden="true"><img src="/logos/assets/nvda.svg" alt="" width="22" height="22" /><img src="/logos/assets/skhy.svg" alt="" width="22" height="22" /><img src="/logos/assets/ant.svg" alt="" width="22" height="22" /><img src="/logos/assets/crm.svg" alt="" width="22" height="22" /></span><span class="scan-label">Analyzing</span><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></span>
+          </div>
+        </div>
+        <div class="idea open frame done" id="think-open">
+          <div class="idea-q"><b>“Korea’s birth rate is way too low.”</b></div>
+          <div class="idea-body">
+            <p class="idea-status"><img class="monk" src="/brand/mark.png" alt="" width="24" height="22" /><span class="scan-logos" aria-hidden="true"><img src="/logos/assets/samsung.svg" alt="" width="22" height="22" /><img src="/logos/assets/tsla.svg" alt="" width="22" height="22" /><img src="/logos/polymarket.png" alt="" width="22" height="22" /><img src="/logos/assets/skhy.svg" alt="" width="22" height="22" /></span><span class="ok" aria-hidden="true">✓</span><span class="idea-say">Basket ready · 3 positions</span><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></p>
+            <ul class="legs">
+              <li><img src="/logos/assets/samsung.svg" alt="" width="26" height="26" /><span class="nm"><b>Samsung</b><small>Pacifica perp · fewer workers at home</small></span><span class="pill pill-short">Short</span><b class="w">40%</b></li>
+              <li><img src="/logos/assets/tsla.svg" alt="" width="26" height="26" /><span class="nm"><b>Tesla</b><small>Phoenix perp · robots fill the jobs</small></span><span class="pill pill-long">Long</span><b class="w">35%</b></li>
+              <li><img src="/logos/polymarket.png" alt="" width="26" height="26" /><span class="nm"><b>KOSPI all-time high before 2028?</b><small>Polymarket via Jupiter</small></span><span class="pill pill-no">No</span><b class="w">25%</b></li>
+            </ul>
+            <div class="split-bar" aria-hidden="true"><i class="s" style="--w:40%"></i><i class="l" style="--w:35%"></i><i class="p" style="--w:25%"></i></div>
+          </div>
+        </div>
+        <div class="idea">
+          <div class="idea-q busy">
+            <b>“What if Russia escalates the war?”</b>
+            <span class="scan"><img class="monk" src="/brand/mark.png" alt="" width="20" height="18" /><span class="scan-logos" aria-hidden="true"><img src="/logos/assets/wti.svg" alt="" width="22" height="22" /><img src="/logos/assets/gold.svg" alt="" width="22" height="22" /><img src="/logos/polymarket.png" alt="" width="22" height="22" /><img src="/logos/assets/natgas.svg" alt="" width="22" height="22" /></span><span class="scan-label">Analyzing</span><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></span>
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -364,23 +489,62 @@ html[data-skin="solana"] body.landing .contact-line code { background: rgba(244,
       <div class="sec-head">
         <p class="eyebrow">What we built</p>
         <h2>One sentence in. Orders across venues out.</h2>
-        <p>Users type ideas they picked up from news, memes and daily life. Monktrader’s AI builds a basket across crypto, stock perps, commodities, prediction markets and deposits, and with one approval sends orders to several venues.</p>
       </div>
+      <ol class="pipe" aria-label="How one idea becomes orders">
+        <li>
+          <div class="pipe-art"><span class="bubble">“AI will keep getting better.”</span></div>
+          <b><span class="n">1</span>Type an idea</b>
+          <small>From news, memes or daily life</small>
+        </li>
+        <li>
+          <div class="pipe-art"><span class="mini-legs">
+            <span><img src="/logos/assets/nvda.svg" alt="" width="18" height="18" /><span class="pill pill-long">Long</span></span>
+            <span><img src="/logos/assets/crm.svg" alt="" width="18" height="18" /><span class="pill pill-short">Short</span></span>
+            <span><img src="/logos/polymarket.png" alt="" width="18" height="18" /><span class="pill pill-yes">Yes</span></span>
+            <span><img src="/logos/usdc.png" alt="" width="18" height="18" /><span class="pill pill-deposit">Deposit</span></span>
+          </span></div>
+          <b><span class="n">2</span>AI builds a basket</b>
+          <small>Crypto, stock perps, commodities, predictions, deposits</small>
+        </li>
+        <li>
+          <div class="pipe-art"><span class="approve"><span aria-hidden="true">✓</span> Approve</span></div>
+          <b><span class="n">3</span>Approve once</b>
+          <small>One signature for the whole basket</small>
+        </li>
+        <li>
+          <div class="pipe-art"><span class="venue-logos">
+            <img src="/logos/phoenix.png" alt="Phoenix" title="Phoenix" width="30" height="30" /><img src="/logos/pacifica.png" alt="Pacifica" title="Pacifica" width="30" height="30" /><img src="/logos/jupiter.png" alt="Jupiter" title="Jupiter" width="30" height="30" /><img src="/logos/kamino.png" alt="Kamino" title="Kamino" width="30" height="30" />
+          </span></div>
+          <b><span class="n">4</span>Orders go out</b>
+          <small>To several venues at once</small>
+        </li>
+      </ol>
       <div class="two-col" style="margin-bottom:2.5rem">
         <div class="panel">
           <p class="eyebrow">Not long-only</p>
-          <p class="prose">Users start from an idea, not a ticker, so orders don’t lean long. Views like “not great” or “going to fail” become shorts or “No” on a prediction market, and prediction contracts and deposit products sit in the basket as real legs.</p>
+          <h3>Any view becomes a position</h3>
+          <ul class="maps">
+            <li><q>not great</q><span class="arr" aria-hidden="true">→</span><span class="to"><span class="pill pill-short">Short</span><small>perp</small></span></li>
+            <li><q>going to fail</q><span class="arr" aria-hidden="true">→</span><span class="to"><span class="pill pill-no">No</span><small>prediction market</small></span></li>
+            <li><q>play it safe</q><span class="arr" aria-hidden="true">→</span><span class="to"><span class="pill pill-deposit">Deposit</span><small>USDC</small></span></li>
+          </ul>
         </div>
         <div class="panel">
           <p class="eyebrow">Built-in intent and lock-in</p>
-          <p class="prose">Our strongest asset is that users arrive with an idea to invest in. Broad channels buy exposure to everyone; Monktrader is a product built on people with clear intent. Finding a market, signing up, sizing and placing many orders shrink to one sentence and one approval, so users who trade this way once tend to come back the same way.</p>
+          <h3>Users arrive knowing what they want</h3>
+          <div class="shrink">
+            <ul class="gone" aria-label="Steps Monktrader removes"><li>Find a market</li><li>Sign up</li><li>Size each position</li><li>Place every order</li></ul>
+            <span class="arr" aria-hidden="true">→</span>
+            <p class="one"><b>1 sentence</b><b>1 approval</b></p>
+          </div>
+          <p class="fine">Users who trade this way once tend to come back the same way.</p>
         </div>
       </div>
       <p class="eyebrow" style="margin-bottom:1rem">What changes for you</p>
       <div class="wins">
-        <div class="frame win"><p class="say">Unknown becomes yours</p><p>Users who have never heard of your product still reach it. Monktrader routes the orders and liquidity tied to their idea straight to you.</p></div>
-        <div class="frame win"><p class="say">Reach real intent</p><p>Orders from users with a clear reason to trade, the people broad ads can’t single out, fill on your market.</p></div>
-        <div class="frame win"><p class="say">Orders come back</p><p>Users who get used to Monktrader send their next idea through the same path, so orders keep returning to you.</p></div>
+        <div class="frame win"><svg class="win-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6.5 7-6.5s7 2.5 7 6.5"/><path d="M19 8v6M16 11h6"/></svg><p class="say">Unknown becomes yours</p><p>Users who never heard of you still trade on your market.</p></div>
+        <div class="frame win"><svg class="win-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg><p class="say">Reach real intent</p><p>Orders come from people with a reason to trade.</p></div>
+        <div class="frame win"><svg class="win-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11V9a3 3 0 0 1 3-3h12l-3-3M20 13v2a3 3 0 0 1-3 3H5l3 3"/></svg><p class="say">Orders come back</p><p>Their next idea takes the same path to you.</p></div>
       </div>
     </div>
   </section>
@@ -391,23 +555,40 @@ html[data-skin="solana"] body.landing .contact-line code { background: rgba(244,
       <div class="sec-head">
         <p class="eyebrow">Why Solana</p>
         <h2>Many markets. One ledger.</h2>
-        <p>We didn’t build on Solana because it’s the biggest at everything. We built here because one wallet’s USDC reaches Jupiter’s event contracts, Phoenix’s stock perps and Kamino’s loans with no bridge in between, so a basket that splits one idea across them goes out with one approval.</p>
+        <p>One wallet’s USDC reaches every leg of a basket with no bridge.</p>
       </div>
       <div class="wins sol-reasons">
         <div class="frame win">
           <span class="bignum">$29</span>
           <p class="say">Small trades, made often</p>
-          <p>The median onchain RWA trade on Solana, against $70 on other chains. In the 12 months to Aug 18, 2026, Solana carried <a href="https://www.allium.so/reports/solana-rwa-ecosystem" target="_blank" rel="noopener">47% of all RWA trades</a>, and 63% of its stock-token volume traded while US exchanges were closed. A Monktrader basket looks the same: $100 split three or four ways, at any hour.</p>
+          <div class="cmp" role="img" aria-label="Median onchain RWA trade: $29 on Solana, $70 on other chains">
+            <span class="cmp-k">Solana</span><span class="cmp-bar"><i style="--w:41%"></i></span><b>$29</b>
+            <span class="cmp-k">Other chains</span><span class="cmp-bar dim"><i style="--w:100%"></i></span><b>$70</b>
+          </div>
+          <div class="minis">
+            <p><b>47%</b><a href="https://www.allium.so/reports/solana-rwa-ecosystem" target="_blank" rel="noopener">of all RWA trades</a></p>
+            <p><b>63%</b><span>of stock-token volume after US close</span></p>
+          </div>
+          <p class="fine">Median onchain RWA trade, 12 months to Aug 18, 2026.</p>
         </div>
         <div class="frame win">
           <span class="bignum">1 wallet</span>
           <p class="say">Every leg on one chain</p>
-          <p>Stock perps on Phoenix. Stock tokens through xStocks. USDC deposits on Kamino and Jupiter Lend, and loans against stock tokens on Kamino. Kalshi and Polymarket markets through Jupiter Prediction and DFlow. All from the same wallet, with no bridge.</p>
+          <ul class="legs-on">
+            <li><img src="/logos/phoenix.png" alt="" width="34" height="34" /><span>Stock perps</span></li>
+            <li><img src="/logos/kamino.png" alt="" width="34" height="34" /><span>Deposits and loans</span></li>
+            <li><span class="pair"><img src="/logos/polymarket.png" alt="" width="34" height="34" /><img src="/logos/kalshi.png" alt="" width="34" height="34" /></span><span>Event markets</span></li>
+          </ul>
+          <p class="fine"><span class="pill pill-long">No bridge</span> Also xStocks, Jupiter Lend, Jupiter Prediction and DFlow.</p>
         </div>
         <div class="frame win">
           <span class="bignum">150&nbsp;ms</span>
           <p class="say">Legs become final together</p>
-          <p><a href="https://solana.com/upgrades/alpenglow" target="_blank" rel="noopener">Alpenglow</a> went live on mainnet on Oct 21, 2026 and cut finality from about 12.8&nbsp;seconds to about 150&nbsp;ms. When one approval sends three or four orders, the legs now become final within moments of each other.</p>
+          <div class="cmp" role="img" aria-label="Finality: about 12.8 seconds before Alpenglow, about 150 ms after">
+            <span class="cmp-k">Before</span><span class="cmp-bar dim"><i style="--w:100%"></i></span><b>12.8&nbsp;s</b>
+            <span class="cmp-k">Alpenglow</span><span class="cmp-bar"><i style="--w:1.2%"></i></span><b>150&nbsp;ms</b>
+          </div>
+          <p class="fine"><a href="https://solana.com/upgrades/alpenglow" target="_blank" rel="noopener">Alpenglow</a> live on mainnet since Oct 21, 2026.</p>
         </div>
       </div>
       <div class="sol-row">
@@ -415,14 +596,14 @@ html[data-skin="solana"] body.landing .contact-line code { background: rgba(244,
           <p class="eyebrow">Why now</p>
           <h3>Events and stocks already trade on chain</h3>
           <div class="sol-stats">
-            <div><span class="bignum">$2.4B</span><span class="fine">of <a href="https://allium.so/reports/anthropic-ipo-onchain-perps" target="_blank" rel="noopener">Anthropic perps traded</a> across five onchain venues before its Nasdaq listing on Nov 19, 2026, while Polymarket gave a first-day close above $83 a 96% chance. Phoenix lists it on Solana too.</span></div>
-            <div><span class="bignum">2.2M</span><span class="fine"><a href="https://cryptobriefing.com/solana-tokenized-stock-holders-surge-2-2-million" target="_blank" rel="noopener">Solana wallets held stock tokens</a> on Nov 25, 2026, about 25 times as many as a year earlier.</span></div>
+            <div><span class="stat-head"><img src="/logos/assets/ant.svg" alt="" width="28" height="28" /><span class="bignum">$2.4B</span></span><span class="fine">of <a href="https://allium.so/reports/anthropic-ipo-onchain-perps" target="_blank" rel="noopener">Anthropic perps traded</a> onchain before its Nov 19, 2026 Nasdaq listing. Phoenix lists it on Solana.</span></div>
+            <div><span class="stat-head"><img src="/logos/solana-mark.svg" alt="" width="28" height="28" /><span class="bignum">2.2M</span></span><span class="fine"><a href="https://cryptobriefing.com/solana-tokenized-stock-holders-surge-2-2-million" target="_blank" rel="noopener">Solana wallets held stock tokens</a> on Nov 25, 2026, about 25× a year earlier.</span></div>
           </div>
         </div>
         <div class="sol-take">
           <p class="eyebrow">The honest comparison</p>
           <p class="line"><span class="dim">Hyperliquid is the deepest single exchange.</span> Solana has the most markets on one ledger.</p>
-          <p>Monktrader needs the second: one idea, many markets, one signature. For a partner, that puts your market one approval away from every other leg in the basket.</p>
+          <p>Monktrader needs the second: one idea, many markets, one signature.</p>
         </div>
       </div>
       <p class="fine" style="margin-top:1.2rem">Figures are dated and linked to their source. Wallet counts are not people, and 150&nbsp;ms is network finality, not fill time.</p>
@@ -625,6 +806,34 @@ document.getElementById("copy").addEventListener("click", () => {
   drawer.addEventListener("click", e => { if (e.target.closest("a")) set(false); });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && root.classList.contains("menu-open")) { set(false); btn.focus(); } });
   matchMedia("(min-width: 1024px)").addEventListener("change", () => set(false));
+})();
+
+// The open idea in "AI is changing how people invest": while it is on screen, replay the app's build steps, one leg
+// at a time, then hold the finished basket and start over. Reduced motion keeps the finished basket from the markup.
+(function () {
+  const card = document.getElementById("think-open");
+  if (!card || matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) return;
+  const say = card.querySelector(".idea-say"), finished = say.textContent;
+  const steps = [
+    [0, "Reading your idea", 1300],
+    [0, "Finding the people, companies and events behind it", 1700],
+    [1, "Checking each name against what venues list", 1200],
+    [2, "Checking each name against what venues list", 1200],
+    [2, "Looking for a prediction market on it", 1300],
+    [3, "Writing up why each one belongs", 1400],
+  ];
+  let i = 0, timer = 0;
+  const show = (n, text, done) => { card.classList.toggle("done", done); card.dataset.n = String(n); say.textContent = text; };
+  const tick = () => {
+    if (i < steps.length) { const [n, text, ms] = steps[i++]; show(n, text, false); timer = setTimeout(tick, ms); }
+    else { show(3, finished, true); i = 0; timer = setTimeout(tick, 4500); }
+  };
+  card.classList.add("run");
+  show(0, steps[0][1], false);
+  new IntersectionObserver(([e]) => {
+    clearTimeout(timer);
+    if (e.isIntersecting) { i = 0; tick(); }
+  }, { threshold: 0.35 }).observe(card);
 })();
 </script>
 </body>
