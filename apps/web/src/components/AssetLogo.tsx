@@ -41,7 +41,29 @@ export function positionSubject(p: PositionResult): LogoSubject {
   return { rail: p.rail, productId: p.productId, symbol, name: p.name };
 }
 
-/** The venue holding a leg: the router's pick once quoted, else the product's own venue. */
+/** A venue written in a product's name: "Gold perp (Phoenix)", "SpaceX PreStocks (Solana, via Jupiter)". */
+function venueInName(name: string | undefined): string | undefined {
+  const m = /\b(phoenix|pacifica|raydium|kamino|jupiter lend|jupiter)\b/i.exec(name ?? "");
+  return m ? m[1].toLowerCase().replace(" ", "-") : undefined;
+}
+
+/**
+ * Whose market a prediction is. Monktrader buys it through Jupiter Prediction, but the market itself is
+ * Polymarket's ("POLY-…"), and Polymarket's logo is the one people know.
+ */
+export function predictionHouse(productId: string): "polymarket" | "kalshi" {
+  return /^(KALSHI|KX)/i.test(productId) ? "kalshi" : "polymarket";
+}
+
+/** The venue holding a leg: the router's pick once quoted, else the product's own venue, else the one its name says. */
 export function legVenue(leg: ProposedLeg | BasketLeg): string | undefined {
-  return leg.venue ?? (leg as ProposedLeg).product?.venue ?? (leg.rail === "prediction" ? "jupiter" : undefined);
+  if (leg.rail === "prediction") return predictionHouse(leg.productId);
+  const p = (leg as ProposedLeg).product;
+  return leg.venue ?? p?.venue ?? venueInName(p?.name ?? (leg as ProposedLeg).productName);
+}
+
+/** The venue holding a position: the fill's venue, else its leg's. */
+export function positionVenue(p: PositionResult): string | undefined {
+  if (p.rail === "prediction") return predictionHouse(p.productId);
+  return p.venue ?? (p.leg ? legVenue(p.leg) : undefined);
 }

@@ -141,6 +141,8 @@ export interface PaperRow {
   rail: Rail;
   productId: string;
   outcome?: Outcome;
+  /** The venue the leg filled on, when the backend's router named one. */
+  venue?: string;
   side: Side;
   size: number;
   entryPrice: number;

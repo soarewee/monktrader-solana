@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AssetLogo, positionSubject } from "../components/AssetLogo";
+import { AssetLogo, positionSubject, positionVenue } from "../components/AssetLogo";
 import { Delta, ResultHeadline, UpDownStrip, priceLine, stripOrder } from "../components/charts";
 import { ErrorNote } from "../components/ui";
 import { useAuth } from "../lib/auth";
@@ -148,11 +148,14 @@ function PositionRow({ p, totalUsd, onPoint }: { p: PositionResult; totalUsd: nu
   const frac = p.pnlUsd !== null && p.costUsd > 0 ? p.pnlUsd / p.costUsd : null;
   const share = totalUsd > 0 ? p.costUsd / totalUsd : null;
   const ticker = p.leg ? tickerOf(p.leg) : null;
-  const where = p.venue ? `${VENUE_NAMES[p.venue] ?? p.venue} ${railKind(p.rail).toLowerCase()}` : p.leg ? venueLabel(p.leg) : railKind(p.rail);
+  const venue = positionVenue(p);
+  const where = p.isPrediction && venue
+    ? `${VENUE_NAMES[venue] ?? venue} via Jupiter`
+    : venue ? `${VENUE_NAMES[venue] ?? venue} ${railKind(p.rail).toLowerCase()}` : p.leg ? venueLabel(p.leg) : railKind(p.rail);
   const price = priceLine(p);
   return (
     <li className="pos-row" onPointerEnter={(e) => e.pointerType === "mouse" && onPoint(p.legId)}>
-      <AssetLogo subject={positionSubject(p)} venue={p.venue} size={30} />
+      <AssetLogo subject={positionSubject(p)} venue={venue} size={32} />
       <span className="pos-name">
         <b>{p.name}</b>
         {ticker && ticker !== p.name && !p.outcome && <span className="mono muted"> {ticker}</span>}

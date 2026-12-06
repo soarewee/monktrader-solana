@@ -343,12 +343,27 @@ ul.note { padding-left: 1.6rem; }
 .chart-table th, .chart-table td { padding: .35rem 0; border-bottom: 1px solid var(--line); text-align: right; }
 .chart-table th:first-child, .chart-table td:first-child { text-align: left; }
 
-.strip-wrap { display: grid; gap: .4rem; }
-.strip { display: flex; gap: 2px; height: 8px; }
+.strip-wrap { display: grid; gap: .45rem; }
+.strip { display: flex; gap: 2px; height: 10px; }
 .strip i { display: block; min-width: 3px; border-radius: 2px; }
 .strip .flat, .swatch.flat { background: var(--line-strong); }
-.strip i { transition: opacity 150ms ease; }
-.strip.has-active i:not(.on) { opacity: .28; }
+.strip i, .strip-label { transition: opacity 150ms ease; }
+.strip-stack.has-active .strip i:not(.on), .strip-stack.has-active .strip-label:not(.on) { opacity: .28; }
+/* Over each segment, from its start: the asset's picture, its share and, where there's room, its name. A thin
+   tick in the segment's colour ties the label down to it. Each label is its own container, so it drops the name,
+   then the share, then the picture as its segment narrows. */
+.strip-labels { display: flex; gap: 2px; align-items: flex-end; }
+.strip-label { position: relative; flex: 1 1 0; min-width: 3px; container-type: inline-size; padding-bottom: 4px; }
+.strip-label::before { content: ""; position: absolute; left: 0; top: 2px; bottom: 0; width: 2px; border-radius: 1px; background: var(--line-strong); }
+.strip-label.gain::before { background: var(--gain); }
+.strip-label.loss::before { background: var(--loss); }
+.strip-label-in { display: flex; align-items: center; gap: .3rem; padding-left: 7px; white-space: nowrap; overflow: hidden; line-height: 1; }
+.strip-label-name { display: none; font: 600 .7rem/1 var(--mono); color: var(--muted); letter-spacing: .02em; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.strip-label-pct { font: 700 .76rem/1 var(--mono); }
+@container (min-width: 112px) { .strip-label-name { display: inline; } }
+/* A narrow segment stacks its picture over its share, so a 10% position still says 10%. */
+@container (max-width: 54px) { .strip-label-in { flex-direction: column; align-items: flex-start; gap: 3px; padding-left: 6px; } .strip-label-pct { font-size: .68rem; } }
+@container (max-width: 25px) { .strip-label-in { display: none; } }
 /* The strip's key: each colour with its count, then what the width means. */
 .strip-key { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .9rem; }
 .strip-key > span { display: inline-flex; align-items: center; white-space: nowrap; }
@@ -356,8 +371,8 @@ ul.note { padding-left: 1.6rem; }
 .strip-width { color: var(--muted); }
 
 /* Takes: one card per basket, each with its own result */
-.take-cards { display: grid; gap: .8rem; grid-template-columns: minmax(0, 1fr); }
-.take-card { container-type: inline-size; display: grid; gap: .8rem; grid-template-columns: minmax(0, 1fr); background: var(--card); border: 1px solid var(--line-strong); border-radius: 16px; padding: 1rem 1.1rem; text-decoration: none; transition: transform 160ms var(--ease-out), border-color 150ms ease; }
+.take-cards { display: grid; gap: .8rem; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.take-card { container-type: inline-size; display: grid; gap: .8rem; align-content: start; grid-template-columns: minmax(0, 1fr); background: var(--card); border: 1px solid var(--line-strong); border-radius: 16px; padding: 1rem 1.1rem; text-decoration: none; transition: transform 160ms var(--ease-out), border-color 150ms ease; }
 a.take-card:active { transform: scale(.985); }
 @media (hover: hover) and (pointer: fine) { a.take-card:hover { border-color: var(--ink); } }
 .take-card-top { display: flex; gap: 1rem; align-items: flex-start; justify-content: space-between; line-height: 1.35; }
@@ -401,6 +416,8 @@ a.take-card:active { transform: scale(.985); }
 .asset-logo.ringed { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--logo-ring); }
 .asset-logo-letters { display: grid; place-items: center; font: 700 calc(var(--logo-size) * .36)/1 var(--body); color: #fff; background: hsl(var(--hue, 30) 38% 42%); letter-spacing: .02em; }
 .asset-logo-venue { position: absolute; right: -3px; bottom: -3px; width: max(14px, calc(var(--logo-size) * .44)); height: max(14px, calc(var(--logo-size) * .44)); border-radius: 50%; background: var(--card); box-shadow: 0 0 0 2px var(--card); object-fit: cover; }
+/* In a take card the badge says where the position is held (Phoenix, Jupiter, Polymarket…), so it reads a size up. */
+.pos-row .asset-logo-venue { width: 17px; height: 17px; right: -5px; bottom: -4px; }
 .chip-logo { display: inline-flex; align-items: center; gap: .35rem; padding-left: .3rem; }
 .bar-who { display: flex; align-items: center; gap: .45rem; min-width: 0; }
 .list-row .grow { min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }

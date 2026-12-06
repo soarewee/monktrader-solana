@@ -95,7 +95,7 @@ export function paperResults(rows: PaperRow[], takes: Take[]): BasketResult[] {
         rail: r.rail,
         productId: r.productId,
         outcome: r.outcome,
-        venue: leg ? leg.venue ?? leg.product?.venue : r.outcome ? "jupiter" : undefined,
+        venue: r.venue ?? leg?.venue ?? leg?.product?.venue,
         side: r.side,
         costUsd: (prior?.costUsd ?? 0) + cost,
         pnlUsd: prior ? (prior.pnlUsd === null || pnl === null ? null : prior.pnlUsd + pnl) : pnl,

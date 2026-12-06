@@ -16,14 +16,15 @@ export const count = (n: number, one: string, many = `${one}s`) => `${n} ${plura
 
 export const VENUE_NAMES: Record<string, string> = {
   jupiter: "Jupiter", raydium: "Raydium", phoenix: "Phoenix", pacifica: "Pacifica", "jupiter-lend": "Jupiter Lend", kamino: "Kamino",
+  polymarket: "Polymarket", kalshi: "Kalshi",
 };
 
 /** Where the leg is bought, in words. The router names the venue in the quote; before a quote, the rail's kind. */
 export function venueLabel(leg: Pick<BasketLeg, "rail" | "venue" | "productId">): string {
-  if (leg.venue) return leg.rail === "prediction" ? `${VENUE_NAMES[leg.venue] ?? leg.venue} Prediction` : (VENUE_NAMES[leg.venue] ?? leg.venue);
+  // A prediction is bought through Jupiter Prediction; the market itself is Polymarket's (or Kalshi's).
+  if (leg.rail === "prediction") return /^(KALSHI|KX)/i.test(leg.productId) ? "Kalshi via Jupiter" : "Polymarket via Jupiter";
+  if (leg.venue) return VENUE_NAMES[leg.venue] ?? leg.venue;
   switch (leg.rail) {
-    case "prediction":
-      return "Jupiter Prediction";
     case "spot":
       return "Solana token (best of Jupiter, Raydium)";
     case "perp":

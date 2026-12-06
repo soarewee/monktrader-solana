@@ -39,6 +39,9 @@ export const VENUE_LOGOS: Record<string, string> = {
   "jupiter-lend": "/logos/jupiter.png",
   kamino: "/logos/kamino.png",
   raydium: "/logos/raydium.png",
+  // Prediction markets are bought through Jupiter, but the market itself is Polymarket's (or Kalshi's).
+  polymarket: "/logos/polymarket.png",
+  kalshi: "/logos/kalshi.png",
 };
 
 /** The icon file for a ticker, if there is one: "xyz:TSLA", "TSLAx", "TSLAon" and "tsla" all give tsla.svg. */

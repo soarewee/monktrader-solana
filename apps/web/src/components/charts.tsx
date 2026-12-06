@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { count, shortDate, signedPct, signedUsd, usd } from "../lib/format";
+import { count, shortDate, signedPct, signedUsd, tickerOf, usd } from "../lib/format";
 import type { BasketResult, PositionResult, Sample } from "../lib/performance";
-import { AssetLogo, positionSubject } from "./AssetLogo";
+import { AssetLogo, positionSubject, predictionHouse } from "./AssetLogo";
 
 /**
  * How a basket is doing, drawn. Three forms, each for one question:
@@ -238,10 +238,19 @@ export function stripOrder(positions: PositionResult[]): PositionResult[] {
   return [...up, ...positions.filter((p) => !up.includes(p) && !down.includes(p)), ...down];
 }
 
+/** A position's name in a few letters, for the label over its segment: "GOLD", "SPACEX", "Polymarket YES". */
+function stripName(p: PositionResult): string {
+  if (p.outcome) return `${predictionHouse(p.productId) === "kalshi" ? "Kalshi" : "Polymarket"} ${p.outcome.toUpperCase()}`;
+  const symbol = p.leg ? tickerOf(p.leg) : /^(?:long|short)-(.+)$/.exec(p.legId)?.[1];
+  return (symbol ? symbol.slice(symbol.lastIndexOf(":") + 1) : p.name).toUpperCase();
+}
+
 /**
  * One basket in a thin line: each segment is a position, as wide as the money in it, on the gain or the loss
- * colour. The key under it names each colour with its count and says what the width means, so the line reads on its
- * own. `active` is the position being pointed at in a list beside it: its segment stays lit and the rest fade.
+ * colour. Over each segment, at its start, sits what it is and its share of the take (the name only where the
+ * segment has room). The key under it names each colour with its count and says what the width means, so the line
+ * reads on its own. `active` is the position being pointed at in a list beside it: its segment stays lit and the
+ * rest fade.
  */
 export function UpDownStrip({ result, active }: { result: BasketResult; active?: string | null }) {
   const up = result.positions.filter((p) => p.pnlUsd !== null && p.pnlUsd > 0).length;
@@ -250,12 +259,27 @@ export function UpDownStrip({ result, active }: { result: BasketResult; active?:
   const ordered = stripOrder(result.positions);
   const tone = (p: PositionResult) => (p.pnlUsd === null || p.pnlUsd === 0 ? "flat" : p.pnlUsd > 0 ? "gain" : "loss");
   const keys: [string, number, string][] = [["gain", up, "up"], ["loss", down, "down"], ["flat", flat, "flat"]];
+  const total = result.positions.reduce((s, p) => s + Math.max(p.costUsd, 0), 0);
+  const lit = (p: PositionResult) => `${tone(p)}${p.legId === active ? " on" : ""}`;
   return (
     <div className="strip-wrap">
-      <div className={`strip${active ? " has-active" : ""}`} aria-hidden="true">
-        {ordered.map((p) => (
-          <i key={p.legId} className={`${tone(p)}${p.legId === active ? " on" : ""}`} style={{ flexGrow: Math.max(p.costUsd, 0.01) }} title={`${p.name}: ${p.pnlUsd === null ? "no price" : signedUsd(p.pnlUsd)}`} />
-        ))}
+      <div className={`strip-stack${active ? " has-active" : ""}`} aria-hidden="true">
+        <div className="strip-labels">
+          {ordered.map((p) => (
+            <span key={p.legId} className={`strip-label ${lit(p)}`} style={{ flexGrow: Math.max(p.costUsd, 0.01) }}>
+              <span className="strip-label-in">
+                <AssetLogo subject={positionSubject(p)} size={18} />
+                <span className="strip-label-name">{stripName(p)}</span>
+                {total > 0 && <b className="strip-label-pct">{Math.round((p.costUsd / total) * 100)}%</b>}
+              </span>
+            </span>
+          ))}
+        </div>
+        <div className="strip">
+          {ordered.map((p) => (
+            <i key={p.legId} className={lit(p)} style={{ flexGrow: Math.max(p.costUsd, 0.01) }} title={`${p.name}: ${p.pnlUsd === null ? "no price" : signedUsd(p.pnlUsd)}`} />
+          ))}
+        </div>
       </div>
       <p className="fine strip-key">
         {keys.filter(([, n]) => n > 0).map(([cls, n, word]) => (
