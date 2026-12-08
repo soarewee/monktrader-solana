@@ -1,0 +1,95 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"><style>
+:root{--paper:#F6F4FC;--card:#fff;--skin:#EEE7FD;--ink:#100C1F;--robe:#7C35F0;--muted:#5D5774;--line:rgba(16,12,31,.12);--line-strong:rgba(16,12,31,.26);
+--sp:#9945FF;--sg:#14F195;--long:#0A7F54;--short:#D1245A;--predict:#0B76A8;--deposit:#2775CA;--warn:#9A6A0A;
+--b1:#9945FF;--b2:#0FB57A;--b3:#19A7E0;--b4:#DC1FFF;--b5:#100C1F;--cash:#CFC8E3;
+--t1:radial-gradient(90% 120% at 0% 0%,#9945FF 0%,transparent 65%),radial-gradient(80% 110% at 100% 100%,#14F195 0%,transparent 60%),#100C1F;
+--t2:radial-gradient(90% 120% at 100% 0%,#DC1FFF 0%,transparent 62%),radial-gradient(80% 110% at 0% 100%,#9945FF 0%,transparent 60%),#100C1F;
+--t3:radial-gradient(90% 120% at 0% 100%,#19A7E0 0%,transparent 62%),radial-gradient(80% 110% at 100% 0%,#9945FF 0%,transparent 60%),#100C1F;
+--t4:radial-gradient(90% 120% at 100% 100%,#14F195 0%,transparent 60%),radial-gradient(80% 110% at 0% 0%,#19A7E0 0%,transparent 62%),#100C1F;
+--t5:radial-gradient(100% 120% at 50% 0%,#9945FF 0%,transparent 62%),radial-gradient(80% 100% at 50% 100%,#14F195 0%,transparent 58%),#100C1F;
+--t6:radial-gradient(90% 120% at 0% 0%,#14F195 0%,transparent 58%),radial-gradient(80% 110% at 100% 100%,#DC1FFF 0%,transparent 62%),#100C1F;}
+*{box-sizing:border-box}
+html,body{margin:0;width:1920px;height:1080px;overflow:hidden}
+body{background:var(--paper);color:var(--ink);font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;font-size:24px}
+.slide{position:relative;width:1920px;height:1080px;padding:80px 112px 110px;display:flex;flex-direction:column;overflow:hidden}
+h1,h2,h3,.disp{font-family:Archivo,sans-serif;font-stretch:80%;font-weight:900;letter-spacing:-.03em;line-height:.98;margin:0;text-wrap:balance}
+h1{font-size:96px} h1.xl{font-size:148px;line-height:.92;letter-spacing:-.04em} h1.l{font-size:116px} h1.m{font-size:80px}
+h2{font-size:52px;font-stretch:84%;font-weight:850;letter-spacing:-.02em}
+h3{font-size:36px;font-stretch:86%;font-weight:850;letter-spacing:-.015em;line-height:1.08}
+p{margin:0}
+.eyebrow{font:500 21px/1.2 'JetBrains Mono',monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:0 0 24px;display:flex;align-items:center;gap:16px}
+.lede{font-size:32px;line-height:1.42;color:var(--muted);margin-top:26px;max-width:1180px}
+.robe{color:var(--robe)} .green{color:var(--sg)} .muted{color:var(--muted)} .mono{font-family:'JetBrains Mono',monospace}
+.card{background:#fff;border:2px solid var(--ink);border-radius:24px;box-shadow:8px 8px 0 var(--sp)}
+.soft{background:#fff;border:1.5px solid var(--line-strong);border-radius:20px}
+.pill{display:inline-flex;align-items:center;gap:6px;font:600 16px/1 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;padding:9px 13px;border-radius:999px;white-space:nowrap}
+.pill-long{background:#DCF1E8;color:var(--long)} .pill-short{background:#FBE1E9;color:var(--short)} .pill-predict,.pill-no,.pill-yes{background:#DDEEF7;color:var(--predict)}
+.pill-deposit{background:#E0EBF8;color:var(--deposit)} .pill-loop,.pill-lp,.pill-earn{background:var(--skin);color:var(--robe)} .pill-spon{background:#D3F7E8;color:#06764B}
+.pill-next{background:#FFF1D6;color:var(--warn)} .pill-dark{background:var(--ink);color:#fff}
+.logo{width:56px;height:56px;border-radius:50%;background:#fff;border:1.5px solid var(--line);object-fit:contain;padding:7px;flex:none}
+.logo.sm{width:40px;height:40px;padding:5px} .logo.lg{width:84px;height:84px;padding:10px} .logo.xl{width:110px;height:110px;padding:14px}
+.logo.full{padding:0}
+.foot{position:absolute;left:112px;right:112px;bottom:36px;display:flex;justify-content:space-between;align-items:flex-end;gap:40px;font:400 16px/1.35 'JetBrains Mono',monospace;color:var(--muted)}
+.foot .src{max-width:1420px}
+.foot .brand{display:flex;align-items:center;gap:16px;white-space:nowrap}
+.foot .brand img{height:22px}
+.dark{background:var(--t1);color:#F4F1FF}
+.dark .eyebrow,.dark .foot{color:rgba(244,241,255,.66)} .dark .lede{color:rgba(244,241,255,.8)} .dark .foot .brand img{filter:invert(1) brightness(1.6)}
+.bubble{background:var(--robe);color:#fff;border-radius:26px 26px 8px 26px;padding:22px 30px;font-size:30px;line-height:1.35;font-weight:500}
+.chipsol{display:inline-flex;align-items:center;gap:10px;border:1.5px solid var(--line-strong);border-radius:999px;padding:9px 18px;color:var(--ink);letter-spacing:.14em}
+.chipsol img{height:22px}
+.leg{display:flex;gap:18px;align-items:flex-start;padding:18px 0;border-top:1.5px solid var(--line)}
+.leg:first-child{border-top:0;padding-top:4px}
+.leg-main{flex:1;min-width:0}
+.leg-name{font-size:27px;font-weight:600;line-height:1.2}
+.leg-sub{font:400 19px/1.35 'JetBrains Mono',monospace;color:var(--muted);margin-top:4px}
+.leg-why{font-size:20px;line-height:1.35;color:var(--muted);margin-top:6px}
+.leg-right{display:flex;align-items:center;gap:12px;white-space:nowrap}
+.leg-right .pct{font:500 22px 'JetBrains Mono',monospace}
+.bar{display:flex;gap:4px;height:14px;border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%}
+.btn{display:inline-flex;align-items:center;justify-content:center;border-radius:14px;padding:18px 30px;font-weight:600;font-size:24px}
+.btn-ink{background:var(--ink);color:#fff} .btn-line{border:1.5px solid var(--line-strong);background:#fff;color:var(--ink)}
+.chip{display:inline-flex;align-items:center;border:1.5px solid var(--line-strong);border-radius:14px;padding:12px 22px;font:500 22px 'JetBrains Mono',monospace;background:#fff}
+.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.num{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;border-radius:50%;border:2px solid var(--ink);font:600 21px 'JetBrains Mono',monospace;flex:none;background:#fff}
+.num.fill{background:var(--robe);border-color:var(--robe);color:#fff}
+.big{font-family:Archivo,sans-serif;font-stretch:78%;font-weight:900;letter-spacing:-.04em;line-height:.9}
+.row{display:flex;gap:24px;align-items:center} .col{display:flex;flex-direction:column}
+.grow{flex:1}
+.shot{display:block;border-radius:20px}
+.browser{border:2px solid var(--ink);border-radius:22px;overflow:hidden;background:#fff;box-shadow:8px 8px 0 var(--sp)}
+.browser .bb{height:46px;border-bottom:1.5px solid var(--line);display:flex;align-items:center;gap:9px;padding:0 20px;background:#fff}
+.browser .bb i{width:13px;height:13px;border-radius:50%;background:#E3DEF0;display:block}
+.browser .bb span{margin-left:18px;font:400 16px 'JetBrains Mono',monospace;color:var(--muted);background:var(--paper);border-radius:8px;padding:6px 16px}
+.callout{position:absolute;display:flex;align-items:center;gap:14px;font-size:24px;font-weight:600;white-space:nowrap}
+.arrow{font:400 44px/1 Inter;color:var(--robe)}
+.tag{font:500 18px 'JetBrains Mono',monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.dashed{border:2px dashed var(--line-strong);border-radius:20px}
+</style></head><body><div class="slide " style="">
+<div class="eyebrow">Why Solana</div>
+<h1 style="font-size:74px">Solana laid the rails and built the apps. <span class="robe">The top layer is still open.</span></h1>
+<div class="row" style="margin-top:34px;gap:22px;align-items:stretch;flex:1;min-height:0">
+  <div class="col grow" style="gap:14px;min-width:0">
+    <div style="border:2.5px dashed var(--robe);border-radius:24px;padding:8px">
+      <div class="card row" style="padding:18px 26px;gap:22px;border-color:var(--robe);box-shadow:5px 5px 0 var(--sg)">
+        <span class="mono" style="font-size:22px;color:var(--robe);font-weight:600">03</span>
+        <img src="../../../../apps/web/public/brand/mark.png" style="height:54px">
+        <div class="col grow" style="gap:4px"><span class="tag" style="color:var(--robe);font-size:16px">Top layer · a consumer trading app · open seat</span><b style="font-size:29px;line-height:1.2">Who puts it all to use? Monktrader: one sentence in, every engine at work.</b></div>
+      </div>
+    </div>
+    <div class="soft col" style="padding:16px 20px 18px;gap:12px">
+      <div class="row" style="gap:14px"><span class="mono" style="font-size:22px;color:var(--muted);font-weight:600">02</span><span class="tag" style="font-size:16px">Apps · every engine is live</span></div>
+      <div class="row" style="gap:10px;align-items:stretch"><div class="col" style="flex:1;gap:10px;padding:16px 16px;background:var(--paper);border-radius:14px"><b style="font-size:22px">Perps</b><div class="row" style="gap:6px"><img class="logo sm" src="../../../../apps/web/public/logos/phoenix.png"><img class="logo sm" src="../../../../apps/web/public/logos/pacifica.png"><img class="logo sm" src="../../../../apps/web/public/logos/drift.png"></div><span class="mono muted" style="font-size:13.5px;line-height:1.3">Phoenix · Pacifica · Drift</span></div><div class="col" style="flex:1;gap:10px;padding:16px 16px;background:var(--paper);border-radius:14px"><b style="font-size:22px">Predictions</b><div class="row" style="gap:6px"><img class="logo sm" src="../../../../apps/web/public/logos/jupiter.png"><img class="logo sm" src="../../../../apps/web/public/logos/kalshi.png"><img class="logo sm" src="../../../../apps/web/public/logos/polymarket.png"></div><span class="mono muted" style="font-size:13.5px;line-height:1.3">Jupiter · DFlow</span></div><div class="col" style="flex:1;gap:10px;padding:16px 16px;background:var(--paper);border-radius:14px"><b style="font-size:22px">Stock tokens</b><div class="row" style="gap:6px"><img class="logo sm" src="../../../../apps/web/public/logos/backpack.svg"><img class="logo sm" src="../../../../apps/web/public/logos/assets/tsla.svg"><img class="logo sm" src="../../../../apps/web/public/logos/assets/googl.svg"></div><span class="mono muted" style="font-size:13.5px;line-height:1.3">xStocks · Backpack</span></div><div class="col" style="flex:1;gap:10px;padding:16px 16px;background:var(--paper);border-radius:14px"><b style="font-size:22px">Lending</b><div class="row" style="gap:6px"><img class="logo sm" src="../../../../apps/web/public/logos/kamino.png"><img class="logo sm" src="../../../../apps/web/public/logos/jupiter.png"></div><span class="mono muted" style="font-size:13.5px;line-height:1.3">Kamino · Jupiter Lend</span></div><div class="col" style="flex:1;gap:10px;padding:16px 16px;background:var(--paper);border-radius:14px"><b style="font-size:22px">Pools</b><div class="row" style="gap:6px"><img class="logo sm" src="../../../../apps/web/public/logos/meteora.svg"><img class="logo sm" src="../../../../apps/web/public/logos/orca.png"><img class="logo sm" src="../../../../apps/web/public/logos/raydium.png"></div><span class="mono muted" style="font-size:13.5px;line-height:1.3">Meteora · Orca · Raydium</span></div><div class="col" style="flex:1;gap:10px;padding:16px 16px;background:var(--paper);border-radius:14px"><b style="font-size:22px">Swaps</b><div class="row" style="gap:6px"><img class="logo sm" src="../../../../apps/web/public/logos/jupiter.png"><img class="logo sm" src="../../../../apps/web/public/logos/raydium.png"><img class="logo sm" src="../../../../apps/web/public/logos/orca.png"></div><span class="mono muted" style="font-size:13.5px;line-height:1.3">Jupiter · Raydium · Orca</span></div></div>
+    </div>
+    <div class="col grow" style="background:var(--t1);color:#F4F1FF;border-radius:20px;padding:18px 8px 20px 20px;gap:14px;justify-content:center">
+      <div class="row" style="gap:14px;padding-left:2px"><span class="mono" style="font-size:22px;color:#14F195;font-weight:600">01</span><img src="../../../../apps/web/public/logos/solana-mark.svg" style="height:22px"><span class="tag" style="font-size:16px;color:rgba(244,241,255,.75)">Rails · Solana and the big names</span></div>
+      <div class="row" style="gap:0;align-items:stretch"><div class="col" style="flex:1;gap:6px;padding:0 22px;border-left:1.5px solid rgba(244,241,255,.22)"><span class="mono" style="font-size:16px;letter-spacing:.1em;color:#14F195">Nov 12</span><b style="font-size:26px;line-height:1.1">DTCC</b><span style="font-size:18px;line-height:1.3;opacity:.82">Tokenization service connects to Solana</span></div><div class="col" style="flex:1;gap:6px;padding:0 22px;border-left:1.5px solid rgba(244,241,255,.22)"><span class="mono" style="font-size:16px;letter-spacing:.1em;color:#14F195">Nov 15</span><b style="font-size:26px;line-height:1.1">xStocks × LSE</b><span style="font-size:18px;line-height:1.3;opacity:.82">1,500 stocks, shown at Breakpoint London</span></div><div class="col" style="flex:1;gap:6px;padding:0 22px;border-left:1.5px solid rgba(244,241,255,.22)"><span class="mono" style="font-size:16px;letter-spacing:.1em;color:#14F195">Oct</span><b style="font-size:26px;line-height:1.1">Samsung Wallet</b><span style="font-size:18px;line-height:1.3;opacity:.82">USDC on Solana for 82M US Galaxy devices</span></div><div class="col" style="flex:1;gap:6px;padding:0 22px;border-left:1.5px solid rgba(244,241,255,.22)"><span class="mono" style="font-size:16px;letter-spacing:.1em;color:#14F195">Live</span><b style="font-size:26px;line-height:1.1">BlackRock BUIDL</b><span style="font-size:18px;line-height:1.3;opacity:.82">Tokenized fund, live on Solana</span></div></div>
+    </div>
+  </div>
+  <div class="card col" style="width:400px;flex:none;padding:24px 30px 16px">
+    <span class="tag" style="color:var(--robe);font-size:16px">Built for how Solana works</span>
+    <div class="col" style="margin-top:8px"><div class="col" style="gap:4px;padding:14px 0;border-top:1.5px solid var(--line)"><span class="disp" style="font-size:40px;font-weight:900;line-height:.98;color:var(--robe)">1 wallet<br>1 approval</span><span class="muted" style="font-size:19px;line-height:1.3">Every engine below, one signature</span></div><div class="col" style="gap:4px;padding:14px 0;border-top:1.5px solid var(--line)"><span class="disp" style="font-size:50px;font-weight:900;line-height:.98;color:var(--ink)">150 ms</span><span class="muted" style="font-size:19px;line-height:1.3">Alpenglow finality, live since Oct 21</span></div><div class="col" style="gap:4px;padding:14px 0;border-top:1.5px solid var(--line)"><span class="disp" style="font-size:50px;font-weight:900;line-height:.98;color:var(--ink)">$0.0004</span><span class="muted" style="font-size:19px;line-height:1.3">median fee per transaction</span></div><div class="col" style="gap:4px;padding:14px 0;border-top:1.5px solid var(--line)"><span class="disp" style="font-size:50px;font-weight:900;line-height:.98;color:var(--long)">24/7</span><span class="muted" style="font-size:19px;line-height:1.3">stock tokens trade nights and weekends</span></div></div>
+    <b style="font-size:21px;line-height:1.3;margin-top:auto">Fast and cheap enough to trade an idea the moment it hits.</b>
+  </div>
+</div><div class="foot"><div class="src">2026 · DTCC, Nov 12 · Breakpoint recap, Nov 18 · Samsung and Solana, Oct 7 · solana.com/upgrades/alpenglow · Allium fee data, Nov 17 · xStocks on Solana</div><div class="brand"><img src="../../../../apps/web/public/brand/logo.png"><span>05 / 23</span></div></div></div></body></html>
