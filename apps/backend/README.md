@@ -105,7 +105,7 @@ after. Other flags: `--asset <class>`, `--outcome yes|no`.
 
 Live orders are signed in the browser. `POST /v1/baskets/execute` and `POST /v1/positions/close` start a run that asks
 for each signature through a signing session (`GET`/`POST /v1/signing/:id`, see `docs/api.md`); the web app answers with
-the user's Privy wallet. Before a request reaches the user it passes the same guards as before (fee payer is the user,
+the Solana wallet the user connected (Monktrader makes no wallet for them). Before a request reaches the user it passes the same guards as before (fee payer is the user,
 allowlisted programs in `src/signers/programs.ts`, no bare transfers, Pacifica market orders only), and a signed
 transaction is accepted only if its message is exactly the one asked for. Sessions live in memory, so the API runs as
 one instance. A new venue program goes into `src/signers/programs.ts`.

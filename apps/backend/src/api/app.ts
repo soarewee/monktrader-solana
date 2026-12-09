@@ -17,7 +17,6 @@ import type { Authenticator } from "./auth.js";
 import { ApiError, errorBody, sendError } from "./errors.js";
 import { registerCatalogRoutes, type CatalogDeps } from "./catalog.js";
 import { feePayerOf, topLevelPrograms } from "../lib/solanaTx.js";
-import { buildSweepRound, isSolanaAddress, SWEEP_PROGRAMS, type SweepChain } from "../funding/sweep.js";
 import type { SendOutcome } from "../lib/solanaSend.js";
 import { PHOENIX_PROGRAM } from "../rails/perp/phoenix.js";
 import { BrowserSolanaSigner, type SigningSession, SigningSessions } from "../signers/browser.js";
@@ -38,7 +37,7 @@ export interface AppDeps {
   catalog?: CatalogDeps;
   tokens?: TokenRegistry;
   funding?: {
-    /** The user's Solana wallet (Privy embedded, or the dev key in AUTH_MODE=dev). */
+    /** The user's Solana wallet (one they connected, or the dev key in AUTH_MODE=dev). */
     addressesFor: (userId: string, req: Request) => Promise<{ sol: string } | null>;
     /** USDC the wallet holds. */
     walletUsdc: (sol: string) => Promise<number>;
@@ -76,16 +75,6 @@ export interface AppDeps {
     send: (signedBase64: string) => Promise<SendOutcome>;
     /** Pacifica withdrawals are signed messages: the server prepares the message, the user signs, the server forwards. */
     pacifica?: (owner: string) => Pick<PacificaPerpVenue, "withdrawRequest" | "submitWithdraw">;
-  };
-  /**
-   * Emptying the Privy wallet made on login into another wallet of the user's (e.g. after they connect their own).
-   * The server builds each round, the user signs in the browser, the server relays only what that wallet signed.
-   */
-  sweep?: {
-    /** The user's Privy wallet made on login; null if they have none. */
-    privyWalletOf: (userId: string) => Promise<string | null>;
-    chain: SweepChain;
-    send: (signedBase64: string) => Promise<SendOutcome>;
   };
   /**
    * Who accepted which version of Monktrader's terms. When set, onboarding starts at needs_terms and live execution
@@ -233,7 +222,7 @@ export function createApp(deps: AppDeps) {
     if (!ob || !f) throw new ApiError(501, "not_configured", "onboarding not configured");
     const userId = c.get("userId");
     const addresses = await upstream("wallets", f.addressesFor(userId, c.req.raw));
-    if (!addresses) throw new ApiError(404, "no_wallets", "no embedded Solana wallet found for user");
+    if (!addresses) throw new ApiError(404, "no_wallets", "connect your own Solana wallet first");
     const [usdc, sol] = await Promise.all([
       upstream("solana rpc", f.walletUsdc(addresses.sol)),
       upstream("solana rpc", ob.solanaSol(addresses.sol)),
@@ -259,7 +248,7 @@ export function createApp(deps: AppDeps) {
     const f = deps.funding;
     if (!f) throw new ApiError(501, "not_configured", "funding not configured");
     const addresses = await upstream("wallets", f.addressesFor(c.get("userId"), c.req.raw));
-    if (!addresses) throw new ApiError(404, "no_wallets", "no embedded Solana wallet found for user");
+    if (!addresses) throw new ApiError(404, "no_wallets", "connect your own Solana wallet first");
     return addresses.sol;
   }
 
@@ -304,35 +293,6 @@ export function createApp(deps: AppDeps) {
     // Sent for the logged-in user's own account; Pacifica checks the signature against that account.
     const w = { amount: b.amount, timestamp: b.timestamp, expiryWindow: b.expiryWindow, signature: b.signature };
     return c.json(await upstream("pacifica", pac(await walletOf(c)).submitWithdraw(w)));
-  });
-
-  // Not gated on live trading or the terms: a user can always take their own money back.
-  async function privyWalletOf(c: Context<Vars>): Promise<string> {
-    const s = deps.sweep;
-    if (!s) throw new ApiError(501, "not_configured", "sweep not configured");
-    const from = await upstream("privy", s.privyWalletOf(c.get("userId")));
-    if (!from) throw new ApiError(404, "no_wallets", "this account has no Monktrader (Privy) wallet");
-    return from;
-  }
-
-  app.post("/v1/wallet/sweep", async (c) => {
-    const from = await privyWalletOf(c);
-    const body = (await readJson(c)) as { to?: unknown };
-    if (!isSolanaAddress(body?.to)) throw new ApiError(400, "bad_request", "to must be a Solana address");
-    if (body.to === from) throw new ApiError(400, "bad_request", "to is the wallet being emptied");
-    const round = await upstream("solana rpc", buildSweepRound(deps.sweep!.chain, from, body.to));
-    return c.json({ from, to: body.to, ...round });
-  });
-
-  app.post("/v1/wallet/sweep/submit", async (c) => {
-    const from = await privyWalletOf(c);
-    const body = (await readJson(c)) as { transaction?: unknown };
-    if (typeof body?.transaction !== "string") throw new ApiError(400, "bad_request", "transaction is required");
-    // Only a transaction the user's Privy wallet pays for, calling only token and system programs: not a general relay.
-    if (feePayerOf(body.transaction) !== from || !topLevelPrograms(body.transaction).every((p) => SWEEP_PROGRAMS.includes(p))) {
-      throw new ApiError(400, "not_a_sweep", "not a transfer signed by your Monktrader wallet");
-    }
-    return c.json(await upstream("solana rpc", deps.sweep!.send(body.transaction)));
   });
 
   // The user's own takes. `owner` lets a browser notice that another account logged in and drop what it held.
@@ -488,7 +448,7 @@ export function createApp(deps: AppDeps) {
     if (!f) throw new ApiError(501, "not_configured", "funding not configured");
     const userId = c.get("userId");
     const addresses = await upstream("wallets", f.addressesFor(userId, c.req.raw));
-    if (!addresses) throw new ApiError(404, "no_wallets", "no embedded wallets found for user");
+    if (!addresses) throw new ApiError(404, "no_wallets", "connect your own Solana wallet first");
     const adapters = deps.live?.adaptersFor ? await deps.live.adaptersFor(userId) : deps.adapters;
     const positions = (
       await Promise.all(adapters.map((a) => a.positions(addresses.sol).catch(() => [])))
@@ -504,7 +464,7 @@ export function createApp(deps: AppDeps) {
     if (!live.enabled) throw new ApiError(409, "live_disabled", "live trading is disabled on this server");
     const userId = c.get("userId");
     const addresses = await upstream("wallets", f.addressesFor(userId, c.req.raw));
-    if (!addresses) throw new ApiError(404, "no_wallets", "no embedded wallets found for user");
+    if (!addresses) throw new ApiError(404, "no_wallets", "connect your own Solana wallet first");
     // One close per user at a time: a double-click or client retry must not start a second sell run
     // (two concurrent sweeps would both try to sell the full balance). Single API instance → in-process lock.
     if (closingUsers.has(userId)) throw new ApiError(409, "close_in_progress", "a close-all for this user is already running");

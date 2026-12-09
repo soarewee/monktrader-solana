@@ -1,6 +1,4 @@
 /** HTTP API entry.  npm run dev  (AUTH_MODE=dev for local testing without Privy tokens) */
-import { rpcSweepChain } from "./funding/sweep.js";
-import { latestBlockhash } from "./lib/solanaTx.js";
 import { existsSync } from "node:fs";
 import { serve } from "@hono/node-server";
 import { createApp } from "./api/app.js";
@@ -70,7 +68,7 @@ const devSigner =
     : undefined;
 if (devSigner && env.DEV_SOL_ADDRESS && devSigner.address !== env.DEV_SOL_ADDRESS) throw new Error("DEV_SOL_KEYPAIR_PATH does not match DEV_SOL_ADDRESS");
 
-/** The user's Solana wallet address: Privy embedded wallet, or the dev wallet in AUTH_MODE=dev. */
+/** The user's Solana wallet address: the wallet they connected, or the dev wallet in AUTH_MODE=dev. */
 const solanaOf = async (userId: string): Promise<string | null> =>
   env.AUTH_MODE === "dev" ? (devSigner?.address ?? env.DEV_SOL_ADDRESS ?? null) : ((await userWallets(privy, userId)).solana?.address ?? null);
 
@@ -99,11 +97,6 @@ const app = createApp({
   terms: db ? new PgTermsStore(db) : new MemoryTermsStore(),
   takes: db ? new PgTakeStore(db) : new MemoryTakeStore(),
   solanaRpc: (body) => postJson(env.HELIUS_RPC_URL, body),
-  sweep: {
-    privyWalletOf: async (userId) => (env.AUTH_MODE === "dev" ? null : ((await userWallets(privy, userId)).privy ?? null)),
-    chain: rpcSweepChain(env.HELIUS_RPC_URL, () => latestBlockhash(env.HELIUS_RPC_URL)),
-    send: (signed) => sendAndConfirm(env.HELIUS_RPC_URL, signed),
-  },
   withdrawals: {
     phoenix: (owner) => new PhoenixPerpVenue({ owner, rpcUrl: env.HELIUS_RPC_URL }).buildWithdraw(),
     send: (signed) => sendAndConfirm(env.HELIUS_RPC_URL, signed),

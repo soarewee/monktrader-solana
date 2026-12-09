@@ -7,7 +7,7 @@ import type { Db } from "../db/db.js";
  * Draft written by the dev team for the hackathon build (2026-12-03). It is not legal advice and has not been
  * reviewed by counsel.
  */
-export const TERMS_VERSION = "2026-12-09";
+export const TERMS_VERSION = "2026-12-09.2";
 
 export const TERMS_TEXT = `Monktrader Terms of Service (version ${TERMS_VERSION})
 
@@ -17,7 +17,7 @@ Please read all of this. You can accept only after scrolling to the end.
 Monktrader is software. You describe an idea in a sentence; Monktrader proposes a basket of trades with a reason and a source for each one. Nothing is traded until you approve the basket. Paper trading is the default; real money is used only when you approve a live basket.
 
 2. Your wallet and your signature
-Your money stays in your own Solana wallet (a Privy embedded wallet). Monktrader holds no key that can sign for your wallet. Every order is signed by you, in your wallet, when you approve it. Monktrader builds each transaction and checks it first: it only calls the venues listed below, your wallet pays its fee, and it does not send your tokens to anyone else or approve anyone to spend them. Monktrader cannot withdraw from venues or move your money without your signature.
+Your money stays in your own Solana wallet, one you connect yourself (for example Phantom, Solflare, Backpack or MetaMask). Monktrader does not create or hold a wallet for you, and holds no key that can sign for your wallet. Every order is signed by you, in your wallet, when you approve it. Monktrader builds each transaction and checks it first: it only calls the venues listed below, your wallet pays its fee, and it does not send your tokens to anyone else or approve anyone to spend them. Monktrader cannot withdraw from venues or move your money without your signature.
 
 3. Orders placed on your behalf
 When you approve a basket or ask to close your positions, Monktrader prepares the orders and, once you have signed them, sends them on your behalf, as your agent, on these third-party Solana venues: Jupiter (swaps, Jupiter Lend and prediction markets), Raydium, Phoenix, Pacifica and Kamino. For Pacifica, you sign an order message for your Pacifica account; for Phoenix, you sign Phoenix order transactions for your Phoenix account. An order you don't sign in time, or decline, is not sent. Each venue account is yours. You are bound by each venue's own terms of use, and you confirm that you are allowed to use these venues where you live. Monktrader does not run these venues and is not responsible for their operation, outages or losses on them.

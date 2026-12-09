@@ -36,9 +36,9 @@ export function Wallet() {
   return <WalletSetup />;
 }
 
-/** Privy makes a new user's Solana wallet just after the first login, and the backend can take a few seconds to see
- *  it. Until then it answers no_wallets, so ask again a few times before telling the user to log in again. */
-async function untilWallet<T>(get: () => Promise<T>, tries = 6): Promise<T> {
+/** Just after the user connects a wallet the backend can take a moment to see it. Until then it answers no_wallets,
+ *  so ask again a few times. */
+async function untilWallet<T>(get: () => Promise<T>, tries = 3): Promise<T> {
   for (let i = 1; ; i++) {
     try {
       return await get();
@@ -64,9 +64,9 @@ function WalletSetup() {
     }
   }, [auth]);
   useEffect(() => {
-    // Privy creates a new user's Solana wallet after login; fetching before that showed "no wallets" for a moment.
-    if (auth.walletsReady) void refresh();
-    // The wallet changes when the user connects their own: read its balance and stage again.
+    // Nothing to set up until the user connects their own wallet; when they connect one, read its balance and stage.
+    if (auth.walletsReady && auth.solAddress) void refresh();
+    else setOb(null);
   }, [refresh, auth.walletsReady, auth.solAddress]);
 
   const idx = ob ? STEPS.findIndex((s) => s.stage === ob.stage) : -1;
@@ -80,12 +80,11 @@ function WalletSetup() {
       </header>
 
       <TradingWallet />
-      {auth.privyWallet && <MoveOut from={auth.privyWallet} />}
 
-      {loadErr && <p className="note note-bad">{loadErr} <button className="link-btn" onClick={refresh}>Try again</button></p>}
-      {!ob && !loadErr && <p className="muted">Checking your wallet…</p>}
+      {auth.solAddress && loadErr && <p className="note note-bad">{loadErr} <button className="link-btn" onClick={refresh}>Try again</button></p>}
+      {auth.solAddress && !ob && !loadErr && <p className="muted">Checking your wallet…</p>}
 
-      {ob && (
+      {auth.solAddress && ob && (
         <section className="card stack">
           <div className="row-between"><h2>Real-money setup</h2><button className="link-btn" onClick={refresh}>Refresh</button></div>
           <ol className="steps-v">
@@ -131,8 +130,8 @@ const WALLET_NAME: Record<string, string> = { phantom: "Phantom", solflare: "Sol
 
 /**
  * Which wallet real money trades from, and connecting the user's own wallet to this account (Privy linkWallet). The
- * account stays the same, so takes and practice money stay with it. A wallet the user connected wins over the Privy
- * wallet made on login (backend: pickSolanaWallet; web: solanaWalletOf).
+ * account stays the same, so takes and practice money stay with it. Monktrader makes no wallet for the user: real
+ * money only comes from one they connected (backend: pickSolanaWallet; web: solanaWalletOf).
  */
 function TradingWallet() {
   const auth = useAuth();
@@ -153,7 +152,7 @@ function TradingWallet() {
     setNote(null);
     linkWallet({ walletChainType: "solana-only", walletList: SOLANA_WALLETS, description: "Connect the Solana wallet you want to trade from. You'll sign every order in it." });
   };
-  const own = !!auth.solClient;
+  const own = !!auth.solAddress;
   return (
     <section className="card stack-sm">
       <div className="row-between">
@@ -162,89 +161,14 @@ function TradingWallet() {
       </div>
       {auth.solAddress ? (
         <p>
-          <b>{own ? (WALLET_NAME[auth.solClient!] ?? auth.solClient) : "Monktrader wallet"}</b>{" "}
+          <b>{WALLET_NAME[auth.solClient ?? ""] ?? auth.solClient ?? "Your wallet"}</b>{" "}
           <code className="mono small">{short(auth.solAddress)}</code> <CopyButton text={auth.solAddress} />
-          <span className="muted small block">{own ? "Your own wallet. You sign every order in it." : "Made for you when you logged in. Connect your own wallet to trade from it instead."}</span>
+          <span className="muted small block">Your own wallet. Your money stays in it, and you sign every order.</span>
         </p>
       ) : (
-        <p className="muted small">No Solana wallet yet. Connect your own wallet.</p>
-      )}
-      {own && auth.privyWallet && auth.privyWallet !== auth.solAddress && (
-        <p className="fine">Money in your Monktrader wallet ({short(auth.privyWallet)}) is still yours, but orders now come from your own wallet.</p>
+        <p className="muted small">Connect your own Solana wallet (Phantom, Solflare, Backpack or MetaMask) to trade with real money. Monktrader never holds your money: it stays in your wallet, and you sign every order. Practice money works without one.</p>
       )}
       {note && <p className={`note ${note.ok ? "note-ok" : "note-bad"}`}>{note.text}</p>}
-    </section>
-  );
-}
-
-type SweepRound = { from: string; to: string; step: "tokens" | "sol" | "done"; transactions: string[]; moves: { mint: string; amount: string }[]; lamports?: string };
-const MINT_NAME: Record<string, string> = { EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: "USDC" };
-
-/**
- * Empties the Monktrader (Privy) wallet into another Solana wallet of the user's and closes its token accounts. The
- * server builds each round, the user signs it here, the server relays it. Tokens go first; the last round sends all
- * the SOL, so nothing is left behind.
- */
-function MoveOut({ from }: { from: string }) {
-  const auth = useAuth();
-  const { wallets } = useWallets();
-  const { signTransaction } = useSignTransaction();
-  const [to, setTo] = useState(auth.solClient && auth.solAddress !== from ? auth.solAddress! : "");
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [log, setLog] = useState<{ ok: boolean; text: string }[]>([]);
-  const add = (ok: boolean, text: string) => setLog((l) => [...l, { ok, text }]);
-
-  const run = async () => {
-    setConfirming(false);
-    setBusy(true);
-    setLog([]);
-    try {
-      const wallet = wallets.find((w) => w.address === from);
-      if (!wallet) throw new Error("Your Monktrader wallet isn't loaded yet. Refresh the page and try again.");
-      for (let round = 0; round < 6; round++) {
-        const r = await backend<SweepRound>(await auth.getToken(), "/v1/wallet/sweep", { to: to.trim() });
-        if (r.step === "done") {
-          add(true, "Done. Your Monktrader wallet is empty and its token accounts are closed.");
-          return;
-        }
-        const inputs = r.transactions.map((t) => ({ transaction: fromBase64(t), wallet }));
-        const signed = inputs.length === 1 ? [await signTransaction(inputs[0]!)] : await (signTransaction as (...i: typeof inputs) => Promise<{ signedTransaction: Uint8Array }[]>)(...inputs);
-        for (const s of signed) {
-          const sent = await backend<{ status: string; error?: string }>(await auth.getToken(), "/v1/wallet/sweep/submit", { transaction: toBase64(s.signedTransaction) });
-          if (sent.status !== "confirmed") throw new Error(`The network didn't confirm it (${sent.status}${sent.error ? `: ${sent.error}` : ""}). Refresh and check before trying again.`);
-        }
-        add(true, r.step === "tokens"
-          ? `Sent ${r.moves.map((m) => `${m.amount} ${MINT_NAME[m.mint] ?? short(m.mint)}`).join(", ") || "nothing"} and closed the token accounts.`
-          : `Sent ${(Number(r.lamports) / 1e9).toFixed(6)} SOL.`);
-      }
-    } catch (e) {
-      add(false, e instanceof ApiError ? explain(e) : (e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <section className="card stack-sm">
-      <h2>Move everything out of your Monktrader wallet</h2>
-      <p className="muted small">Sends every token and all the SOL in {short(from)} to a Solana wallet of yours, and closes its token accounts. You sign each step. Close real-money positions first: money at a venue isn't in the wallet.</p>
-      <label className="stack-xs small">
-        <span>Send to</span>
-        <input className="input mono" value={to} onChange={(e) => setTo(e.target.value)} placeholder="Solana address" disabled={busy} />
-      </label>
-      {!confirming ? (
-        <button className="btn btn-line btn-sm" disabled={busy || to.trim().length < 32 || to.trim() === from} onClick={() => setConfirming(true)}>{busy ? "Approve in your wallet…" : "Move everything"}</button>
-      ) : (
-        <div className="stack-xs">
-          <p className="note note-warn">Everything in {short(from)} goes to <b className="mono">{to.trim()}</b>. Check the address: this can't be undone.</p>
-          <div className="row-gap">
-            <button className="btn btn-ink btn-sm" onClick={run}>Yes, move everything</button>
-            <button className="btn btn-line btn-sm" onClick={() => setConfirming(false)}>Cancel</button>
-          </div>
-        </div>
-      )}
-      {log.map((n, i) => <p key={i} className={`note ${n.ok ? "note-ok" : "note-bad"}`}>{n.text}</p>)}
     </section>
   );
 }

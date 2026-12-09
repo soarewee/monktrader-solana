@@ -12,12 +12,10 @@ export interface Auth {
   ready: boolean;
   authenticated: boolean;
   label: string;
-  /** The Solana wallet the user trades from: one they connected, or the Privy wallet made for them (solanaWalletOf). */
+  /** The Solana wallet the user trades from: one they connected (solanaWalletOf). Unset until they connect one. */
   solAddress?: string;
-  /** Set when solAddress is a wallet the user connected (e.g. "phantom"); unset for the Privy wallet. */
+  /** Which wallet app that is (e.g. "phantom"). */
   solClient?: string;
-  /** The Privy wallet made on login, when the user also has one (money left there isn't traded once a wallet is connected). */
-  privyWallet?: string;
   /** Privy has finished loading the user's wallets. Wallet-dependent screens wait for it before their first fetch. */
   walletsReady: boolean;
   login(): void;
@@ -60,19 +58,18 @@ export function DevAuthProvider({ user, children }: { user: string; children: Re
 export const SOLANA_WALLETS: WalletListEntry[] = ["phantom", "solflare", "backpack", "metamask", "detected_solana_wallets"];
 
 type LinkedWallet = { type: string; address?: string; chainType?: string; walletClientType?: string; connectorType?: string; latestVerifiedAt?: Date | null };
-const isEmbedded = (a: LinkedWallet) => a.walletClientType === "privy";
+const isEmbedded = (a: LinkedWallet) => a.walletClientType === "privy" || a.connectorType === "embedded";
 
 /**
- * Same rule as the backend (apps/backend/src/signers/privy.ts, pickSolanaWallet): a Solana wallet the user connected
- * wins, the latest one they signed in with; otherwise the Privy wallet made on login.
+ * Same rule as the backend (apps/backend/src/signers/privy.ts, pickSolanaWallet): the Solana wallet the user connected,
+ * the latest one they signed in with. A Privy wallet left over from earlier is never used.
  */
-export function solanaWalletOf(accounts: readonly { type: string }[]): { address: string; external: boolean; client?: string } | undefined {
-  const sol = (accounts as LinkedWallet[]).filter((a) => a.type === "wallet" && a.chainType === "solana" && a.address);
+export function solanaWalletOf(accounts: readonly { type: string }[]): { address: string; client?: string } | undefined {
   const time = (a: LinkedWallet) => (a.latestVerifiedAt ? new Date(a.latestVerifiedAt).getTime() : 0);
-  const external = sol.filter((a) => !isEmbedded(a)).sort((a, b) => time(b) - time(a))[0];
-  if (external) return { address: external.address!, external: true, client: external.walletClientType };
-  const embedded = sol.find(isEmbedded);
-  return embedded ? { address: embedded.address!, external: false } : undefined;
+  const own = (accounts as LinkedWallet[])
+    .filter((a) => a.type === "wallet" && a.chainType === "solana" && a.address && !isEmbedded(a))
+    .sort((a, b) => time(b) - time(a))[0];
+  return own ? { address: own.address!, client: own.walletClientType } : undefined;
 }
 
 export function PrivyAuthProvider({ children }: { children: React.ReactNode }) {
@@ -86,9 +83,8 @@ export function PrivyAuthProvider({ children }: { children: React.ReactNode }) {
   const getToken = useCallback(() => tokenRef.current(), []);
   const value = useMemo<Auth>(() => {
     const sol = user ? solanaWalletOf(user.linkedAccounts) : undefined;
-    const privyWallet = (user?.linkedAccounts as LinkedWallet[] | undefined)?.find((a) => a.type === "wallet" && a.chainType === "solana" && isEmbedded(a))?.address;
     const label = user?.email?.address ?? user?.google?.email ?? (sol ? `${sol.address.slice(0, 6)}…${sol.address.slice(-4)}` : "Account");
-    return { configured: true, ready, authenticated, label, solAddress: sol?.address, solClient: sol?.external ? sol.client : undefined, privyWallet, walletsReady, login: () => login(), logout, getToken };
+    return { configured: true, ready, authenticated, label, solAddress: sol?.address, solClient: sol?.client, walletsReady, login: () => login(), logout, getToken };
   }, [ready, authenticated, user, walletsReady, login, logout, getToken]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

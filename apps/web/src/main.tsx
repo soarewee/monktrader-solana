@@ -58,7 +58,8 @@ root.render(
             walletList: SOLANA_WALLETS,
           },
           externalWallets: { solana: { connectors: toSolanaWalletConnectors() } },
-          embeddedWallets: { solana: { createOnLogin: "users-without-wallets" } },
+          // No Privy wallet is made: real money only comes from a wallet the user connected.
+          embeddedWallets: { solana: { createOnLogin: "off" }, ethereum: { createOnLogin: "off" } },
           solana: { rpcs: solanaRpcs },
         }}
       >

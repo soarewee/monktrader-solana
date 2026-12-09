@@ -5,20 +5,18 @@ const privyWith = (linked_accounts: unknown[]) => ({ users: () => ({ _get: async
 const embedded = { type: "wallet", chain_type: "solana", address: "SolEMB", wallet_client_type: "privy", connector_type: "embedded" };
 
 describe("userWallets", () => {
-  it("uses the Privy wallet made on login when the user connected no Solana wallet", async () => {
+  it("never uses the Privy wallet made on login", async () => {
     const privy = privyWith([
       { type: "wallet", chain_type: "ethereum", address: "0xEXT", wallet_client_type: "metamask", connector_type: "injected" },
-      { type: "wallet", chain_type: "ethereum", address: "0xEMB", wallet_client_type: "privy", connector_type: "embedded" },
       embedded,
       { type: "email", address: "a@b.c" },
     ]);
-    expect(await userWallets(privy, "did:privy:u")).toEqual({ solana: { address: "SolEMB", external: false }, privy: "SolEMB" });
+    expect(await userWallets(privy, "did:privy:u")).toEqual({});
   });
 
-  it("a Solana wallet the user connected wins over the Privy one", async () => {
+  it("uses the Solana wallet the user connected", async () => {
     const privy = privyWith([embedded, { type: "wallet", chain_type: "solana", address: "Phantom1", wallet_client_type: "phantom", connector_type: "solana_adapter", latest_verified_at: 10 }]);
-    expect((await userWallets(privy, "u")).solana).toEqual({ address: "Phantom1", external: true });
-    expect((await userWallets(privy, "u")).privy).toBe("SolEMB");
+    expect(await userWallets(privy, "u")).toEqual({ solana: { address: "Phantom1" } });
   });
 
   it("with several connected wallets, the one the user signed in with last", async () => {

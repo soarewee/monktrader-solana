@@ -60,7 +60,7 @@ export function explain(err: unknown): string {
     case "basket_invalid":
       return Array.isArray(err.details) ? `The basket can't be sent: ${(err.details as string[]).join("; ")}` : err.message;
     case "no_wallets":
-      return "No Solana wallet on this account yet. Connect your wallet, or log out and log in again to get one.";
+      return "Connect your own Solana wallet on the Wallet screen to trade with real money.";
     case "onboarding_required":
       return "Set up your wallet for real money first.";
     case "wallet_not_connected":

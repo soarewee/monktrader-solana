@@ -23,8 +23,8 @@ screen is gone.
 - **The LLM never signs, and the server holds no key that can sign for a user.** The frontend sends the basket
   (structured data). Quoting, validation and building the transactions happen in the backend.
 - **The user signs every live order in their own wallet**, in the browser. The backend asks for each signature through a
-  signing session; `apps/web/src/lib/signing.ts` (`useWalletSigning`) fetches the requests, has the Privy wallet sign
-  them and posts the signatures back. There is nothing to delegate.
+  signing session; `apps/web/src/lib/signing.ts` (`useWalletSigning`) fetches the requests, has the user's connected wallet
+  sign them and posts the signatures back. There is nothing to delegate.
 - Every amount is USD, every response is JSON.
 
 ## 2. Privy setup (account first, then connect a wallet)
@@ -39,7 +39,7 @@ import { toSolanaWalletConnectors } from "@privy-io/react-auth/solana";
     loginMethodsAndOrder: { primary: ["google", "email"], overflow: ["phantom", "solflare", "backpack", "metamask", "detected_solana_wallets"] },
     appearance: { walletChainType: "solana-only", walletList: ["phantom", "solflare", "backpack", "metamask", "detected_solana_wallets"] },
     externalWallets: { solana: { connectors: toSolanaWalletConnectors() } },
-    embeddedWallets: { solana: { createOnLogin: "users-without-wallets" } },
+    embeddedWallets: { solana: { createOnLogin: "off" } },
   }}
 >
 ```
@@ -47,10 +47,11 @@ import { toSolanaWalletConnectors } from "@privy-io/react-auth/solana";
 - **One person, one account.** The user logs in with Google or email; takes and practice money stay with that account.
   To trade from their own wallet they connect it to the same account on the Wallet screen (`useLinkAccount().linkWallet`,
   Solana only). Logging in with a wallet also works, but that is a separate Privy user unless they link it.
-- **The user trades from their own Solana wallet when they connected one** (Phantom, Solflare, Backpack, MetaMask's
-  Solana account); otherwise from the Privy wallet made on login. The backend (`pickSolanaWallet`) and the
-  web (`solanaWalletOf`) apply the same rule: the connected wallet they signed in with last, otherwise the Privy one.
-  Without any Solana wallet: `404 no_wallets`.
+- **Real money needs the user's own Solana wallet** (Phantom, Solflare, Backpack, MetaMask's Solana account). No
+  Privy embedded wallet is made, and one left over from earlier is ignored: nobody should have to fund a wallet a
+  trading site they just met made for them. The backend (`pickSolanaWallet`) and the web (`solanaWalletOf`) apply
+  the same rule: the connected wallet they signed in with last. Without one: `404 no_wallets`, and the Wallet screen
+  asks them to connect it. Practice money needs no wallet.
 - Sign only with that wallet: the server builds every order with it as the fee payer. If it isn't connected in the
   browser, ask the user to connect it (`wallet_not_connected` in the web app).
 - Wallet login must be turned on in the Privy dashboard (Solana external wallets), next to Google and email.
@@ -137,7 +138,7 @@ Read `stage` from `GET /v1/onboarding` and show only the next action. After each
 
 | `stage` | Screen | What the frontend does |
 | --- | --- | --- |
-| `needs_funding` | Deposit address + amounts | Ask the user to send USDC (≥ `next.minUsdc`, plus what they want to trade) and SOL (≥ `next.minSol`, 0.01) to `next.address`, their embedded Solana wallet. Copy button + "I sent it → refresh" |
+| `needs_funding` | Deposit address + amounts | Ask the user to send USDC (≥ `next.minUsdc`, plus what they want to trade) and SOL (≥ `next.minSol`, 0.01) to `next.address`, the wallet they connected. Copy button + "I sent it → refresh" |
 | `ready` | Done | Live trading available |
 
 Response fields: `{ stage, next, address, usdc, sol, termsVersion }`. `address` is the user's Solana wallet (connected, or the Privy one); `usdc`
