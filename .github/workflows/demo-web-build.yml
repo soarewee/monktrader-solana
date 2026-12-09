@@ -19,7 +19,7 @@ jobs:
       - name: Serve the image and verify both practice routes
         run: |
           docker run -d --name monk-web -p 127.0.0.1:4173:8080 monk-web-check
-          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:4173/why-solana -o "$RUNNER_TEMP/why.html"
+          curl -fsS --retry 15 --retry-delay 1 --retry-max-time 35 --retry-all-errors http://127.0.0.1:4173/why-solana -o "$RUNNER_TEMP/why.html"
           grep -F 'href="/stock/earn"' "$RUNNER_TEMP/why.html"
           grep -F 'href="/stock/short"' "$RUNNER_TEMP/why.html"
           cd "$RUNNER_TEMP"
@@ -28,8 +28,8 @@ jobs:
           import assert from 'node:assert/strict';
           import { chromium } from 'playwright-core';
           const browser = await chromium.launch({ channel: 'chrome', headless: true });
+          const page = await browser.newPage();
           try {
-            const page = await browser.newPage();
             const errors = [];
             page.on('pageerror', e => errors.push(e.message));
             const base = 'http://127.0.0.1:4173';
@@ -47,7 +47,13 @@ jobs:
               console.log(title + ' passed');
             }
             assert.deepEqual(errors, []);
+          } catch (error) {
+            console.error(await page.locator('body').innerText());
+            throw error;
           } finally {
             await browser.close();
           }
           JS
+      - name: Report web server status on failure
+        if: failure()
+        run: docker logs monk-web || true
