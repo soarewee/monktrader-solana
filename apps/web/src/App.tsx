@@ -7,6 +7,7 @@ import { Home } from "./screens/Home";
 import { Take } from "./screens/Take";
 import { Takes } from "./screens/Takes";
 import { Wallet } from "./screens/Wallet";
+import { StockPractice } from "./screens/StockPractice";
 
 /**
  * Screens follow Supertake's main flow (team decision 2026-11-25), with a wallet deposit where Supertake has
@@ -19,6 +20,7 @@ export function App() {
   let screen: React.ReactNode;
   let p: Record<string, string> | null;
   if ((p = match("/c/:id", path))) screen = <Chat key={p.id} id={p.id} />;
+  else if ((p = match("/stock/:id", path))) screen = <StockPractice key={p.id} id={p.id} />;
   else if ((p = match("/take/:id", path))) screen = <Take key={p.id} id={p.id} />;
   else if ((p = match("/basket/:id", path))) screen = <Basket key={p.id} id={p.id} />;
   else if (path === "/takes") screen = <Takes />;
