@@ -1,0 +1,53 @@
+name: Demo web build
+on:
+  push:
+    branches: [check-demo-web-3987f91]
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3987f91842247fa9afb5decc25f854a34f95ab9a
+          persist-credentials: false
+      - name: Build the Fly web image
+        run: |
+          docker build --build-arg VITE_API_URL=https://monktrader-solana-api.fly.dev --build-arg VITE_AGENT_URL=https://monktrader-solana-agent.fly.dev -f apps/web/Dockerfile -t monk-web-check .
+      - name: Serve the image and verify both practice routes
+        run: |
+          docker run -d --name monk-web -p 127.0.0.1:4173:8080 monk-web-check
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:4173/why-solana -o "$RUNNER_TEMP/why.html"
+          grep -F 'href="/stock/earn"' "$RUNNER_TEMP/why.html"
+          grep -F 'href="/stock/short"' "$RUNNER_TEMP/why.html"
+          cd "$RUNNER_TEMP"
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { chromium } from 'playwright-core';
+          const browser = await chromium.launch({ channel: 'chrome', headless: true });
+          try {
+            const page = await browser.newPage();
+            const errors = [];
+            page.on('pageerror', e => errors.push(e.message));
+            const base = 'http://127.0.0.1:4173';
+            for (const [route, title] of [['earn', 'Earn with Micron'], ['short', 'Hold NVIDIA, short Netflix']]) {
+              await page.goto(base + '/why-solana');
+              await page.locator('a[href="/stock/' + route + '"]').first().click();
+              await page.getByRole('heading', { name: title }).waitFor();
+              await page.getByRole('button', { name: 'Review basket' }).click();
+              await page.getByRole('button', { name: 'Approve practice basket' }).click();
+              await page.getByRole('button', { name: 'Stop take' }).waitFor();
+              await page.reload();
+              await page.getByRole('button', { name: 'Stop take' }).click();
+              await page.getByRole('button', { name: 'Repay and close' }).click();
+              await page.getByRole('heading', { name: 'Settlement' }).waitFor();
+              console.log(title + ' passed');
+            }
+            assert.deepEqual(errors, []);
+          } finally {
+            await browser.close();
+          }
+          JS
