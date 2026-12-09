@@ -1,4 +1,3 @@
-import { useSigners } from "@privy-io/react-auth";
 import { useSignMessage, useSignTransaction, useWallets } from "@privy-io/react-auth/solana";
 import { getBase58Decoder } from "@solana/kit";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -7,13 +6,13 @@ import { ApiError, backend, explain } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { signedUsd } from "../lib/format";
 import { Link, query, useTitle } from "../lib/router";
+import { type Started, useWalletSigning } from "../lib/signing";
 import type { LivePosition, Onboarding } from "../lib/types";
 
-/** Solana-only setup: the terms, one approval, then a funded wallet. Venue accounts (Phoenix, Pacifica) open with the first order. */
+/** Solana-only setup: the terms, then a funded wallet. Every order is signed in the user's own wallet, so there is nothing to delegate. Venue accounts (Phoenix, Pacifica) open with the first order. */
 const STEPS = [
   { stage: "needs_terms", label: "Read and accept the terms", sub: "What Monktrader does for you, what it can't do, and the risks." },
-  { stage: "needs_signer", label: "Let Monktrader place orders for you", sub: "It can place and close orders on the venues we route to. It can never withdraw or send your money." },
-  { stage: "needs_funding", label: "Add USDC and a little SOL to your wallet", sub: "Your money stays in your own Solana wallet. SOL pays network fees." },
+  { stage: "needs_funding", label: "Add USDC and a little SOL to your wallet", sub: "Your money stays in your own Solana wallet, and you sign every order yourself. SOL pays network fees." },
   { stage: "ready", label: "Ready for real money", sub: "" },
 ];
 
@@ -51,11 +50,8 @@ async function untilWallet<T>(get: () => Promise<T>, tries = 6): Promise<T> {
 
 function WalletSetup() {
   const auth = useAuth();
-  const { addSigners } = useSigners();
   const [ob, setOb] = useState<Onboarding | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
-  const [working, setWorking] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const back = query("return");
 
   const refresh = useCallback(async () => {
@@ -70,20 +66,6 @@ function WalletSetup() {
     // Privy creates a new user's Solana wallet after login; fetching before that showed "no wallets" for a moment.
     if (auth.walletsReady) void refresh();
   }, [refresh, auth.walletsReady]);
-
-  const delegate = async () => {
-    setWorking(true);
-    setMsg(null);
-    try {
-      await addSigners({ address: ob!.address, signers: [{ signerId: ob!.signerInfo.signerId, policyIds: [ob!.signerInfo.policyId] }] });
-      setMsg({ ok: true, text: "Done. Monktrader can now place orders for you, and nothing else." });
-    } catch (e) {
-      setMsg({ ok: false, text: e instanceof ApiError ? explain(e) : (e as Error).message });
-    } finally {
-      setWorking(false);
-      await refresh();
-    }
-  };
 
   const idx = ob ? STEPS.findIndex((s) => s.stage === ob.stage) : -1;
 
@@ -100,7 +82,7 @@ function WalletSetup() {
 
       {ob && (
         <section className="card stack">
-          <div className="row-between"><h2>Real-money setup</h2><button className="link-btn" disabled={working} onClick={refresh}>Refresh</button></div>
+          <div className="row-between"><h2>Real-money setup</h2><button className="link-btn" onClick={refresh}>Refresh</button></div>
           <ol className="steps-v">
             {STEPS.map((s, i) => (
               <li key={s.stage} className={i < idx ? "done" : i === idx ? "now" : ""}>
@@ -113,7 +95,6 @@ function WalletSetup() {
               </li>
             ))}
           </ol>
-          {msg && <p className={`note ${msg.ok ? "note-ok" : "note-bad"}`}>{msg.text}</p>}
           <p className="fine">Solana wallet · {ob.usdc} USDC · {ob.sol} SOL</p>
         </section>
       )}
@@ -127,8 +108,6 @@ function WalletSetup() {
     switch (b.stage) {
       case "needs_terms":
         return <TermsGate onAccepted={refresh} />;
-      case "needs_signer":
-        return <button className="btn btn-ink btn-sm" disabled={working} onClick={delegate}>{working ? "Waiting for approval…" : "Allow"}</button>;
       case "needs_funding":
         return (
           <span className="stack-xs">
@@ -211,7 +190,7 @@ const withdrawable = (rows: LivePosition[] | null) =>
   });
 
 /**
- * Moves idle margin from a perp venue back to the wallet. The server signer is not allowed to withdraw (Phoenix needs
+ * Moves idle margin from a perp venue back to the wallet. Withdrawals are not part of an order run (Phoenix needs
  * a token approval, Pacifica a "withdraw" message), so the user signs each one here, in their own wallet.
  */
 function useVenueWithdrawals() {
@@ -269,6 +248,8 @@ function LivePositionsCard() {
   const [err, setErr] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [inWallet, setInWallet] = useState(false);
+  const signInWallet = useWalletSigning();
   const [results, setResults] = useState<{ rail: string; productId: string; status: string; reason?: string }[] | null>(null);
   const withdrawals = useVenueWithdrawals();
 
@@ -299,7 +280,8 @@ function LivePositionsCard() {
     setClosing(true);
     let after: LivePosition[] | null = null;
     try {
-      const r = await backend<{ results: any[] }>(await auth.getToken(), "/v1/positions/close", {});
+      const started = await backend<Started>(await auth.getToken(), "/v1/positions/close", {});
+      const r = await signInWallet<{ results: any[] }>(started, setInWallet);
       setResults(r.results ?? []);
       after = await fetchRows();
       setRows(after);
@@ -357,9 +339,9 @@ function LivePositionsCard() {
         <h2>Close everything?</h2>
         <p>This closes <b>every perp position</b> (Phoenix, Pacifica), takes <b>every savings deposit</b> back (Jupiter Lend, Kamino), sells your prediction positions, and sells <b>every token in your Solana wallet to USDC</b>, including tokens you had before Monktrader. SOL for fees is kept.</p>
         <p className="muted small">Then your margin at Phoenix and Pacifica comes back to your wallet too: your wallet asks you to approve each withdrawal (Pacifica keeps a $1 fee and pays out within a few minutes).</p>
-        <p className="muted small">It can take up to a minute and a half.</p>
+        <p className="muted small">Your wallet asks you to approve the sells, a few at a time. It can take a couple of minutes.</p>
         <div className="row-gap">
-          <button className="btn btn-ink grow danger-fill" disabled={closing} onClick={closeAll}>{closing ? "Closing…" : "Close everything"}</button>
+          <button className="btn btn-ink grow danger-fill" disabled={closing} onClick={closeAll}>{inWallet ? "Approve in your wallet…" : closing ? "Closing…" : "Close everything"}</button>
           <button className="btn btn-line" disabled={closing} onClick={() => setConfirm(false)}>Cancel</button>
         </div>
       </Modal>

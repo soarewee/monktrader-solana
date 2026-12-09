@@ -4,7 +4,6 @@ import type { ExecutableLeg } from "../src/domain/types.js";
 import { assertPacificaMessageSafe, PACIFICA_ALLOWED_TYPES } from "../src/signers/messageGuard.js";
 import { PacificaPerpVenue, pacificaMessage, pacificaProducts, PACIFICA_WITHDRAW_FEE_USD, type PacificaMarket } from "../src/rails/perp/pacifica.js";
 import { CategoryRouter } from "../src/rails/router/router.js";
-import { buildSolanaServerPolicy } from "../src/privy/policies.js";
 import { fakeVenue, NOW } from "./_venue.js";
 
 const fixture = (n: string) => JSON.parse(readFileSync(new URL(`./fixtures/pacifica/${n}`, import.meta.url), "utf8"));
@@ -33,15 +32,6 @@ describe("Pacifica message guard", () => {
     expect([...PACIFICA_ALLOWED_TYPES]).toEqual(["create_market_order"]);
   });
 
-  it("the Privy signMessage rule pins both ends: a Pacifica JSON message that is an allowed order", () => {
-    const rules = buildSolanaServerPolicy([]).rules.filter((r) => r.method === "signMessage");
-    expect(rules).toHaveLength(1);
-    const conds = rules[0]!.conditions as { field_source: string; field: string; operator: string; value: string }[];
-    // A message must START with the canonical Pacifica prefix, so its bytes can never be a Solana transaction message
-    // (legacy would need 123 signers; v0 starts with 0x80) — ends_with alone let a Memo-suffixed tx through.
-    expect(conds).toContainEqual({ field_source: "message", field: "content", operator: "starts_with", value: '{"data":{' });
-    expect(conds).toContainEqual({ field_source: "message", field: "content", operator: "ends_with", value: '"type":"create_market_order"}' });
-  });
 });
 
 describe("pacificaMessage", () => {
@@ -156,7 +146,7 @@ describe("PacificaPerpVenue", () => {
 
 import { verifySignature } from "@solana/kit";
 import { assertSolanaTxSafe } from "../src/signers/solanaGuard.js";
-import { SOLANA_BASE_PROGRAMS } from "../src/privy/policies.js";
+import { SOLANA_BASE_PROGRAMS } from "../src/signers/programs.js";
 import { GuardedSolanaSigner } from "../src/signers/guarded.js";
 import { LocalSolanaSigner } from "../src/signers/localSolana.js";
 import { mkdtempSync, writeFileSync } from "node:fs";

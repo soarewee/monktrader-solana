@@ -2,7 +2,8 @@
 
 The finance backend for the Solana build (Busan Blockchain Hackathon). It takes the basket the agent built, quotes
 each leg on every Solana venue that serves it, runs paper fills, and places live orders once the user approves.
-Positions, close-all and delegated signing with Privy Solana wallets live here too. Owner: moyed.
+Positions and close-all live here too. The server holds no key that can sign for a user: every live order is signed
+by the user in their own wallet, in the browser (`src/signers/browser.ts`). Owner: moyed.
 
 - Every `/v1` call needs the user's Privy access token (or `x-dev-user` in local dev mode).
 - The server runs in **paper mode** by default. Live trading opens only when `EXECUTION_MODE=live` and
@@ -56,13 +57,13 @@ src/
     prediction/  Jupiter Prediction
     jupiter/   Jupiter API client and verified-token registry
   funding/     Wallet balances and the funding plan (USDC the basket needs vs. USDC in the wallet)
-  onboarding/  Solana stages: needs_signer → needs_funding → ready
-  privy/       Privy client and the Solana server-signer policy
-  signers/     Privy Solana signer, local dev key signer, pre-sign guards for transactions and Pacifica messages
+  onboarding/  Solana stages: needs_terms → needs_funding → ready
+  privy/       Privy client
+  signers/     Browser signing sessions, local dev key signer, pre-sign guards and the program allowlist
   lib/         HTTP, Solana tx compile and send helpers
   db/          Postgres (migrates on boot)
 test/          Unit tests (vitest). test/live and test/pg run separately
-scripts/       smoke.ts (live run against a local server), Privy signer and policy setup
+scripts/       smoke.ts (live run against a local server)
 ```
 
 ## Development
@@ -100,12 +101,14 @@ npx tsx scripts/smoke.ts perp SOL 10 --quote-only     # quote only, nothing sign
 `smoke.ts` prints the venue picked, the alternatives, the fill, the close results and the wallet's USDC before and
 after. Other flags: `--asset <class>`, `--outcome yes|no`.
 
-### Privy server signer
+### Signing
 
-```bash
-npx tsx scripts/privy-setup.ts            # once: auth key, key quorum, Solana policy; writes the ids to .env
-npx tsx scripts/privy-update-policies.ts  # after changing src/privy/policies.ts (e.g. a new venue program)
-```
+Live orders are signed in the browser. `POST /v1/baskets/execute` and `POST /v1/positions/close` start a run that asks
+for each signature through a signing session (`GET`/`POST /v1/signing/:id`, see `docs/api.md`); the web app answers with
+the user's Privy wallet. Before a request reaches the user it passes the same guards as before (fee payer is the user,
+allowlisted programs in `src/signers/programs.ts`, no bare transfers, Pacifica market orders only), and a signed
+transaction is accepted only if its message is exactly the one asked for. Sessions live in memory, so the API runs as
+one instance. A new venue program goes into `src/signers/programs.ts`.
 
 ### Deploy build
 
@@ -117,7 +120,8 @@ change dependencies, run `npm install --package-lock-only` in this folder to kee
 - Withdrawing margin from Phoenix and Pacifica: the server can't sign it. Users withdraw in the venue's own app.
 - Isolated-margin-only perps (GOLD, SILVER, COPPER, WTI on Phoenix) are paper only.
 - Jupiter Prediction buys are region-blocked from Korea, so live prediction buys are not verified yet.
-- Pacifica orders are verified live with the local dev key only, not yet through a Privy-delegated wallet.
+- Pacifica orders are verified live with the local dev key only, not yet signed in the browser.
+- Browser signing is not verified live on every venue yet: check a small order per venue before a demo.
 - `decisionTag` is accepted on legs but no Solana venue carries it in the order yet (no AdFi binding for these venues).
 - The Jupiter referral account (integrator fee) and venue builder codes are not set up.
 - `docs/deploy.md` still describes the earlier multi-chain deployment.

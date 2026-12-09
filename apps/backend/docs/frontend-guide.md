@@ -17,14 +17,14 @@ screen is gone.
 ```
 [chat/agent] ──basket JSON──▶ [web app] ──Bearer Privy token──▶ [finance backend] ──▶ Phoenix · Pacifica · Jupiter · Raydium
                                   │                                   │                   Jupiter Lend · Kamino · Jupiter Prediction
-                                  └── user signs once: delegate the server signer ──┘ after that the server signs orders
+                                  └──── the user signs every order in their own wallet ──┘ the server builds, checks, sends
 ```
 
-- **The LLM and the frontend never sign orders.** The frontend sends the basket (structured data). Quoting,
-  validation and signing happen in the backend.
-- The only thing the user signs is the one-time **server signer delegation** (Privy `addSigners`) on their embedded
-  Solana wallet. After that, orders and close-all are signed by the server under a Privy policy that cannot withdraw
-  or transfer funds.
+- **The LLM never signs, and the server holds no key that can sign for a user.** The frontend sends the basket
+  (structured data). Quoting, validation and building the transactions happen in the backend.
+- **The user signs every live order in their own wallet**, in the browser. The backend asks for each signature through a
+  signing session; `apps/web/src/lib/signing.ts` (`useWalletSigning`) fetches the requests, has the Privy wallet sign
+  them and posts the signatures back. There is nothing to delegate.
 - Every amount is USD, every response is JSON.
 
 ## 2. Privy setup (login + embedded wallet)
@@ -128,37 +128,34 @@ Read `stage` from `GET /v1/onboarding` and show only the next action. After each
 
 | `stage` | Screen | What the frontend does |
 | --- | --- | --- |
-| `needs_signer` | "Let Monktrader place orders for you" button | Code below |
 | `needs_funding` | Deposit address + amounts | Ask the user to send USDC (≥ `next.minUsdc`, plus what they want to trade) and SOL (≥ `next.minSol`, 0.01) to `next.address`, their embedded Solana wallet. Copy button + "I sent it → refresh" |
 | `ready` | Done | Live trading available |
 
-Response fields: `{ stage, next, address, usdc, sol, signerInfo }`. `address` is the embedded Solana wallet; `usdc`
+Response fields: `{ stage, next, address, usdc, sol, termsVersion }`. `address` is the embedded Solana wallet; `usdc`
 and `sol` are its balances.
 
-**Delegating the server signer** (embedded Solana wallet, once):
-
-```ts
-import { useSigners } from "@privy-io/react-auth";
-
-const { addSigners } = useSigners();
-const ob = await api("/v1/onboarding");   // { stage, next, address, usdc, sol, signerInfo }
-if (ob.stage === "needs_signer") {
-  await addSigners({ address: ob.address, signers: [{ signerId: ob.signerInfo.signerId, policyIds: [ob.signerInfo.policyId] }] });
-}
-```
-
-What to tell the user: the server key can place and close orders on the venues we route to. The Privy policy lets it
-sign only for allowlisted venue programs and Pacifica order messages. It **cannot withdraw or send** SOL or tokens.
+What to tell the user: Monktrader can't sign for them. Every order shows up in their wallet to approve, and an order
+they decline is not sent.
 
 There is no per-venue onboarding step. A first Phoenix order registers the trader account, and a Pacifica order
-deposits its margin, inside the same execute call.
+deposits its margin, inside the same execute run (one more signature each).
 
 ## 7. Flow C: live trading (approve once)
 
 ```
 POST /v1/baskets/approve (basket)  →  quotes + approvalId (valid 60 s)  →  user checks the numbers and confirms
-POST /v1/baskets/execute { approvalId }  →  per-leg results
+POST /v1/baskets/execute { approvalId }  →  signing session  →  user signs in the wallet  →  per-leg results
 ```
+
+```ts
+const sign = useWalletSigning();
+const started = await api("/v1/baskets/execute", { approvalId });
+const { results } = await sign(started, setWaitingForWallet);
+```
+
+- While `setWaitingForWallet(true)`, say "Approve the orders in your wallet". Orders of one basket are signed in one
+  prompt; a Pacifica order is a separate message prompt. Declined or unanswered for 2 minutes → that leg fails, nothing
+  is sent for it.
 
 - Show the per-leg price, fee and venue from the `approve` response and ask for confirmation. If `execute` doesn't
   happen within 60 s → `404 approval_not_found` → approve again.
@@ -195,7 +192,8 @@ POST /v1/baskets/execute { approvalId }  →  per-leg results
   in a minute.
 - A venue the server couldn't read comes back as `status: "unknown"` with `productId: "<venue>:*"` instead of failing
   the whole request → refresh positions and press again.
-- Takes up to ~1.5 min. One per user at a time (`409 close_in_progress`).
+- The user signs the sells through the same signing session as execute (`useWalletSigning`). Takes a couple of
+  minutes. One per user at a time (`409 close_in_progress`).
 
 ## 9. Error codes → UI
 
@@ -204,7 +202,8 @@ POST /v1/baskets/execute { approvalId }  →  per-leg results
 | `unauthorized` | 401 | Log in again |
 | `basket_invalid` | 400 | The `details` list |
 | `no_wallets` | 404 | Embedded Solana wallet missing (log in again / create the wallet) |
-| `signer_not_set_up` | 409 | Go to the delegation step |
+| `execution_failed` | 502 | The run stopped before it finished; refresh positions |
+| `session_not_found` | 404 | The signing session ended; refresh positions |
 | `basket_partial` | 409 | Legs that couldn't be quoted (`details`), usually under a venue minimum; adjust amount or weight |
 | `approval_not_found` | 404 | Approval expired → approve again |
 | `live_disabled` | 409 | "This server is in paper mode"; offer paper only |
@@ -218,13 +217,14 @@ A server runs in **paper mode** by default. Live trading and close-all work only
 on (`EXECUTION_MODE=live` and `ALLOW_LIVE_TRADING=true`); otherwise `409 live_disabled`.
 
 - **Paper:** anyone can log in with Google/email and use it right away.
-- **Live:** the user's embedded Solana wallet needs USDC (≥ 1, plus the trade amount) and 0.01 SOL, delegation done,
+- **Live:** the user's embedded Solana wallet needs USDC (≥ 1, plus the trade amount) and 0.01 SOL, the terms accepted,
   and a live server. Tell the finance backend before testing live.
 - Jupiter Prediction blocks buys from Korean (and US, Australian) IPs. The server's location decides this, not the
   browser's. Never call Jupiter or the venues directly from the frontend.
 
 ## 11. Don't
 
-- Don't build or sign order transactions in the frontend (delegation is the only user signature). Trust only server quotes.
+- Don't build order transactions in the frontend: sign exactly what the signing session asks for (the server refuses
+  anything else). Trust only server quotes.
 - Don't hardcode mints or market ids; take them from the catalog or search APIs.
 - Don't auto-retry `unknown` results (risk of double orders).

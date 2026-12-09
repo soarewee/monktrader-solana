@@ -7,10 +7,8 @@ import { PaperLedger } from "../src/engine/paper/ledger.js";
 import { QuoteStore } from "../src/engine/quoteStore.js";
 import { solanaStage } from "../src/onboarding/solana.js";
 import { MemoryTermsStore, TERMS_TEXT, TERMS_VERSION } from "../src/onboarding/terms.js";
-import type { Signer } from "../src/rails/RailAdapter.js";
 
 const SOL = "DFtfs1RgiwLVrwnNA7DVsAQ3AJV4Kcd54k4kv3zU6ySY";
-const signer = { kind: "solana", address: SOL, sign: async () => null } as Signer;
 const auth = { authorization: "Bearer x", "content-type": "application/json" };
 
 function app(terms = new MemoryTermsStore()) {
@@ -19,8 +17,8 @@ function app(terms = new MemoryTermsStore()) {
     auth: async () => ({ userId: "alice" }),
     ledgerFor: () => new PaperLedger(join(mkdtempSync(join(tmpdir(), "terms-")), "l.json")),
     funding: { addressesFor: async () => ({ sol: SOL }), walletUsdc: async () => 5 },
-    live: { enabled: true, quoteStore: new QuoteStore(), maxDriftBps: 100, signersFor: async () => ({ solana: signer }) },
-    onboarding: { solanaSol: async () => 0.05, signerInfo: { signerId: "sid", policyId: "pid" } },
+    live: { enabled: true, quoteStore: new QuoteStore(), maxDriftBps: 100, allowedPrograms: [] },
+    onboarding: { solanaSol: async () => 0.05 },
     terms,
   });
 }
@@ -28,8 +26,8 @@ const stage = async (a: ReturnType<typeof app>) => ((await (await a.request("/v1
 
 describe("terms of service in onboarding", () => {
   it("needs_terms comes before everything else", () => {
-    expect(solanaStage({ terms: false, delegated: true, usdc: 5, sol: 1 })).toBe("needs_terms");
-    expect(solanaStage({ terms: true, delegated: false, usdc: 5, sol: 1 })).toBe("needs_signer");
+    expect(solanaStage({ terms: false, usdc: 5, sol: 1 })).toBe("needs_terms");
+    expect(solanaStage({ terms: true, usdc: 0, sol: 1 })).toBe("needs_funding");
   });
 
   it("the terms name the venues we sign for and that the server can't withdraw", () => {

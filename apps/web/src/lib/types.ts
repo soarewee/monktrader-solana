@@ -201,16 +201,15 @@ export interface LivePosition {
 }
 
 /** Solana-only setup: accept the terms, delegate the server signer, then hold USDC and a little SOL. */
-export type OnboardingStage = "needs_terms" | "needs_signer" | "needs_funding" | "ready";
+export type OnboardingStage = "needs_terms" | "needs_funding" | "ready";
 
 export interface Onboarding {
   stage: OnboardingStage;
-  /** needs_signer: { signerId, policyId }; needs_funding: { address, minUsdc, minSol }; ready: null. */
+  /** needs_funding: { address, minUsdc, minSol }; otherwise null. */
   next: any;
   address: string;
   usdc: number;
   sol: number;
-  signerInfo: { signerId: string; policyId: string };
   /** The terms version the user must accept (GET /v1/terms has its text). */
   termsVersion?: string;
 }

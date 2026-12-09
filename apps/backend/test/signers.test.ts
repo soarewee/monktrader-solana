@@ -38,7 +38,7 @@ import { createKeyPairFromBytes, getAddressFromPublicKey } from "@solana/kit";
 import { webcrypto } from "node:crypto";
 import { LocalSolanaSigner } from "../src/signers/localSolana.js";
 import { GuardedSolanaSigner } from "../src/signers/guarded.js";
-import { SOLANA_BASE_PROGRAMS } from "../src/privy/policies.js";
+import { SOLANA_BASE_PROGRAMS } from "../src/signers/programs.js";
 import { OWNER, tokenTransferIx, tx } from "./_tx.js";
 
 describe("local dev signer behind the guard", () => {

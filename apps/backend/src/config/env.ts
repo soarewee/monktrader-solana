@@ -44,9 +44,7 @@ const EnvSchema = z.object({
   QUOTE_MINT_USDC: z.string().default("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"),
   PAPER_LEDGER_PATH: z.string().default("data/paper/ledger.json"),
   /** privy = verify Privy access tokens; dev = trust x-dev-user header (refused in production). */
-  PRIVY_AUTH_PRIVATE_KEY: z.string().optional(),
-  PRIVY_SIGNER_ID: z.string().optional(),
-  PRIVY_POLICY_ID_SOLANA: z.string().optional(),
+  /** Extra Solana programs a transaction may call before the user is asked to sign it (comma separated). */
   PRIVY_EXTRA_SOLANA_PROGRAMS: z.string().optional(),
   AUTH_MODE: z.enum(["privy", "dev"]).default("privy"),
   DATABASE_URL: z.string().optional(),

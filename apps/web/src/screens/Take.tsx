@@ -5,6 +5,7 @@ import { BasketSummary, ErrorNote, Modal, QUICK_AMOUNTS, QUICK_AMOUNTS_PRACTICE,
 import { agent, checkAmount, maxNotionalUsd, minimumAmount, venueMinimum } from "../lib/agent";
 import { ApiError, backend, explain } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { type Started, useWalletSigning } from "../lib/signing";
 import { PALETTE, apy, count, pct, railKind, shortDate, tickerOf, times, usd, venueLabel } from "../lib/format";
 import { DEFAULT_LOOP_LEVERAGE, type LpPool, MIN_LOOP_LEVERAGE, canPutToWork, loopMarkets, lpPools, maxLoopLeverage, toHold, toLoop, toLp, useYieldRails } from "../lib/putToWork";
 import { Link, navigate, useTitle } from "../lib/router";
@@ -46,6 +47,8 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
   const [approval, setApproval] = useState<Approval | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [onboarding, setOnboarding] = useState<Onboarding | null>(null);
+  const [inWallet, setInWallet] = useState(false);
+  const signInWallet = useWalletSigning();
 
   const sized: Proposal = useMemo(
     () => ({ ...proposal, intent: { ...proposal.intent, amountUsd: amount || proposal.intent.amountUsd }, basket: { ...proposal.basket, notionalUsd: amount || proposal.basket.notionalUsd } }),
@@ -169,7 +172,9 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
     setStep("working");
     try {
       const token = await auth.getToken();
-      const r = await backend<{ results: ExecResult[] }>(token, "/v1/baskets/execute", { approvalId: approval.approvalId });
+      // The user signs each order in their own wallet; the server only builds, checks and sends them.
+      const started = await backend<Started>(token, "/v1/baskets/execute", { approvalId: approval.approvalId });
+      const r = await signInWallet<{ results: ExecResult[] }>(started, setInWallet);
       const basket = execBasket();
       takes.update(take.id, { status: "active", again: false, activatedAt: Date.now(), amountUsd: amount, fund: "real", proposal: { ...sized, basket } });
       setApproval(null);
@@ -300,7 +305,7 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
         )}
       </section>
 
-      <ApprovalModal approval={approval} proposal={proposal} working={step === "working"} onCancel={() => setApproval(null)} onConfirm={execute} />
+      <ApprovalModal approval={approval} proposal={proposal} working={step === "working"} inWallet={inWallet} onCancel={() => setApproval(null)} onConfirm={execute} />
       <DoneModal done={done} take={take} onClose={() => setDone(null)} />
     </div>
   );
@@ -312,7 +317,7 @@ function TakeView({ take, proposal }: { take: TakeT; proposal: Proposal }) {
           {actionErr && (
             <div className="note note-bad">
               {actionErr.text}{" "}
-              {(actionErr.code === "onboarding_required" || actionErr.code === "signer_not_set_up") && <Link to={`/wallet?return=/take/${take.id}`} className="link-btn">Set up your wallet →</Link>}
+              {actionErr.code === "onboarding_required" && <Link to={`/wallet?return=/take/${take.id}`} className="link-btn">Set up your wallet →</Link>}
               {(actionErr.code === "live_disabled" || actionErr.code === "practice_only") && <button className="link-btn" onClick={() => { setFund("practice"); setActionErr(null); }}>Use practice money</button>}
             </div>
           )}
@@ -516,7 +521,7 @@ function PutToWork({ leg, onChange }: { leg: ProposedLeg; onChange: (f: (p: Prop
   );
 }
 
-function ApprovalModal({ approval, proposal, working, onCancel, onConfirm }: { approval: Approval | null; proposal: Proposal; working: boolean; onCancel: () => void; onConfirm: () => void }) {
+function ApprovalModal({ approval, proposal, working, inWallet, onCancel, onConfirm }: { approval: Approval | null; proposal: Proposal; working: boolean; inWallet: boolean; onCancel: () => void; onConfirm: () => void }) {
   const elapsed = useElapsed(approval ? approval.expiresAt - 60_000 : undefined);
   const left = approval ? Math.max(0, Math.round((approval.expiresAt - Date.now()) / 1000)) : 0;
   void elapsed;
@@ -525,7 +530,7 @@ function ApprovalModal({ approval, proposal, working, onCancel, onConfirm }: { a
   return (
     <Modal open label="Confirm real-money orders" onClose={working ? undefined : onCancel}>
       <h2>Confirm your orders</h2>
-      <p className="muted small">These are live prices. If any price moves against you by more than {((approval.maxDriftBps ?? 100) / 100).toFixed(0)}% before it fills, nothing is placed.</p>
+      <p className="muted small">These are live prices. If any price moves against you by more than {((approval.maxDriftBps ?? 100) / 100).toFixed(0)}% before it fills, nothing is placed. You sign each order in your own wallet; Monktrader can't sign for you.</p>
       <ul className="confirm-list">
         {approval.legs.map((r) => {
           const leg = name(r.legId);
@@ -549,10 +554,11 @@ function ApprovalModal({ approval, proposal, working, onCancel, onConfirm }: { a
       <p className="small">Total {usd(approval.totals.notionalUsd)} · fees {usd(approval.totals.feeUsd)}</p>
       {approval.warnings.map((w) => <p key={w} className="note note-warn">{w}</p>)}
       <div className="row-gap">
-        <button className="btn btn-ink grow" disabled={working || left === 0} onClick={onConfirm}>{working ? "Placing your orders…" : left === 0 ? "Prices expired" : `Buy as is (${left}s)`}</button>
+        <button className="btn btn-ink grow" disabled={working || left === 0} onClick={onConfirm}>{inWallet ? "Approve in your wallet…" : working ? "Placing your orders…" : left === 0 ? "Prices expired" : `Buy as is (${left}s)`}</button>
         <button className="btn btn-line" disabled={working} onClick={onCancel}>Cancel</button>
       </div>
       {left === 0 && !working && <p className="fine">Close this and review again to get fresh prices.</p>}
+      {inWallet && <p className="note">Approve the orders in the wallet window. An order you decline or leave for 2 minutes is not sent.</p>}
     </Modal>
   );
 }

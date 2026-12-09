@@ -151,15 +151,19 @@ Opinion, CCTP 자금 이동, EVM 서명은 모두 뺐다. 무엇을 뺐는지는
 
 ## 서명과 정책
 
-- 서명자는 **Privy Solana 서버 서명자** 하나다(유저가 임베디드 Solana 지갑에 위임). EVM 서명자는 없다.
-- Privy 정책(`src/privy/policies.ts`): `signTransaction`은 모든 instruction이 `SOLANA_BASE_PROGRAMS`의 프로그램을 향할 때만
-  허용. 최상위 System `Transfer`/`Assign*`와 Token `Transfer`/`TransferChecked`/`Approve*`/`SetAuthority`/`CloseAccount`는
-  DENY(DENY가 ALLOW보다 우선). 베뉴를 추가하면 프로그램을 여기에 넣고 `scripts/privy-update-policies.ts`로 반영한다.
-- `signMessage`는 Pacifica 주문 타입만 ALLOW: 메시지가 `"type":"<타입>"}`로 끝나야 한다(키가 정렬되어 `type`이 항상 마지막).
-  허용 타입은 `src/signers/messageGuard.ts`의 `PACIFICA_ALLOWED_TYPES`(주문 생성·취소, TP/SL, builder code 승인).
+- **서버는 유저 대신 서명할 키를 갖지 않는다**(결정 2026-12-09). 실거래 주문과 전부 청산은 유저가 브라우저에서 자기
+  Privy 지갑으로 서명한다. 서버 서명자(Privy key quorum + 정책) 방식은 그 키 하나로 정책을 바꾸거나, 허용된 Jupiter
+  스왑의 받는 계좌를 바꿔 돈을 빼 갈 수 있어서 버렸다. Hyperliquid처럼 "거래만 되는 위임"이 Solana에는 체인 차원에서 없다.
+- 흐름: `/v1/baskets/execute`·`/v1/positions/close`가 실행을 시작하고 서명 세션(`src/signers/browser.ts`)을 돌려준다.
+  레일이 `signBase64`/`signMessage`를 부르면 요청이 세션에 쌓이고, 웹(`apps/web/src/lib/signing.ts`)이 가져가 서명해
+  `POST /v1/signing/:id`로 돌려준다. 2분 안에 답이 없거나 거절하면 그 주문만 실패한다. 세션은 메모리에 있으므로 API는
+  인스턴스 하나로 돈다. 레일 코드는 서명자 인터페이스만 보므로 바뀌지 않았다.
+- 서명된 tx는 요청한 메시지와 바이트 단위로 같을 때만 받는다(브라우저는 서명만 더할 수 있다).
+- 허용 프로그램은 `src/signers/programs.ts`의 `SOLANA_BASE_PROGRAMS`. 베뉴를 추가하면 여기에 넣는다.
+- 메시지는 Pacifica 주문 타입만: 허용 타입은 `src/signers/messageGuard.ts`의 `PACIFICA_ALLOWED_TYPES`(시장가 주문).
 - 서명 전 서버 검사: tx는 `src/signers/solanaGuard.ts`(수수료 지불자 = 유저 지갑, 허용 프로그램만, 위 DENY 목록과 같은
-  최상위 instruction 거부), 메시지는 `messageGuard.ts`(정규 Pacifica 메시지 + 허용 타입). Privy 서명자와 로컬 dev 서명자
-  (`GuardedSolanaSigner`, `src/signers/guarded.ts`) 둘 다 같은 검사를 거친다.
+  최상위 instruction 거부), 메시지는 `messageGuard.ts`(정규 Pacifica 메시지 + 허용 타입). 브라우저 서명자
+  (`BrowserSolanaSigner`)와 로컬 dev 서명자(`GuardedSolanaSigner`, `src/signers/guarded.ts`) 둘 다 같은 검사를 거친다.
 
 ## 인프라 결정
 
@@ -176,7 +180,6 @@ Opinion, CCTP 자금 이동, EVM 서명은 모두 뺐다. 무엇을 뺐는지는
 - [x] Privy 앱, App ID/Secret. 로그인 Google(자체 OAuth 자격증명은 출시 전 등록), Web2 우선
 - [x] Privy 임베디드 Solana 지갑 자동 생성(웹 앱 `createOnLogin: "all-users"`)
 - [x] Privy 테스트 계정 2개("new user", "current user") — 자격증명은 팀 비밀 관리 도구에. 저장소에 넣지 말 것
-- [x] Privy 서버 서명 키 + key quorum + Solana 정책 (`scripts/privy-setup.ts`, 갱신은 `scripts/privy-update-policies.ts`)
 - [x] Helius 메인넷 키
 - [x] 개발용 Solana 지갑 → `keys/dev-sol.json` (gitignore)
 - [ ] Privy 이메일 로그인 켜기 (테스트 계정은 이메일/SMS 로그인이 켜져 있어야 동작)
@@ -190,7 +193,7 @@ solana-cli, surfpool, jq. Privy는 공식 CLI가 없어서 쓰지 않는다(npm�
 
 키 목록은 `.env.example`, 기본값과 설명은 `src/config/env.ts`. 실제 값은 `.env`에 둔다.
 
-- Privy: `PRIVY_APP_ID`, `PRIVY_APP_SECRET`, `PRIVY_AUTH_PRIVATE_KEY`, `PRIVY_SIGNER_ID`, `PRIVY_POLICY_ID_SOLANA`, `PRIVY_EXTRA_SOLANA_PROGRAMS`
+- Privy: `PRIVY_APP_ID`, `PRIVY_APP_SECRET`, `PRIVY_EXTRA_SOLANA_PROGRAMS`(서명 전 허용 프로그램 추가)
 - 베뉴: `JUPITER_API_KEY`, `JUPITER_REFERRAL_ACCOUNT`, `HELIUS_RPC_URL`, `KAMINO_VAULTS`, `QUOTE_MINT_USDC`
 - 라우터: `SPONSORED_VENUES`(콤마 구분 베뉴 ID), `MAX_SPONSOR_PREMIUM_BPS`(0~500, 기본 0)
 - 실행: `EXECUTION_MODE`(paper|live), `ALLOW_LIVE_TRADING`(최종 스위치), `AUTH_MODE`(privy|dev, 프로덕션은 dev 거부)
@@ -203,7 +206,7 @@ solana-cli, surfpool, jq. Privy는 공식 CLI가 없어서 쓰지 않는다(npm�
 | --- | --- | --- |
 | 단위 테스트 + 페이퍼 엔진: 실제 메인넷 시세 + 가상 체결 | 매일, CI | 0 |
 | 로컬 라이브: `AUTH_MODE=dev` + dev 키 + `scripts/smoke.ts` | 주문·서명 로직 변경 시 | 회당 몇 센트 |
-| Privy 테스트 유저 E2E (웹 앱에서 위임 → 바스켓 → 청산) | 릴리스 전 | 회당 몇 센트 |
+| Privy 테스트 유저 E2E (웹 앱에서 바스켓 → 지갑 서명 → 청산) | 릴리스 전 | 회당 몇 센트 |
 
 - 로컬 라이브: `AUTH_MODE=dev EXECUTION_MODE=live ALLOW_LIVE_TRADING=true`로 서버를 띄우면 `DEV_SOL_KEYPAIR_PATH`의 키가
   `GuardedSolanaSigner`로 감싸져 서명한다(Privy와 같은 가드). `scripts/smoke.ts <rail> <productId> <usd> [--close]`가
@@ -304,6 +307,6 @@ solana-cli, surfpool, jq. Privy는 공식 CLI가 없어서 쓰지 않는다(npm�
 - Jupiter Prediction API 가이드: https://developers.jup.ag/docs/guides/how-to-build-a-prediction-market-app-on-solana
 - Jupiter Swap V2 order/execute: https://developers.jup.ag/docs/swap/order-and-execute
 - Privy 문서 색인: https://docs.privy.io/llms.txt
-- Privy 서버 서명자: https://docs.privy.io/recipes/wallets/user-and-server-signers
+- Privy Solana 브라우저 서명: `@privy-io/react-auth/solana`의 `useSignTransaction`, `useSignMessage`
 - Surfpool (Chainstack 가이드): https://docs.chainstack.com/docs/solana-surfpool
 - 베뉴 리서치: [`docs/research/solana-venues/`](../../docs/research/solana-venues/)

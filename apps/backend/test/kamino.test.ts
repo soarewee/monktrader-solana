@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ExecutableLeg } from "../src/domain/types.js";
 import { KaminoEarnVenue } from "../src/rails/earn/kamino.js";
 import { CategoryRouter } from "../src/rails/router/router.js";
-import { SOLANA_BASE_PROGRAMS, TOKEN_PROGRAM } from "../src/privy/policies.js";
+import { SOLANA_BASE_PROGRAMS, TOKEN_PROGRAM } from "../src/signers/programs.js";
 import { assertSolanaTxSafe } from "../src/signers/solanaGuard.js";
 import { fakeVenue, NOW } from "./_venue.js";
 import { tx } from "./_tx.js";

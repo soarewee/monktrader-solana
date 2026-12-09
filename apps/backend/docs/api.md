@@ -38,7 +38,6 @@ CORS: allowed origins come from `CORS_ORIGINS` (comma-separated), default `http:
 | 409 | `basket_partial` | (approve) some legs couldn't be quoted; `details` per leg |
 | 409 | `live_disabled` | server not in live mode |
 | 409 | `practice_only` | (approve) the basket has an `lp` or `loop` leg; those run on paper only for now |
-| 409 | `signer_not_set_up` | user hasn't delegated the Solana server signer |
 | 409 | `close_in_progress` | a close-all for this user is already running |
 | 409 | `already_running` | (catalog sync) a sync is already running |
 | 501 | `not_configured` | optional dependency not wired on this server |
@@ -257,28 +256,26 @@ one is running). Without `CATALOG_SYNC_TOKEN` the route isn't registered. CLI: `
 ```json
 { "stage": "needs_funding",
   "next": { "address": "7DAG…", "minUsdc": 1, "minSol": 0.01 },
-  "address": "7DAG…", "usdc": 0.5, "sol": 0,
-  "signerInfo": { "signerId": "…", "policyId": "…" }, "termsVersion": "2026-12-03" }
+  "address": "7DAG…", "usdc": 0.5, "sol": 0, "termsVersion": "2026-12-09" }
 ```
 
 | `stage` | meaning | `next` | who acts |
 | --- | --- | --- | --- |
 | `needs_terms` | the user hasn't accepted the current terms version | `null` | user reads `GET /v1/terms`, then `POST /v1/onboarding/terms` |
-| `needs_signer` | the Solana embedded wallet hasn't delegated our server signer | `{ signerId, policyId }` | user: Privy `addSigners` on `address` |
 | `needs_funding` | wallet holds < 1 USDC or < 0.01 SOL | `{ address, minUsdc, minSol }` | user sends USDC and SOL to `address` |
 | `ready` | can trade live | `null` | — |
 
-`signerInfo` is always present so the app can run `addSigners` without a second call. Per-venue setup (Phoenix trader
-registration, Pacifica deposit) happens inside the first order; the user signs nothing for it.
+There is no signer to delegate: the user signs every live order in their own wallet (see "Signing in the browser").
+Per-venue setup (Phoenix trader registration, Pacifica deposit) happens inside the first order and is signed the same way.
 
 Errors: `404 no_wallets`, `503 upstream_unavailable`, `501 not_configured`.
 
 ### `GET /v1/terms`
-`{ "version": "2026-12-03", "text": "Monktrader Terms of Service …" }`. Plain text with blank lines between sections. The
+`{ "version": "2026-12-09", "text": "Monktrader Terms of Service …" }`. Plain text with blank lines between sections. The
 web shows it in a scroll box and unlocks the checkbox only after the box is scrolled to the end.
 
 ### `POST /v1/onboarding/terms`
-Body `{ "version": "2026-12-03" }`, the version the client displayed. Stores (user, version, time); every accepted
+Body `{ "version": "2026-12-09" }`, the version the client displayed. Stores (user, version, time); every accepted
 version is kept. `409 terms_outdated` if it isn't the current version (reload and show the new text). Changing the text
 means bumping `TERMS_VERSION` in `src/onboarding/terms.ts`; every user is then back at `needs_terms`, and
 `POST /v1/baskets/execute` returns `409 terms_not_accepted` until they accept again.
@@ -294,17 +291,39 @@ Idle margin already at a perp venue is not counted. `404 no_wallets` if the user
 
 ## Live execution ("approve basket once")
 
-What the server key can sign (Privy policy in `src/privy/policies.ts`, checked again before signing by
-`src/signers/solanaGuard.ts` and `src/signers/messageGuard.ts`):
+The server holds no key that can sign for a user. It builds each order, checks it, and asks the user's wallet to sign
+it in the browser (`src/signers/browser.ts`). What a request may contain before the user is ever asked
+(`src/signers/solanaGuard.ts`, `src/signers/messageGuard.ts`, programs in `src/signers/programs.ts`):
 
 - **Transactions:** every instruction must target an allowlisted program (System, Token, Token-2022, ATA,
   ComputeBudget, Jupiter v6, Raydium routing, Phoenix, Ember, Jupiter Lend Earn, Kamino kVaults and Farms, Pacifica,
   Jupiter prediction). Top-level System `Transfer`/`Assign*` and Token `Transfer`/`TransferChecked`/`Approve*`/
   `SetAuthority`/`CloseAccount` are denied. The fee payer must be the user's own wallet.
-- **Messages:** only Pacifica order messages (create/cancel orders, TP/SL, builder code approval). Withdrawals are
-  refused.
+- **Messages:** only Pacifica market order messages. Withdrawals are not part of an order run.
 
-So the server can't withdraw from Phoenix or Pacifica, and can't send SOL or tokens out of the wallet.
+The browser may only add signatures: a signed transaction is accepted only if its message is byte for byte the one the
+server asked to sign.
+
+### Signing in the browser
+
+`POST /v1/baskets/execute` and `POST /v1/positions/close` start a run and answer as soon as it finishes or asks for its
+first signature:
+
+```json
+{ "sessionId": "…", "status": "signing", "requests": [{ "id": "…", "kind": "transaction", "transaction": "<base64, unsigned>" }] }
+```
+
+`status: "done"` instead carries the run's result inline (only when nothing needed a signature, e.g. the dev key).
+
+- `GET /v1/signing/:id` → `{ sessionId, status: "signing" | "done" | "failed", requests, result?, error? }`. Poll it
+  (about once a second) while `signing`. Orders of one basket ask a moment apart; sign what is waiting in one wallet
+  prompt.
+- `POST /v1/signing/:id` body `{ "signatures": [{ "id", "signedTransaction" }, { "id", "signature" }], "declined": ["id"] }`
+  → `{ accepted, refused }`. `signedTransaction` is the signed wire transaction (base64); `signature` is the Ed25519
+  signature of a `kind: "message"` request (Pacifica, base64).
+- A request declined, or not answered within 2 minutes, fails that order only; nothing is sent for it.
+- Sessions belong to the user who started them (`404 session_not_found` for anyone else) and are kept for 10 minutes
+  after they finish. They live in the API process, so the API runs as one instance.
 
 Approvals are whole-basket: if any leg can't be quoted, `/approve` returns `409 basket_partial` with per-leg `details`;
 if any leg drifts or fails its re-quote at execute time, **no** leg is submitted (`basket aborted …`).
@@ -318,12 +337,12 @@ Body `{ "approvalId": "…" }`. Single use, 60 s TTL, bound to the user. Each le
 approved quote**; a leg whose price moved against the user by more than `maxDriftBps` (100 = 1%) is refused
 (`error: "price_moved: …"`) and nothing is signed.
 
-Response: `{ basketId, results: [{ legId, rail, status, fill?, error? }] }`. `status: "unknown"` means the order was
+Response: a signing session (above) whose `result` is `{ basketId, results: [{ legId, rail, status, fill?, error? }] }`. `status: "unknown"` means the order was
 sent but not confirmed (timeout); reconcile before retrying, never re-submit blindly. `pending` = accepted, fill not
 confirmed yet (prediction keeper, Pacifica).
 
 Errors: `400 bad_request`, `404 approval_not_found`, `409 live_disabled` (needs `EXECUTION_MODE=live` +
-`ALLOW_LIVE_TRADING=true`), `409 terms_not_accepted`, `409 signer_not_set_up`.
+`ALLOW_LIVE_TRADING=true`), `409 terms_not_accepted`, `404 no_wallets`, `502 execution_failed`.
 
 ## Live positions & close-all
 
@@ -346,7 +365,8 @@ Read-only, from the user's wallet and venue accounts:
 - Earn positions: `size` in shares, `markPrice` = share price. Kamino has no entry price (`null`).
 
 ### `POST /v1/positions/close`
-Body `{}`. Live mode only. Closes everything with the delegated signer, venue by venue:
+Body `{}`. Live mode only. Closes everything venue by venue; the user signs each order through a signing session
+(above), whose `result` is the body below:
 
 - perp (Phoenix, Pacifica): reduce-only market order against every open position. Margin stays at the venue.
 - spot (Jupiter): sells every verified non-USDC token in the wallet to USDC, including tokens held before using the
@@ -359,12 +379,12 @@ Body `{}`. Live mode only. Closes everything with the delegated signer, venue by
 
 A venue the server couldn't read or finish comes back as a row with `status: "unknown"` (`productId: "<venue>:*"` or
 `"*"`) instead of failing the request; refresh positions and press again. One close per user at a time
-(`409 close_in_progress`). Other errors: `409 live_disabled`, `409 signer_not_set_up`, `404 no_wallets`. Can take ~1.5 min.
+(`409 close_in_progress`). Other errors: `409 live_disabled`, `404 no_wallets`. Can take a couple of minutes.
 
 ## Withdrawals the user signs
 
-The server signer can't withdraw from a venue (a Phoenix withdrawal has a token `Approve`, a Pacifica withdrawal is a
-`withdraw` message; our guards and the Privy policy refuse both). These routes build the transaction, the user signs it in the browser with their embedded wallet
+Withdrawals are not part of an order run (a Phoenix withdrawal has a token `Approve`, a Pacifica withdrawal is a
+`withdraw` message; the order guards refuse both). These routes build the transaction, the user signs it in the browser with their embedded wallet
 (Privy `useSignTransaction`), and the server only relays it. Not gated on live mode or the terms.
 
 ### `POST /v1/withdrawals/phoenix`

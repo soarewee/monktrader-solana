@@ -19,6 +19,7 @@ import { registerCatalogRoutes, type CatalogDeps } from "./catalog.js";
 import { feePayerOf, topLevelPrograms } from "../lib/solanaTx.js";
 import type { SendOutcome } from "../lib/solanaSend.js";
 import { PHOENIX_PROGRAM } from "../rails/perp/phoenix.js";
+import { BrowserSolanaSigner, type SigningSession, SigningSessions } from "../signers/browser.js";
 import type { PacificaPerpVenue } from "../rails/perp/pacifica.js";
 
 export interface AppDeps {
@@ -45,16 +46,22 @@ export interface AppDeps {
     /** EXECUTION_MODE=live && ALLOW_LIVE_TRADING. */
     enabled: boolean;
     quoteStore: ApprovalStore;
-    /** The user's server signers (Privy delegated wallets); null if not set up. */
-    signersFor: (userId: string) => Promise<{ solana?: Signer } | null>;
+    /**
+     * Local development only (AUTH_MODE=dev): a key the server holds. In production this is absent and every
+     * signature comes from the user's own wallet in the browser (src/signers/browser.ts).
+     */
+    serverSignerFor?: (userId: string) => Promise<Signer | null>;
+    /** Programs a transaction may call before the user is asked to sign it (the pre-sign guard). */
+    allowedPrograms: readonly string[];
+    /** How long a signature request waits for the browser (default 2 min). */
+    signTimeoutMs?: number;
     maxDriftBps: number;
     /** Adapters built for this user's wallets (e.g. Jupiter taker = user's Solana address). */
     adaptersFor?: (userId: string) => Promise<RailAdapter[]>;
   };
-  /** First-time setup: delegate the Solana signer → hold USDC and SOL → ready. */
+  /** First-time setup: accept the terms → hold USDC and SOL → ready. */
   onboarding?: {
     solanaSol: (sol: string) => Promise<number>;
-    signerInfo: { signerId: string; policyId: string };
   };
   /** Forwards one JSON-RPC request to our Solana RPC (Helius); only READ_RPC_METHODS reach it. */
   solanaRpc?: (body: unknown) => Promise<unknown>;
@@ -118,6 +125,7 @@ const CLOSE_MAX_MARK_AGE_MS = 60_000;
 
 export function createApp(deps: AppDeps) {
   const closingUsers = new Set<string>();
+  const sessions = new SigningSessions({ timeoutMs: deps.live?.signTimeoutMs });
   const app = new Hono<Vars>();
   const byRail = new Map(deps.adapters.map((a) => [a.rail, a]));
   // Shared by all users: a product is marked at most once per couple of seconds however often Refresh is pressed.
@@ -215,15 +223,14 @@ export function createApp(deps: AppDeps) {
     const userId = c.get("userId");
     const addresses = await upstream("wallets", f.addressesFor(userId, c.req.raw));
     if (!addresses) throw new ApiError(404, "no_wallets", "no embedded Solana wallet found for user");
-    const [signers, usdc, sol] = await Promise.all([
-      upstream("privy", deps.live ? deps.live.signersFor(userId) : Promise.resolve(null)),
+    const [usdc, sol] = await Promise.all([
       upstream("solana rpc", f.walletUsdc(addresses.sol)),
       upstream("solana rpc", ob.solanaSol(addresses.sol)),
     ]);
     const terms = deps.terms ? await hasAcceptedCurrent(deps.terms, userId) : true;
-    const stage = solanaStage({ terms, delegated: !!signers?.solana, usdc, sol });
-    const next = stage === "needs_signer" ? ob.signerInfo : stage === "needs_funding" ? { address: addresses.sol, minUsdc: MIN_USDC, minSol: MIN_SOL } : null;
-    return c.json({ stage, next, address: addresses.sol, usdc, sol, signerInfo: ob.signerInfo, termsVersion: TERMS_VERSION });
+    const stage = solanaStage({ terms, usdc, sol });
+    const next = stage === "needs_funding" ? { address: addresses.sol, minUsdc: MIN_USDC, minSol: MIN_SOL } : null;
+    return c.json({ stage, next, address: addresses.sol, usdc, sol, termsVersion: TERMS_VERSION });
   });
 
   // Privy's in-browser signing screen reads the chain (simulate, blockhash, balances). The browser can't use our RPC
@@ -349,24 +356,91 @@ export function createApp(deps: AppDeps) {
     if (deps.terms && !(await hasAcceptedCurrent(deps.terms, c.get("userId")))) {
       throw new ApiError(409, "terms_not_accepted", "accept the current terms of service before trading live");
     }
-    // Resolve signers before consuming the single-use approval.
-    const signers = await live.signersFor(c.get("userId"));
-    if (!signers) throw new ApiError(409, "signer_not_set_up", "user has not delegated a server signer");
-    const approved = await live.quoteStore.take(c.get("userId"), body.approvalId);
-    if (!approved) throw new ApiError(404, "approval_not_found", "approval not found, expired, or already used");
-    const adapters = live.adaptersFor ? await live.adaptersFor(c.get("userId")) : deps.adapters;
-    const ex = new Executor(adapters, { mode: "live", allowLive: true, signers, now: deps.now });
-    const results = await ex.executeApproved(approved.legs, approved.quotes, { maxDriftBps: live.maxDriftBps });
-    return c.json({
-      basketId: approved.basket.id,
-      results: results.map((r) => ({
-        legId: r.leg.id,
-        rail: r.leg.rail,
-        status: r.fill?.status ?? "error",
-        ...(r.fill ? { fill: r.fill } : {}),
-        ...(r.error ? { error: r.error } : {}),
-      })),
+    // Resolve the signer before consuming the single-use approval.
+    const userId = c.get("userId");
+    const { session, signer } = await signerFor(c);
+    const approved = await live.quoteStore.take(userId, body.approvalId);
+    if (!approved) {
+      session.fail("approval not found");
+      throw new ApiError(404, "approval_not_found", "approval not found, expired, or already used");
+    }
+    const adapters = live.adaptersFor ? await live.adaptersFor(userId) : deps.adapters;
+    const ex = new Executor(adapters, { mode: "live", allowLive: true, signers: { solana: signer }, now: deps.now });
+    run(session, async () => {
+      const results = await ex.executeApproved(approved.legs, approved.quotes, { maxDriftBps: live.maxDriftBps });
+      return {
+        basketId: approved.basket.id,
+        results: results.map((r) => ({
+          legId: r.leg.id,
+          rail: r.leg.rail,
+          status: r.fill?.status ?? "error",
+          ...(r.fill ? { fill: r.fill } : {}),
+          ...(r.error ? { error: r.error } : {}),
+        })),
+      };
     });
+    return reply(c, session, { basketId: approved.basket.id });
+  });
+
+  /**
+   * The signer for one live run. Production: the user's wallet in the browser, through a signing session. Local dev:
+   * the server's dev key (the session then never asks for anything).
+   */
+  async function signerFor(c: Context<Vars>): Promise<{ session: SigningSession; signer: Signer }> {
+    const live = deps.live!;
+    const userId = c.get("userId");
+    const server = live.serverSignerFor ? await live.serverSignerFor(userId) : null;
+    const owner = server?.address ?? (await walletOf(c));
+    const session = sessions.create(userId, owner);
+    return { session, signer: server ?? new BrowserSolanaSigner(session, live.allowedPrograms) };
+  }
+
+  /** Runs a live job in the background; its signature requests and result are read through the session. */
+  function run(session: SigningSession, job: () => Promise<unknown>, after?: () => void): void {
+    void job()
+      .then((r) => session.finish(r), (e) => session.fail(e instanceof Error ? e.message : String(e)))
+      .finally(() => after?.());
+  }
+
+  /**
+   * Answers once the job either finishes (no signature needed, e.g. the dev key) or asks for its first signature.
+   * Then the browser polls GET /v1/signing/:id, signs, and posts the signatures back.
+   */
+  async function reply(c: Context<Vars>, session: SigningSession, extra: Record<string, unknown> = {}) {
+    await session.settledOrAsking();
+    if (session.status === "failed") throw new ApiError(502, "execution_failed", session.error ?? "live run failed");
+    if (session.status === "done") return c.json({ ...extra, sessionId: session.id, status: "done", ...(session.result as object) });
+    return c.json({ ...extra, sessionId: session.id, status: "signing", requests: session.requests() });
+  }
+
+  app.get("/v1/signing/:id", (c) => {
+    const s = sessions.get(c.req.param("id"), c.get("userId"));
+    if (!s) throw new ApiError(404, "session_not_found", "signing session not found or expired");
+    return c.json({
+      sessionId: s.id,
+      status: s.status === "running" ? "signing" : s.status,
+      requests: s.requests(),
+      ...(s.status === "done" ? { result: s.result } : {}),
+      ...(s.error ? { error: s.error } : {}),
+    });
+  });
+
+  app.post("/v1/signing/:id", async (c) => {
+    const s = sessions.get(c.req.param("id"), c.get("userId"));
+    if (!s) throw new ApiError(404, "session_not_found", "signing session not found or expired");
+    const body = (await readJson(c)) as { signatures?: unknown; declined?: unknown };
+    const sigs = Array.isArray(body?.signatures) ? body.signatures : [];
+    const declined = Array.isArray(body?.declined) ? body.declined : [];
+    let accepted = 0;
+    const refused: string[] = [];
+    for (const x of sigs as { id?: unknown; signedTransaction?: unknown; signature?: unknown }[]) {
+      const value = typeof x?.signedTransaction === "string" ? x.signedTransaction : typeof x?.signature === "string" ? x.signature : null;
+      if (typeof x?.id !== "string" || !value) throw new ApiError(400, "bad_request", "each signature needs an id and signedTransaction or signature (base64)");
+      if (s.answer(x.id, value)) accepted++;
+      else refused.push(x.id);
+    }
+    for (const id of declined) if (typeof id === "string") s.decline(id);
+    return c.json({ accepted, refused });
   });
 
   app.get("/v1/live/positions", async (c) => {
@@ -382,7 +456,7 @@ export function createApp(deps: AppDeps) {
     return c.json({ positions });
   });
 
-  /** Live exit: close every open position on every rail with the user's delegated signers. */
+  /** Live exit: close every open position on every rail; the user signs each order in the browser. */
   app.post("/v1/positions/close", async (c) => {
     const live = deps.live;
     const f = deps.funding;
@@ -391,58 +465,57 @@ export function createApp(deps: AppDeps) {
     const userId = c.get("userId");
     const addresses = await upstream("wallets", f.addressesFor(userId, c.req.raw));
     if (!addresses) throw new ApiError(404, "no_wallets", "no embedded wallets found for user");
-    const signers = await upstream("privy", live.signersFor(userId));
-    if (!signers) throw new ApiError(409, "signer_not_set_up", "user has not delegated a server signer");
     // One close per user at a time: a double-click or client retry must not start a second sell run
     // (two concurrent sweeps would both try to sell the full balance). Single API instance → in-process lock.
     if (closingUsers.has(userId)) throw new ApiError(409, "close_in_progress", "a close-all for this user is already running");
     closingUsers.add(userId);
+    let started = false;
     try {
-      const adapters = live.adaptersFor ? await live.adaptersFor(userId) : deps.adapters;
-      const results: CloseResult[] = [];
-      for (const a of adapters) {
-        if (!a.closeAll) continue;
-        const signer = signers.solana;
-        if (!signer) {
-          results.push({ rail: a.rail, productId: "*", status: "rejected", reason: "no solana signer" });
-          continue;
-        }
-        // A rail failing must not hide the trades other rails already made, nor block exiting them.
-        try {
-          results.push(...(await a.closeAll({ owner: addresses.sol, signer })));
-        } catch (e) {
-          results.push({ rail: a.rail, productId: "*", status: "unknown", reason: e instanceof Error ? e.message : String(e) });
-        }
-      }
-
-      // Prediction sells fill asynchronously and pay out in JupUSD: wait (≤60 s) for the positions to clear,
-      // then convert the proceeds to USDC so the user ends up in the currency every buy path spends.
-      const submitted = results.filter((r) => r.rail === "prediction" && r.status === "submitted").map((r) => r.productId);
-      const pred = adapters.find((a) => a.rail === "prediction");
-      const swap = adapters.find((a) => a.rail === "spot");
-      const sweepMints = deps.stableSweepMints ?? [];
-      if (submitted.length && pred && swap?.closeAll && sweepMints.length && signers.solana) {
-        const sleep = deps.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
-        let cleared = false;
-        for (let i = 0; i < 12 && !cleared; i++) {
-          const open = await pred.positions(addresses.sol).catch(() => null);
-          cleared = !!open && !open.some((p) => submitted.includes(p.productId));
-          if (!cleared) await sleep(5_000);
-        }
-        if (cleared) {
-          await sleep(2_000); // let the JupUSD transfer settle
+      const { session, signer } = await signerFor(c);
+      run(session, async () => {
+        const adapters = live.adaptersFor ? await live.adaptersFor(userId) : deps.adapters;
+        const results: CloseResult[] = [];
+        for (const a of adapters) {
+          if (!a.closeAll) continue;
+          // A rail failing must not hide the trades other rails already made, nor block exiting them.
           try {
-            results.push(...(await swap.closeAll({ owner: addresses.sol, signer: signers.solana }, { onlyMints: sweepMints })));
+            results.push(...(await a.closeAll({ owner: addresses.sol, signer })));
           } catch (e) {
-            results.push({ rail: "spot", productId: sweepMints.join(","), status: "unknown", reason: `JupUSD conversion failed: ${e instanceof Error ? e.message : String(e)}` });
+            results.push({ rail: a.rail, productId: "*", status: "unknown", reason: e instanceof Error ? e.message : String(e) });
           }
-        } else {
-          results.push({ rail: "spot", productId: sweepMints.join(","), status: "unknown", reason: "prediction sell still filling; JupUSD proceeds will be converted on the next close" });
         }
-      }
-      return c.json({ results });
+
+        // Prediction sells fill asynchronously and pay out in JupUSD: wait (≤60 s) for the positions to clear,
+        // then convert the proceeds to USDC so the user ends up in the currency every buy path spends.
+        const submitted = results.filter((r) => r.rail === "prediction" && r.status === "submitted").map((r) => r.productId);
+        const pred = adapters.find((a) => a.rail === "prediction");
+        const swap = adapters.find((a) => a.rail === "spot");
+        const sweepMints = deps.stableSweepMints ?? [];
+        if (submitted.length && pred && swap?.closeAll && sweepMints.length) {
+          const sleep = deps.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+          let cleared = false;
+          for (let i = 0; i < 12 && !cleared; i++) {
+            const open = await pred.positions(addresses.sol).catch(() => null);
+            cleared = !!open && !open.some((p) => submitted.includes(p.productId));
+            if (!cleared) await sleep(5_000);
+          }
+          if (cleared) {
+            await sleep(2_000); // let the JupUSD transfer settle
+            try {
+              results.push(...(await swap.closeAll({ owner: addresses.sol, signer }, { onlyMints: sweepMints })));
+            } catch (e) {
+              results.push({ rail: "spot", productId: sweepMints.join(","), status: "unknown", reason: `JupUSD conversion failed: ${e instanceof Error ? e.message : String(e)}` });
+            }
+          } else {
+            results.push({ rail: "spot", productId: sweepMints.join(","), status: "unknown", reason: "prediction sell still filling; JupUSD proceeds will be converted on the next close" });
+          }
+        }
+        return { results };
+      }, () => closingUsers.delete(userId));
+      started = true;
+      return await reply(c, session);
     } finally {
-      closingUsers.delete(userId);
+      if (!started) closingUsers.delete(userId);
     }
   });
 

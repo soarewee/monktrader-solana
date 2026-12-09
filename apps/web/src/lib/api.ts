@@ -63,8 +63,10 @@ export function explain(err: unknown): string {
       return "Your wallets aren't set up yet. Log out and log in again to create them.";
     case "onboarding_required":
       return "Set up your wallet for real money first.";
-    case "signer_not_set_up":
-      return "Let Monktrader place orders for you first (wallet setup, step 1).";
+    case "execution_failed":
+      return err.message || "The orders could not be placed. Nothing you didn't sign was sent.";
+    case "session_not_found":
+      return "That order run has ended. Refresh to see your positions.";
     case "basket_partial":
       return "Some positions couldn't be priced, usually because they're under the venue minimum. Raise the amount or remove them.";
     case "approval_not_found":

@@ -5,7 +5,7 @@ import type { ExecutableLeg, Position } from "../../domain/types.js";
 import { getJson, postJson } from "../../lib/http.js";
 import { sendAndConfirm, type SendOutcome } from "../../lib/solanaSend.js";
 import { compileUnsigned, latestBlockhash, type LatestBlockhash } from "../../lib/solanaTx.js";
-import { ATA_PROGRAM, SYSTEM_PROGRAM, TOKEN_PROGRAM } from "../../privy/policies.js";
+import { ATA_PROGRAM, SYSTEM_PROGRAM, TOKEN_PROGRAM } from "../../signers/programs.js";
 import { canonicalJson } from "../../signers/messageGuard.js";
 import { QuoteRejected } from "../errors.js";
 import { isSolanaTxSigner, type CloseResult } from "../RailAdapter.js";

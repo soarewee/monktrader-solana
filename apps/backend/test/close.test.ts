@@ -116,7 +116,7 @@ describe("POST /v1/positions/close + GET /v1/live/positions", () => {
     const app = createApp({
       adapters, auth, ledgerFor: (u) => new PaperLedger(join(dir, `${u}.json`)),
       funding: { addressesFor: async () => ({ sol: "SolAddr" }), walletUsdc: async () => 0 },
-      live: { enabled: liveEnabled, quoteStore: new QuoteStore(), maxDriftBps: 100, signersFor: async () => ({ solana: sol }) as any, adaptersFor: async () => adapters },
+      live: { enabled: liveEnabled, quoteStore: new QuoteStore(), maxDriftBps: 100, serverSignerFor: async () => sol as any, allowedPrograms: [], adaptersFor: async () => adapters },
     });
     return { app, closeHl, closeSol };
   };
@@ -151,7 +151,7 @@ describe("POST /v1/positions/close + GET /v1/live/positions", () => {
     const app = createApp({
       adapters, auth, ledgerFor: (u) => new PaperLedger(join(dir, `${u}.json`)), sleep: async () => {},
       funding: { addressesFor: async () => ({ sol: "SolAddr" }), walletUsdc: async () => 0 },
-      live: { enabled: true, quoteStore: new QuoteStore(), maxDriftBps: 100, signersFor: async () => ({ solana: sol }) as any, adaptersFor: async () => adapters },
+      live: { enabled: true, quoteStore: new QuoteStore(), maxDriftBps: 100, serverSignerFor: async () => sol as any, allowedPrograms: [], adaptersFor: async () => adapters },
       stableSweepMints: ["JupUSDmint"],
     });
     const j = await (await req(app, "POST", "/v1/positions/close")).json();
@@ -174,7 +174,7 @@ describe("review fixes (close-all robustness)", () => {
     return createApp({
       adapters, auth, ledgerFor: (u) => new PaperLedger(join(dir, `${u}.json`)), sleep: async () => {},
       funding: { addressesFor: async () => ({ sol: "SolAddr" }), walletUsdc: async () => 0 },
-      live: { enabled: true, quoteStore: new QuoteStore(), maxDriftBps: 100, signersFor: async () => ({ solana: sol }) as any, adaptersFor: async () => adapters },
+      live: { enabled: true, quoteStore: new QuoteStore(), maxDriftBps: 100, serverSignerFor: async () => sol as any, allowedPrograms: [], adaptersFor: async () => adapters },
       stableSweepMints: ["JupUSDmint"],
     });
   };

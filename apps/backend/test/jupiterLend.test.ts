@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { ExecutableLeg } from "../src/domain/types.js";
 import { JupiterLendVenue, jupiterLendProducts, type LendToken } from "../src/rails/earn/jupiterLend.js";
-import { SOLANA_BASE_PROGRAMS } from "../src/privy/policies.js";
+import { SOLANA_BASE_PROGRAMS } from "../src/signers/programs.js";
 import { assertSolanaTxSafe } from "../src/signers/solanaGuard.js";
 import { NOW } from "./_venue.js";
 

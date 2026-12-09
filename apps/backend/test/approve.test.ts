@@ -97,7 +97,7 @@ describe("approve / execute routes", () => {
       auth,
       ledgerFor: (u) => new PaperLedger(join(dir, `${u}.json`)),
       now,
-      live: { enabled: liveEnabled, quoteStore: new QuoteStore({ ttlMs: 60_000, now }), signersFor: async () => ({ solana: signer }), maxDriftBps: 100 },
+      live: { enabled: liveEnabled, quoteStore: new QuoteStore({ ttlMs: 60_000, now }), serverSignerFor: async () => signer, allowedPrograms: [], maxDriftBps: 100 },
     });
     return { app, a, price };
   };
@@ -147,7 +147,7 @@ describe("approve / execute routes", () => {
     const bad: RailAdapter = { ...adapter({ v: 100 }), rail: "prediction", quote: async () => { throw new Error("no route"); } };
     const dir = mkdtempSync(join(tmpdir(), "ap-"));
     const app = createApp({ adapters: [a, bad], auth, ledgerFor: (u) => new PaperLedger(join(dir, `${u}.json`)), now,
-      live: { enabled: true, quoteStore: new QuoteStore({ now }), signersFor: async () => ({ solana: signer }), maxDriftBps: 100 } });
+      live: { enabled: true, quoteStore: new QuoteStore({ now }), serverSignerFor: async () => signer, allowedPrograms: [], maxDriftBps: 100 } });
     const two = { ...basket, legs: [{ ...basket.legs[0], weight: 0.5 }, { id: "j", entity: "T", productId: "M", rail: "prediction", assetClass: "prediction", side: "long", outcome: "yes", weight: 0.5 }] };
     const r = await post(app, "/v1/baskets/approve", two);
     expect(r.status).toBe(409);
@@ -162,7 +162,7 @@ describe("approve / execute routes", () => {
     const dir = mkdtempSync(join(tmpdir(), "ap-"));
     const adaptersFor = vi.fn(async () => [perUser]);
     const app = createApp({ adapters: [shared], auth, ledgerFor: (u) => new PaperLedger(join(dir, `${u}.json`)), now,
-      live: { enabled: true, quoteStore: new QuoteStore({ now }), signersFor: async () => ({ solana: signer }), maxDriftBps: 100, adaptersFor } });
+      live: { enabled: true, quoteStore: new QuoteStore({ now }), serverSignerFor: async () => signer, allowedPrograms: [], maxDriftBps: 100, adaptersFor } });
     const ap = await (await post(app, "/v1/baskets/approve", basket)).json();
     await post(app, "/v1/baskets/execute", { approvalId: ap.approvalId });
     expect(adaptersFor).toHaveBeenCalledWith("alice");
@@ -170,16 +170,16 @@ describe("approve / execute routes", () => {
     expect(shared.submit).not.toHaveBeenCalled();
   });
 
-  it("I8: missing signer does not consume the approval", async () => {
+  it("I8: a wallet that can't be found does not consume the approval", async () => {
     const a = adapter({ v: 100 });
     let signers: any = null;
     const dir = mkdtempSync(join(tmpdir(), "ap-"));
     const app = createApp({ adapters: [a], auth, ledgerFor: (u) => new PaperLedger(join(dir, `${u}.json`)), now,
-      live: { enabled: true, quoteStore: new QuoteStore({ now }), signersFor: async () => signers, maxDriftBps: 100 } });
+      live: { enabled: true, quoteStore: new QuoteStore({ now }), serverSignerFor: async () => signers, allowedPrograms: [], maxDriftBps: 100 } });
     const ap = await (await post(app, "/v1/baskets/approve", basket)).json();
     const r1 = await post(app, "/v1/baskets/execute", { approvalId: ap.approvalId });
-    expect(r1.status).toBe(409);
-    signers = { solana: signer };
+    expect(r1.status).toBe(501);
+    signers = signer;
     const r2 = await post(app, "/v1/baskets/execute", { approvalId: ap.approvalId });
     expect(r2.status).toBe(200);
   });

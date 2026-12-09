@@ -2,7 +2,7 @@ import { getAddressEncoder, getProgramDerivedAddress, type Address } from "@sola
 import type { ExecutableLeg, Position } from "../../domain/types.js";
 import { getJson, postJson } from "../../lib/http.js";
 import { sendAndConfirm, type SendOutcome } from "../../lib/solanaSend.js";
-import { ATA_PROGRAM, TOKEN_PROGRAM } from "../../privy/policies.js";
+import { ATA_PROGRAM, TOKEN_PROGRAM } from "../../signers/programs.js";
 import { QuoteRejected } from "../errors.js";
 import { assertAssetClassMatchesTags, type TokenRegistry } from "../jupiter/tokens.js";
 import { isSolanaTxSigner } from "../RailAdapter.js";

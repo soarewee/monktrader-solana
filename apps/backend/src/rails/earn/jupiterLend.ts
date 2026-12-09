@@ -1,7 +1,7 @@
 import { AccountRole, type Address, type Instruction } from "@solana/kit";
 import type { CatalogProduct } from "../../catalog/normalize.js";
 import { compileUnsigned, latestBlockhash, type LatestBlockhash } from "../../lib/solanaTx.js";
-import { ATA_PROGRAM, SYSTEM_PROGRAM, TOKEN_PROGRAM } from "../../privy/policies.js";
+import { ATA_PROGRAM, SYSTEM_PROGRAM, TOKEN_PROGRAM } from "../../signers/programs.js";
 import { associatedTokenAddress } from "../spot/raydium.js";
 import type { ExecutableLeg, Position } from "../../domain/types.js";
 import { sendAndConfirm, type SendOutcome } from "../../lib/solanaSend.js";

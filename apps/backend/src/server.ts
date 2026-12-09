@@ -19,10 +19,10 @@ import { PgPaperLedger } from "./engine/paper/pgLedger.js";
 import { PgQuoteStore } from "./engine/pgQuoteStore.js";
 import { assertProductionConfig, corsOriginsFromEnv } from "./serverConfig.js";
 import { runSelfTest } from "./selftest.js";
-import { PrivySolanaSigner, userWallets } from "./signers/privy.js";
+import { userWallets } from "./signers/privy.js";
 import { LocalSolanaSigner } from "./signers/localSolana.js";
 import { GuardedSolanaSigner } from "./signers/guarded.js";
-import { SOLANA_BASE_PROGRAMS } from "./privy/policies.js";
+import { SOLANA_BASE_PROGRAMS } from "./signers/programs.js";
 import { MemoryTermsStore, PgTermsStore } from "./onboarding/terms.js";
 import { MemoryTakeStore, PgTakeStore } from "./api/takeStore.js";
 import { PhoenixPerpVenue } from "./rails/perp/phoenix.js";
@@ -104,7 +104,6 @@ const app = createApp({
   },
   onboarding: {
     solanaSol: (sol) => walletSol(sol, env.HELIUS_RPC_URL),
-    signerInfo: { signerId: env.PRIVY_SIGNER_ID ?? "", policyId: env.PRIVY_POLICY_ID_SOLANA ?? "" },
   },
   live: {
     enabled: env.EXECUTION_MODE === "live" && env.ALLOW_LIVE_TRADING,
@@ -114,15 +113,9 @@ const app = createApp({
       const sol = await solanaOf(userId);
       return sol ? buildAdapters(env, { solOwner: sol, feeds }) : adapters;
     },
-    // Server signs only with the Solana wallet the user delegated to our key quorum (policy-restricted).
-    signersFor: async (userId) => {
-      if (env.AUTH_MODE === "dev") return devSigner ? { solana: devSigner } : null;
-      const key = env.PRIVY_AUTH_PRIVATE_KEY;
-      if (!key) return null;
-      const w = await userWallets(privy, userId);
-      if (!w.solana?.delegated) return null;
-      return { solana: new PrivySolanaSigner(privy, { walletId: w.solana.id, address: w.solana.address, authKey: key, guard: { allowedPrograms } }) };
-    },
+    // The user signs every live order in the browser (src/signers/browser.ts); only local dev uses a server-held key.
+    allowedPrograms,
+    ...(env.AUTH_MODE === "dev" ? { serverSignerFor: async () => devSigner ?? null } : {}),
   },
 });
 

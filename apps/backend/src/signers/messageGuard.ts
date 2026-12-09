@@ -1,7 +1,7 @@
 /**
- * Off-chain messages our server key may sign. Pacifica orders are signed JSON messages, and a withdrawal is the same
+ * Off-chain messages the user is asked to sign. Pacifica orders are signed JSON messages, and a withdrawal is the same
  * kind of message, so the type is checked before every signature. Only market orders (opening, and reduce-only closes)
- * are signable: no limit orders, builder-code approvals or account actions. The Privy policy pins the same message.
+ * are signable: no limit orders, builder-code approvals or account actions.
  */
 export const PACIFICA_ALLOWED_TYPES = ["create_market_order"] as const;
 
@@ -25,6 +25,6 @@ export function assertPacificaMessageSafe(text: string): void {
   if (keys !== "data,expiry_window,timestamp,type" || canonicalJson(parsed) !== text) throw new Error("message is not a canonical Pacifica message");
   const type = (parsed as { type: unknown }).type;
   if (typeof type !== "string" || !(PACIFICA_ALLOWED_TYPES as readonly string[]).includes(type)) {
-    throw new Error(`message type ${String(type)} is not allowed for the server key`);
+    throw new Error(`message type ${String(type)} is not allowed`);
   }
 }

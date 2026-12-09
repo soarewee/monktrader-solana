@@ -133,7 +133,7 @@ describe("phoenixProducts (catalog)", () => {
 
 import { AccountRole, type Address, type Instruction } from "@solana/kit";
 import { assertSolanaTxSafe } from "../src/signers/solanaGuard.js";
-import { SOLANA_BASE_PROGRAMS } from "../src/privy/policies.js";
+import { SOLANA_BASE_PROGRAMS } from "../src/signers/programs.js";
 import { PHOENIX_PROGRAM, type PhoenixTxDeps } from "../src/rails/perp/phoenix.js";
 import { feePayerOf } from "../src/lib/solanaTx.js";
 

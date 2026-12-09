@@ -1,7 +1,7 @@
 import { AccountRole, type Address, type Instruction } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import { assertSolanaTxSafe } from "../src/signers/solanaGuard.js";
-import { SOLANA_BASE_PROGRAMS, SYSTEM_PROGRAM } from "../src/privy/policies.js";
+import { SOLANA_BASE_PROGRAMS, SYSTEM_PROGRAM } from "../src/signers/programs.js";
 import { OTHER, OWNER, tokenTransferIx, tx } from "./_tx.js";
 
 const jupiterIx = (): Instruction => ({ programAddress: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4" as Address, accounts: [], data: new Uint8Array([1, 2, 3]) });

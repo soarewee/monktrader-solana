@@ -3,7 +3,7 @@ import {
   getBase64EncodedWireTransaction, pipe, setTransactionMessageFeePayer, setTransactionMessageLifetimeUsingBlockhash,
   type Address, type Instruction,
 } from "@solana/kit";
-import { TOKEN_PROGRAM } from "../src/privy/policies.js";
+import { TOKEN_PROGRAM } from "../src/signers/programs.js";
 
 export const OWNER = "3kpmEJwRYbtj3idywLMDptw5daic8NxDZpYoHyXUzFzf";
 export const OTHER = "11111111111111111111111111111112";
