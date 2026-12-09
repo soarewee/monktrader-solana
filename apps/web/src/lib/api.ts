@@ -60,9 +60,11 @@ export function explain(err: unknown): string {
     case "basket_invalid":
       return Array.isArray(err.details) ? `The basket can't be sent: ${(err.details as string[]).join("; ")}` : err.message;
     case "no_wallets":
-      return "Your wallets aren't set up yet. Log out and log in again to create them.";
+      return "No Solana wallet on this account yet. Connect your wallet, or log out and log in again to get one.";
     case "onboarding_required":
       return "Set up your wallet for real money first.";
+    case "wallet_not_connected":
+      return err.message;
     case "execution_failed":
       return err.message || "The orders could not be placed. Nothing you didn't sign was sent.";
     case "session_not_found":

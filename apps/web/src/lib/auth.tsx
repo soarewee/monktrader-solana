@@ -1,4 +1,5 @@
-import { usePrivy, useWallets } from "@privy-io/react-auth";
+import { usePrivy } from "@privy-io/react-auth";
+import { useWallets } from "@privy-io/react-auth/solana";
 import { createContext, useCallback, useContext, useMemo, useRef } from "react";
 
 /**
@@ -10,7 +11,7 @@ export interface Auth {
   ready: boolean;
   authenticated: boolean;
   label: string;
-  /** The user's embedded Solana wallet (where every order is placed from). */
+  /** The Solana wallet the user trades from: one they connected, or the Privy wallet made for them (solanaWalletOf). */
   solAddress?: string;
   /** Privy has finished loading the user's wallets. Wallet-dependent screens wait for it before their first fetch. */
   walletsReady: boolean;
@@ -50,9 +51,25 @@ export function DevAuthProvider({ user, children }: { user: string; children: Re
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
+type LinkedWallet = { type: string; address?: string; chainType?: string; walletClientType?: string; connectorType?: string; latestVerifiedAt?: Date | null };
+const isEmbedded = (a: LinkedWallet) => a.walletClientType === "privy";
+
+/**
+ * Same rule as the backend (apps/backend/src/signers/privy.ts, pickSolanaWallet): a Solana wallet the user connected
+ * wins, the latest one they signed in with; otherwise the Privy wallet made on login.
+ */
+export function solanaWalletOf(accounts: readonly { type: string }[]): { address: string; external: boolean } | undefined {
+  const sol = (accounts as LinkedWallet[]).filter((a) => a.type === "wallet" && a.chainType === "solana" && a.address);
+  const time = (a: LinkedWallet) => (a.latestVerifiedAt ? new Date(a.latestVerifiedAt).getTime() : 0);
+  const external = sol.filter((a) => !isEmbedded(a)).sort((a, b) => time(b) - time(a))[0];
+  if (external) return { address: external.address!, external: true };
+  const embedded = sol.find(isEmbedded);
+  return embedded ? { address: embedded.address!, external: false } : undefined;
+}
+
 export function PrivyAuthProvider({ children }: { children: React.ReactNode }) {
   const { ready, authenticated, user, login, logout, getAccessToken } = usePrivy();
-  const { wallets, ready: walletsReady } = useWallets();
+  const { ready: walletsReady } = useWallets();
   // Stable across renders: Privy loads wallets in several steps, and screens that load data on `getToken` must not
   // refetch each time (the Wallet page sent /v1/onboarding 5× and /v1/live/positions 3× on open). Screens whose data
   // depends on the wallet existing also list `solAddress`, which changes once, when a new user's wallet is created.
@@ -60,12 +77,9 @@ export function PrivyAuthProvider({ children }: { children: React.ReactNode }) {
   tokenRef.current = getAccessToken;
   const getToken = useCallback(() => tokenRef.current(), []);
   const value = useMemo<Auth>(() => {
-    const embedded = wallets.find((w) => w.walletClientType === "privy");
-    const sol = user?.linkedAccounts.find(
-      (a) => a.type === "wallet" && (a as { chainType?: string }).chainType === "solana" && (a as { walletClientType?: string }).walletClientType === "privy",
-    ) as { address?: string } | undefined;
-    const label = user?.email?.address ?? user?.google?.email ?? (embedded ? `${embedded.address.slice(0, 6)}…${embedded.address.slice(-4)}` : "Account");
+    const sol = user ? solanaWalletOf(user.linkedAccounts) : undefined;
+    const label = user?.email?.address ?? user?.google?.email ?? (sol ? `${sol.address.slice(0, 6)}…${sol.address.slice(-4)}` : "Account");
     return { configured: true, ready, authenticated, label, solAddress: sol?.address, walletsReady, login: () => login(), logout, getToken };
-  }, [ready, authenticated, user, wallets, walletsReady, login, logout, getToken]);
+  }, [ready, authenticated, user, walletsReady, login, logout, getToken]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

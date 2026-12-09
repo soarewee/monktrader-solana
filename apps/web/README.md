@@ -3,7 +3,8 @@
 The Monktrader web app. On 2026-11-25 the team decided on a web app with no native mobile app, following the
 main flow of Supertake. Where Supertake has "connect a brokerage account", we have a wallet deposit.
 
-Vite + React + TypeScript, with Privy for login and embedded wallets, the same stack as
+Vite + React + TypeScript, with Privy for login: a user connects their own Solana wallet (Phantom, Solflare, Backpack)
+or logs in with Google or email and gets a Privy wallet. They sign every order in that wallet. The same stack as
 [`apps/backend/demo`](../backend/demo/). The look follows the Monktrader brand (cream, hood brown, outline ink).
 
 ## Running

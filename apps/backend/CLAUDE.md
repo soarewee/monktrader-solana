@@ -178,7 +178,8 @@ Opinion, CCTP 자금 이동, EVM 서명은 모두 뺐다. 무엇을 뺐는지는
 - [x] Jupiter API 키 발급. 서울 로컬에서 `GET /prediction/v1/events` 200 (한국 IP 조회 가능)
 - [x] `POST /prediction/v1/orders` 한국 IP → **차단** (`400 unsupported_region`). 조회는 됨. 로컬 페이퍼는 오더북 추정으로 동작
 - [x] Privy 앱, App ID/Secret. 로그인 Google(자체 OAuth 자격증명은 출시 전 등록), Web2 우선
-- [x] Privy 임베디드 Solana 지갑 자동 생성(웹 앱 `createOnLogin: "all-users"`)
+- [x] 지갑 연결(Phantom·Solflare·Backpack) 또는 Google·이메일 로그인. 지갑이 없는 유저만 Privy 지갑 자동 생성(`createOnLogin: "users-without-wallets"`). 연결한 지갑이 있으면 그 지갑으로 거래(`pickSolanaWallet`, 결정 2026-12-09)
+- [ ] Privy 대시보드에서 Solana 지갑 로그인 켜기
 - [x] Privy 테스트 계정 2개("new user", "current user") — 자격증명은 팀 비밀 관리 도구에. 저장소에 넣지 말 것
 - [x] Helius 메인넷 키
 - [x] 개발용 Solana 지갑 → `keys/dev-sol.json` (gitignore)

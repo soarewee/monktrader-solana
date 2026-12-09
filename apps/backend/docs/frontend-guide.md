@@ -27,26 +27,32 @@ screen is gone.
   them and posts the signatures back. There is nothing to delegate.
 - Every amount is USD, every response is JSON.
 
-## 2. Privy setup (login + embedded wallet)
+## 2. Privy setup (connect a wallet, or log in with Google/email)
 
 ```tsx
 import { PrivyProvider } from "@privy-io/react-auth";
+import { toSolanaWalletConnectors } from "@privy-io/react-auth/solana";
 
 <PrivyProvider
   appId={import.meta.env.VITE_PRIVY_APP_ID}
   config={{
-    loginMethods: ["email", "google"],
-    embeddedWallets: { solana: { createOnLogin: "all-users" } },
+    loginMethods: ["wallet", "google", "email"],
+    appearance: { walletChainType: "solana-only", walletList: ["phantom", "solflare", "backpack", "detected_solana_wallets"] },
+    externalWallets: { solana: { connectors: toSolanaWalletConnectors() } },
+    embeddedWallets: { solana: { createOnLogin: "users-without-wallets" } },
   }}
 >
 ```
 
-- **Only a Solana embedded wallet is needed.** The backend finds the user's embedded Solana wallet in Privy (not an
-  external wallet). Without one: `404 no_wallets`.
+- **The user trades from their own Solana wallet.** A wallet they connected (Phantom, Solflare, Backpack, …) wins; a
+  user who logged in with Google or email gets a Privy wallet made for them. The backend (`pickSolanaWallet`) and the
+  web (`solanaWalletOf`) apply the same rule: the connected wallet they signed in with last, otherwise the Privy one.
+  Without any Solana wallet: `404 no_wallets`.
+- Sign only with that wallet: the server builds every order with it as the fee payer. If it isn't connected in the
+  browser, ask the user to connect it (`wallet_not_connected` in the web app).
+- Wallet login must be turned on in the Privy dashboard (Solana external wallets), next to Google and email.
 - Automatic creation works only with Privy's default login modal. With a custom login UI, call the wallet creation
   function right after login.
-- Users who log in with an external wallet (Phantom etc.) still get an embedded wallet. **Trading uses the embedded
-  wallet only**; the external wallet is for funding it.
 - Add the frontend origin (local `http://localhost:5173` / `3000`, deployed domain) to Privy's allowed domains.
 - The backend CORS list is the server variable `CORS_ORIGINS` (comma-separated). Ask the finance backend to add new
   domains.
@@ -131,7 +137,7 @@ Read `stage` from `GET /v1/onboarding` and show only the next action. After each
 | `needs_funding` | Deposit address + amounts | Ask the user to send USDC (≥ `next.minUsdc`, plus what they want to trade) and SOL (≥ `next.minSol`, 0.01) to `next.address`, their embedded Solana wallet. Copy button + "I sent it → refresh" |
 | `ready` | Done | Live trading available |
 
-Response fields: `{ stage, next, address, usdc, sol, termsVersion }`. `address` is the embedded Solana wallet; `usdc`
+Response fields: `{ stage, next, address, usdc, sol, termsVersion }`. `address` is the user's Solana wallet (connected, or the Privy one); `usdc`
 and `sol` are its balances.
 
 What to tell the user: Monktrader can't sign for them. Every order shows up in their wallet to approve, and an order
@@ -217,7 +223,7 @@ A server runs in **paper mode** by default. Live trading and close-all work only
 on (`EXECUTION_MODE=live` and `ALLOW_LIVE_TRADING=true`); otherwise `409 live_disabled`.
 
 - **Paper:** anyone can log in with Google/email and use it right away.
-- **Live:** the user's embedded Solana wallet needs USDC (≥ 1, plus the trade amount) and 0.01 SOL, the terms accepted,
+- **Live:** the user's Solana wallet needs USDC (≥ 1, plus the trade amount) and 0.01 SOL, the terms accepted,
   and a live server. Tell the finance backend before testing live.
 - Jupiter Prediction blocks buys from Korean (and US, Australian) IPs. The server's location decides this, not the
   browser's. Never call Jupiter or the venues directly from the frontend.

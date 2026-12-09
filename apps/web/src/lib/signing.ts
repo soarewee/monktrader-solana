@@ -33,7 +33,8 @@ export function useWalletSigning() {
     async <T,>(started: Started, onAsk?: (waiting: boolean) => void): Promise<T> => {
       // Nothing needed a signature (e.g. a local dev key on the server): the result came back right away.
       if (started.status === "done") return started as unknown as T;
-      const wallet = wallets.find((w) => w.address === auth.solAddress) ?? wallets[0];
+      // Only the wallet the orders were built for can sign them (the server checks the fee payer).
+      const wallet = wallets.find((w) => w.address === auth.solAddress);
       const answered = new Set<string>();
       const get = async () => backend<Session>(await auth.getToken(), `/v1/signing/${started.sessionId}`);
       let s: Session = started;
@@ -54,8 +55,11 @@ export function useWalletSigning() {
 
         const signatures: { id: string; signedTransaction?: string; signature?: string }[] = [];
         const declined: string[] = [];
-        if (!wallet) declined.push(...fresh.map((r) => r.id));
-        else {
+        if (!wallet) {
+          await backend(await auth.getToken(), `/v1/signing/${started.sessionId}`, { signatures: [], declined: fresh.map((r) => r.id) });
+          const short = auth.solAddress ? `${auth.solAddress.slice(0, 4)}…${auth.solAddress.slice(-4)}` : "your wallet";
+          throw new ApiError(409, "wallet_not_connected", `Connect ${short} in your wallet app to sign, then try again. Nothing was sent.`);
+        } else {
           onAsk?.(true);
           try {
             const txs = fresh.filter((r) => r.kind === "transaction");

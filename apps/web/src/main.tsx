@@ -1,5 +1,6 @@
 import "./polyfills";
 import { PrivyProvider, getAccessToken } from "@privy-io/react-auth";
+import { toSolanaWalletConnectors } from "@privy-io/react-auth/solana";
 import { createSolanaRpcFromTransport, createSolanaRpcSubscriptions } from "@solana/kit";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -13,7 +14,7 @@ import "./skin-solana.css";
 const skin = applySkin();
 const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
 
-// Privy's signing screen (the user signs Phoenix withdrawals in the browser) reads the chain: simulate, blockhash,
+// Privy's signing screen (the user signs every order in the browser) reads the chain: simulate, blockhash,
 // balances. Those reads go through our backend's read-only proxy with the user's login, so no RPC key is in the page.
 const backendRpc = createSolanaRpcFromTransport(async <T,>({ payload, signal }: { payload: unknown; signal?: AbortSignal }): Promise<T> => {
   const res = await fetch(`${API_URL}/v1/solana/rpc`, {
@@ -33,18 +34,24 @@ const root = createRoot(document.getElementById("root")!);
 /** Local development only: log in as this user against a backend with AUTH_MODE=dev (see DevAuthProvider). */
 const DEV_USER = ((import.meta.env.VITE_DEV_USER as string | undefined) ?? "").trim();
 
-// Every order is placed from the user's embedded Solana wallet, so it is created on login.
+// Users connect their own Solana wallet (Phantom, Solflare, Backpack, …) or log in with Google or email. Only a user
+// without a wallet gets a Privy wallet made for them. Either way they sign every order themselves.
 root.render(
   <StrictMode>
     {PRIVY_APP_ID ? (
       <PrivyProvider
         appId={PRIVY_APP_ID}
         config={{
-          loginMethods: ["email", "google"],
-          appearance: skin === "solana"
-            ? { theme: prefersDark ? "dark" : "light", accentColor: "#9945FF", logo: "/logo.png" }
-            : { theme: "light", accentColor: "#874A26", logo: "/logo.png" },
-          embeddedWallets: { solana: { createOnLogin: "all-users" } },
+          loginMethods: ["wallet", "google", "email"],
+          appearance: {
+            ...(skin === "solana"
+              ? { theme: prefersDark ? "dark" : "light", accentColor: "#9945FF", logo: "/logo.png" }
+              : { theme: "light", accentColor: "#874A26", logo: "/logo.png" }),
+            walletChainType: "solana-only",
+            walletList: ["phantom", "solflare", "backpack", "detected_solana_wallets"],
+          },
+          externalWallets: { solana: { connectors: toSolanaWalletConnectors() } },
+          embeddedWallets: { solana: { createOnLogin: "users-without-wallets" } },
           solana: { rpcs: solanaRpcs },
         }}
       >

@@ -12,7 +12,7 @@ import type { LivePosition, Onboarding } from "../lib/types";
 /** Solana-only setup: the terms, then a funded wallet. Every order is signed in the user's own wallet, so there is nothing to delegate. Venue accounts (Phoenix, Pacifica) open with the first order. */
 const STEPS = [
   { stage: "needs_terms", label: "Read and accept the terms", sub: "What Monktrader does for you, what it can't do, and the risks." },
-  { stage: "needs_funding", label: "Add USDC and a little SOL to your wallet", sub: "Your money stays in your own Solana wallet, and you sign every order yourself. SOL pays network fees." },
+  { stage: "needs_funding", label: "Have USDC and a little SOL in your wallet", sub: "Your money stays in your own Solana wallet, and you sign every order yourself. SOL pays network fees." },
   { stage: "ready", label: "Ready for real money", sub: "" },
 ];
 
@@ -27,8 +27,8 @@ export function Wallet() {
     return (
       <div className="empty">
         <h1>Your wallet</h1>
-        <p className="muted">Log in to set up real-money trading. Practice money works without any of this.</p>
-        <button className="btn btn-ink" onClick={auth.login}>Log in</button>
+        <p className="muted">Connect your Solana wallet (Phantom, Solflare, Backpack) or log in with Google or email to trade with real money. Practice money works without any of this.</p>
+        <button className="btn btn-ink" onClick={auth.login}>Connect wallet or log in</button>
       </div>
     );
   }
@@ -202,8 +202,8 @@ function useVenueWithdrawals() {
   const [notes, setNotes] = useState<Note[]>([]);
 
   const one = async (venue: WithdrawVenue): Promise<Note> => {
-    const wallet = wallets.find((w) => w.address === auth.solAddress) ?? wallets[0];
-    if (!wallet) return { ok: false, text: "No Solana wallet is connected." };
+    const wallet = wallets.find((w) => w.address === auth.solAddress);
+    if (!wallet) return { ok: false, text: "Your wallet isn't connected. Open your wallet app, connect it, and try again." };
     try {
       if (venue === "phoenix") {
         const built = await backend<{ transaction: string; amountUsd: number }>(await auth.getToken(), "/v1/withdrawals/phoenix", {});

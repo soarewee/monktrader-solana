@@ -33,7 +33,7 @@ CORS: allowed origins come from `CORS_ORIGINS` (comma-separated), default `http:
 | 400 | `basket_invalid` | basket failed deterministic validation (`details` = issues) |
 | 400 | `bad_request` | missing or bad query param / body field |
 | 401 | `unauthorized` | no/invalid token (catalog operator routes: bad catalog token) |
-| 404 | `no_wallets` | the user has no embedded Solana wallet |
+| 404 | `no_wallets` | the user has no Solana wallet (none connected, none made by Privy) |
 | 404 | `approval_not_found` | approval unknown, expired, already used, or another user's |
 | 409 | `basket_partial` | (approve) some legs couldn't be quoted; `details` per leg |
 | 409 | `live_disabled` | server not in live mode |
@@ -287,7 +287,7 @@ Body = Basket. Read-only: USDC the basket needs (notional + fees + 2% buffer) ag
 { "need": { "wallet": 102.4 }, "have": { "wallet": 50 }, "shortUsd": 52.4 }
 ```
 
-Idle margin already at a perp venue is not counted. `404 no_wallets` if the user has no embedded Solana wallet.
+Idle margin already at a perp venue is not counted. `404 no_wallets` if the user has no Solana wallet.
 
 ## Live execution ("approve basket once")
 
@@ -384,7 +384,7 @@ A venue the server couldn't read or finish comes back as a row with `status: "un
 ## Withdrawals the user signs
 
 Withdrawals are not part of an order run (a Phoenix withdrawal has a token `Approve`, a Pacifica withdrawal is a
-`withdraw` message; the order guards refuse both). These routes build the transaction, the user signs it in the browser with their embedded wallet
+`withdraw` message; the order guards refuse both). These routes build the transaction, the user signs it in the browser with their wallet
 (Privy `useSignTransaction`), and the server only relays it. Not gated on live mode or the terms.
 
 ### `POST /v1/withdrawals/phoenix`
@@ -401,7 +401,7 @@ wallet is its fee payer.
 ### `POST /v1/withdrawals/pacifica`
 Body `{}`. Pacifica withdrawals are signed messages. Returns the exact message for all withdrawable USDC:
 `{ "venue": "pacifica", "message": "{\"data\":{\"amount\":\"11.045859\"},\"expiry_window\":60000,\"timestamp\":…,\"type\":\"withdraw\"}", "amount": "11.045859", "amountUsd": 11.045859, "feeUsd": 1, "timestamp": …, "expiryWindow": 60000 }`.
-The user signs `message` (UTF-8 bytes) with the embedded wallet (Privy `useSignMessage`). The amount is one
+The user signs `message` (UTF-8 bytes) with their wallet (Privy `useSignMessage`). The amount is one
 micro-USDC under what Pacifica shows, because Pacifica rounds the shown amount up and refuses anything above what it
 holds. Pacifica keeps a $1 fee and pays out in batches (a few minutes). `404 nothing_to_withdraw` if there is no account
 or nothing above the fee.
