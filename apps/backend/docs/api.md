@@ -381,6 +381,22 @@ A venue the server couldn't read or finish comes back as a row with `status: "un
 `"*"`) instead of failing the request; refresh positions and press again. One close per user at a time
 (`409 close_in_progress`). Other errors: `409 live_disabled`, `404 no_wallets`. Can take a couple of minutes.
 
+## Emptying the Monktrader (Privy) wallet
+
+For a user who connected their own wallet, or wants to leave: moves everything out of the Privy wallet made on login
+and closes its token accounts. Not gated on live mode or the terms. The user signs every round in the browser.
+
+### `POST /v1/wallet/sweep`
+Body `{ "to": "<Solana address>" }` → `{ from, to, step: "tokens" | "sol" | "done", transactions: ["<base64, unsigned>"], moves: [{ mint, amount }], lamports? }`.
+While the wallet has token accounts, `step: "tokens"`: each transaction creates the receiving account if needed,
+moves one token with `TransferChecked`, and closes the emptied account (its rent comes back to the wallet). Then
+`step: "sol"`: one transfer of all the SOL minus the fee, to the lamport. Then `done`. Call again after each round.
+`404 no_wallets` if the account has no Privy wallet, `400` if `to` isn't a Solana address or is the same wallet.
+
+### `POST /v1/wallet/sweep/submit`
+Body `{ "transaction": "<base64, signed>" }` → `sendAndConfirm` outcome. Only a transaction the user's Privy wallet
+pays for and that calls only ComputeBudget, System, Token, Token-2022 and the ATA program (`400 not_a_sweep`).
+
 ## Withdrawals the user signs
 
 Withdrawals are not part of an order run (a Phoenix withdrawal has a token `Approve`, a Pacifica withdrawal is a

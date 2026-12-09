@@ -30,8 +30,14 @@ export function pickSolanaWallet(accounts: LinkedAccount[]): UserWallet | undefi
   return embedded ? { address: embedded.address!, external: false } : undefined;
 }
 
-export async function userWallets(privy: PrivyClient, userId: string): Promise<{ solana?: UserWallet }> {
+/** The Privy wallet made on login, whether or not the user also connected their own. */
+export function privySolanaWallet(accounts: LinkedAccount[]): string | undefined {
+  return accounts.find((x) => x.type === "wallet" && x.chain_type === "solana" && x.address && isEmbedded(x))?.address;
+}
+
+export async function userWallets(privy: PrivyClient, userId: string): Promise<{ solana?: UserWallet; privy?: string }> {
   const user = (await privy.users()._get(userId)) as unknown as { linked_accounts: LinkedAccount[] };
   const solana = pickSolanaWallet(user.linked_accounts);
-  return solana ? { solana } : {};
+  const made = privySolanaWallet(user.linked_accounts);
+  return { ...(solana ? { solana } : {}), ...(made ? { privy: made } : {}) };
 }

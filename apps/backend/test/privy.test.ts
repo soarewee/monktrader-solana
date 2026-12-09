@@ -12,12 +12,13 @@ describe("userWallets", () => {
       embedded,
       { type: "email", address: "a@b.c" },
     ]);
-    expect(await userWallets(privy, "did:privy:u")).toEqual({ solana: { address: "SolEMB", external: false } });
+    expect(await userWallets(privy, "did:privy:u")).toEqual({ solana: { address: "SolEMB", external: false }, privy: "SolEMB" });
   });
 
   it("a Solana wallet the user connected wins over the Privy one", async () => {
     const privy = privyWith([embedded, { type: "wallet", chain_type: "solana", address: "Phantom1", wallet_client_type: "phantom", connector_type: "solana_adapter", latest_verified_at: 10 }]);
     expect((await userWallets(privy, "u")).solana).toEqual({ address: "Phantom1", external: true });
+    expect((await userWallets(privy, "u")).privy).toBe("SolEMB");
   });
 
   it("with several connected wallets, the one the user signed in with last", async () => {
