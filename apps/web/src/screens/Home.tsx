@@ -37,7 +37,7 @@ export function Home() {
       <section className="hero">
         <div className="wrap">
           <div className="hero-copy">
-            <p className="eyebrow hero-eyebrow">Vibe investing <span className="built-on"><img src="/logos/solana-mark.svg" alt="" width={14} height={14} />Built on Solana</span></p>
+            <p className="eyebrow hero-eyebrow">Vibe investing <a className="built-on" href="/why-solana"><img src="/logos/solana-mark.svg" alt="" width={14} height={14} />Built on Solana</a></p>
             <h1>Your idea. <span className="robe">Your next move.</span></h1>
             <p className="lede">Say what you believe. Monktrader turns it into positions across stocks, crypto and prediction markets.</p>
             <TakeBox id="take" onSubmit={go} rotate />
@@ -208,6 +208,62 @@ export function Home() {
         </div>
       </section>
 
+      <section className="block" id="solana" data-group="how">
+        <div className="wrap">
+          <div className="sec-head">
+            <p className="eyebrow">Built on Solana · Example</p>
+            <h2>Keep the stock. Put it to work.</h2>
+            <p>Perps, predictions, stocks, swaps and deposits sit on the same chain, so one wallet and one USDC balance reach all of them. One take, one basket, and you sign it once.</p>
+          </div>
+          <div className="one-chain" aria-label="What one chain means for you">
+            <span><b>1</b> wallet</span><span><b>1</b> USDC balance</span><span><b>1</b> approval</span><span><b>0</b> bridges</span>
+          </div>
+          <div className="frame loopcard" aria-label="Example: a loop backed by tokenized Micron stock">
+            <span className="loop-ask">“Keep my Micron, but make it earn.”</span>
+            <ol className="loop">
+              <li>
+                <span className="top"><img src="/logos/assets/mu.svg" alt="" width={36} height={36} /><span className="pill pill-soft">Collateral</span></span>
+                <b><span className="n">1</span>Deposit MU</b>
+                <small>Tokenized Micron from Backpack goes into Kamino’s Backpack Market.</small>
+              </li>
+              <li>
+                <span className="top"><img src="/logos/usdc.png" alt="" width={36} height={36} /><span className="pill pill-short">Borrow</span></span>
+                <b><span className="n">2</span>Borrow USDC</b>
+                <small>Against the MU, kept well under the limit.</small>
+              </li>
+              <li>
+                <span className="top"><img src="/logos/kamino.png" alt="" width={36} height={36} /><span className="pill pill-deposit">Deposit</span></span>
+                <b><span className="n">3</span>Earn on the USDC</b>
+                <small>Into Kamino’s USDC lending. The MU stays yours.</small>
+              </li>
+            </ol>
+            <div className="loop-back"><span className="lb"><span>↺ Or loop: buy more MU, deposit again</span></span></div>
+            <div className="loop-foot">
+              <div className="box">
+                <p className="eyebrow">With $1,000 of MU</p>
+                <div className="row"><span>Collateral, still yours</span><span className="mono">$1,000 MU</span></div>
+                <div className="row"><span>Borrowed at 35%</span><span className="mono">$350 USDC</span></div>
+                <div className="row"><span>Deposited on Kamino</span><span className="mono">$350 USDC</span></div>
+                <div className="row total"><span>You keep</span><span className="mono">MU + rate spread</span></div>
+              </div>
+              <div className="box">
+                <p className="eyebrow">Your idea, on Solana</p>
+                <b>“Long NVIDIA, short Netflix, without selling.”</b>
+                <div className="chain">
+                  <span><img src="/logos/assets/nvda.svg" alt="" width={28} height={28} />NVDAx as collateral on Kamino xStocks<span className="pill pill-soft">Collateral</span></span>
+                  <span className="down" aria-hidden="true">↓</span>
+                  <span><img src="/logos/usdc.png" alt="" width={28} height={28} />Borrow USDC<span className="pill pill-short">Borrow</span></span>
+                  <span className="down" aria-hidden="true">↓</span>
+                  <span><img src="/logos/assets/nflx.svg" alt="" width={28} height={28} />Short NFLX perp on Phoenix<span className="pill pill-short">Short</span></span>
+                </div>
+                <p className="one-tap"><span className="fine">One chain, one approval</span><span className="approve"><span aria-hidden="true">✓</span> Approve</span></p>
+              </div>
+            </div>
+          </div>
+          <p className="why-sol-link"><a href="/why-solana">Why we build on Solana, and how venues pay for orders →</a></p>
+        </div>
+      </section>
+
       <section className="block" id="compare" data-group="how">
         <div className="wrap">
           <div className="sec-head">
@@ -258,7 +314,7 @@ export function Home() {
             <ul className="ways">
               <li><b>Real prices, virtual money</b><span>Practice mode follows the live market, so you see how your idea would really have done.</span></li>
               <li><b>We ask every time</b><span>With real money, nothing goes out until you answer “Buy as is?”</span></li>
-              <li><b>Your wallet, your assets</b><span>Sign in with Privy and fund with USDC. What you buy stays in your wallet.</span></li>
+              <li><b>Your wallet, your assets</b><span>Connect your own Solana wallet, or log in with Google and get one. You sign every order, and what you buy stays in your wallet.</span></li>
             </ul>
           </div>
           <div className="frame receipt" aria-label="Example call receipt">
