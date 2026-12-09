@@ -152,7 +152,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           ) : auth.configured ? (
             <button className="btn btn-ink" onClick={auth.login}>Log in</button>
           ) : (
-            <span className="muted small">Login is off on this build. Set VITE_PRIVY_APP_ID.</span>
+            <span className="muted small">Practice money</span>
           )}
         </div>
       </nav>
