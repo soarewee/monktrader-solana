@@ -45,11 +45,8 @@ root.render(
         config={{
           // The account comes first: log in with Google or email, and takes and practice money stay with that account.
           // A wallet is connected to the account later, on the Wallet screen (linkWallet), so one person keeps one
-          // account. Logging in with a wallet still works for people who prefer it.
-          loginMethodsAndOrder: {
-            primary: ["google", "email"],
-            overflow: ["phantom", "solflare", "backpack", "metamask", "detected_solana_wallets"],
-          },
+          // account. There is no wallet login: it made a second account for the same person.
+          loginMethodsAndOrder: { primary: ["google", "email"] },
           appearance: {
             ...(skin === "solana"
               ? { theme: prefersDark ? "dark" : "light", accentColor: "#9945FF", logo: prefersDark ? "/brand/logo-dark.png" : "/logo.png" }

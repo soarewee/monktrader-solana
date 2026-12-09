@@ -143,7 +143,7 @@ function TradingWallet() {
       setNote({
         ok: false,
         text: code === "linked_to_another_user"
-          ? "That wallet already belongs to another Monktrader account (you logged in with it before). Log out and log in with that wallet, or pick another one."
+          ? "That wallet is already tied to another Monktrader account (from when wallet login existed). Pick another wallet, or ask us to free it up."
           : `The wallet wasn't connected (${code}). Try again.`,
       });
     },

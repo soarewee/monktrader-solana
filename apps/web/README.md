@@ -3,9 +3,9 @@
 The Monktrader web app. On 2026-11-25 the team decided on a web app with no native mobile app, following the
 main flow of Supertake. Where Supertake has "connect a brokerage account", we have a wallet deposit.
 
-Vite + React + TypeScript, with Privy for login: a user connects their own Solana wallet (Phantom, Solflare, Backpack)
-or logs in with Google or email and connects their wallet later. Real money always comes from a wallet they connected;
-Monktrader makes no wallet for them. They sign every order in that wallet. The same stack as
+Vite + React + TypeScript, with Privy for login: a user logs in with Google or email, then connects their own Solana
+wallet (Phantom, Solflare, Backpack, MetaMask) on the Wallet screen. There is no wallet login, and Monktrader makes no
+wallet for them; real money always comes from the wallet they connected. They sign every order in that wallet. The same stack as
 [`apps/backend/demo`](../backend/demo/). The look follows the Monktrader brand (cream, hood brown, outline ink).
 
 ## Running

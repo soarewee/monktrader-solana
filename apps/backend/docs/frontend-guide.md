@@ -36,7 +36,7 @@ import { toSolanaWalletConnectors } from "@privy-io/react-auth/solana";
 <PrivyProvider
   appId={import.meta.env.VITE_PRIVY_APP_ID}
   config={{
-    loginMethodsAndOrder: { primary: ["google", "email"], overflow: ["phantom", "solflare", "backpack", "metamask", "detected_solana_wallets"] },
+    loginMethodsAndOrder: { primary: ["google", "email"] },
     appearance: { walletChainType: "solana-only", walletList: ["phantom", "solflare", "backpack", "metamask", "detected_solana_wallets"] },
     externalWallets: { solana: { connectors: toSolanaWalletConnectors() } },
     embeddedWallets: { solana: { createOnLogin: "off" } },
@@ -46,7 +46,7 @@ import { toSolanaWalletConnectors } from "@privy-io/react-auth/solana";
 
 - **One person, one account.** The user logs in with Google or email; takes and practice money stay with that account.
   To trade from their own wallet they connect it to the same account on the Wallet screen (`useLinkAccount().linkWallet`,
-  Solana only). Logging in with a wallet also works, but that is a separate Privy user unless they link it.
+  Solana only). There is no wallet login: it made a separate Privy user for the same person.
 - **Real money needs the user's own Solana wallet** (Phantom, Solflare, Backpack, MetaMask's Solana account). No
   Privy embedded wallet is made, and one left over from earlier is ignored: nobody should have to fund a wallet a
   trading site they just met made for them. The backend (`pickSolanaWallet`) and the web (`solanaWalletOf`) apply
@@ -54,7 +54,7 @@ import { toSolanaWalletConnectors } from "@privy-io/react-auth/solana";
   asks them to connect it. Practice money needs no wallet.
 - Sign only with that wallet: the server builds every order with it as the fee payer. If it isn't connected in the
   browser, ask the user to connect it (`wallet_not_connected` in the web app).
-- Wallet login must be turned on in the Privy dashboard (Solana external wallets), next to Google and email.
+- Solana external wallets must be turned on in the Privy dashboard so linkWallet can connect them.
 - Automatic creation works only with Privy's default login modal. With a custom login UI, call the wallet creation
   function right after login.
 - Add the frontend origin (local `http://localhost:5173` / `3000`, deployed domain) to Privy's allowed domains.
