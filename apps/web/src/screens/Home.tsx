@@ -5,6 +5,7 @@ import { startTake } from "../lib/conversation";
 import { IDEAS } from "../lib/ideas";
 import { Link, navigate, useTitle } from "../lib/router";
 import { useTakes } from "../lib/store";
+import { stockIntent } from "./stockAccount";
 
 /**
  * Home, the first screen: what Monktrader is, with the take box on top. Typing a take starts it for real (→ /c/:id).
@@ -21,6 +22,11 @@ export function Home() {
   const go = (message: string, replace = false) => {
     const m = message.trim();
     if (!m) return;
+    const strategy = stockIntent(m);
+    if (strategy) {
+      navigate(`/stock/${strategy}`, replace);
+      return;
+    }
     const take = startTake(m);
     navigate(`/c/${take.id}`, replace);
   };
@@ -42,6 +48,7 @@ export function Home() {
             <p className="lede">Say what you believe. Monktrader turns it into positions across stocks, crypto and prediction markets.</p>
             <TakeBox id="take" onSubmit={go} rotate />
             <SampleChips />
+            <div className="stock-home-links"><Link to="/stock/earn">Earn with MU →</Link><Link to="/stock/short">Hold NVDAx, short NFLX →</Link></div>
             <p className="fine">Nothing is bought until you answer “Buy as is?”</p>
             {recent.length > 0 && (
               <div className="recent">

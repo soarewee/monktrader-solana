@@ -1,0 +1,34 @@
+.stock-screen { max-width: 900px; margin: 0 auto; display: grid; gap: 1.35rem; padding: .5rem 0 3rem; }
+.stock-screen > .btn, .stock-screen > .link-btn { justify-self: start; }
+.stock-heading { display: grid; justify-items: start; gap: .65rem; }
+.stock-heading p, .stock-panel small, .stock-step small, .stock-list-item small, .stock-actions small { color: var(--muted); }
+.stock-mode, .stock-step span { padding: .22rem .65rem; background: var(--surface, #eee6fb); color: var(--ink); border: 1px solid var(--line); border-radius: 999px; font-size: .8rem; font-weight: 650; }
+.stock-legs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .85rem; }
+.stock-step { display: grid; align-content: start; gap: .35rem; padding: 1.15rem; background: var(--card); border: 1px solid var(--line); border-radius: 15px; }
+.stock-step > div, .stock-line, .stock-list-item { display: flex; align-items: center; justify-content: space-between; gap: .65rem; }
+.stock-step img, .stock-list-item img { width: 32px; height: 32px; object-fit: contain; }
+.stock-step b { font-size: 1.2rem; margin-top: .45rem; }
+.stock-columns { display: grid; grid-template-columns: 1fr 1.1fr; gap: 1rem; }
+.stock-panel { display: grid; align-content: start; gap: .7rem; }
+.stock-panel h2 { margin-bottom: .3rem; }
+.stock-panel label { font-weight: 650; display: grid; gap: .28rem; }
+.stock-panel input, .stock-panel select { width: 100%; border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: .65rem .75rem; border-radius: 8px; font: inherit; }
+.stock-line { align-items: baseline; border-bottom: 1px solid var(--line); padding-bottom: .4rem; font-size: .9rem; }
+.stock-line strong { text-align: right; font-variant-numeric: tabular-nums; }
+.stock-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .8rem; }
+.stock-error { color: var(--loss, #a42542); }
+.stock-list-item { text-decoration: none; justify-content: flex-start; }
+.stock-list-item span { flex: 1; display: grid; }
+.stock-total { display: grid; gap: .2rem; }
+.stock-total strong { font-size: 2rem; font-variant-numeric: tabular-nums; }
+.stock-form { display: grid; gap: .75rem; padding-top: .8rem; }
+.stock-home-links { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; font-size: .88rem; margin: .75rem 0; }
+.stock-home-links a { color: var(--robe); font-weight: 650; }
+.stock-panel summary { cursor: pointer; font-weight: 650; }
+@media (max-width: 680px) {
+  .stock-columns, .stock-legs { grid-template-columns: 1fr; }
+  .stock-step { grid-template-columns: auto 1fr; align-items: center; gap: .3rem 1rem; }
+  .stock-step > div { grid-row: span 2; flex-direction: column; }
+  .stock-step b { margin: 0; }
+  .stock-screen { gap: .9rem; }
+}
