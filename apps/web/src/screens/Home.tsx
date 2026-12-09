@@ -314,7 +314,7 @@ export function Home() {
             <ul className="ways">
               <li><b>Real prices, virtual money</b><span>Practice mode follows the live market, so you see how your idea would really have done.</span></li>
               <li><b>We ask every time</b><span>With real money, nothing goes out until you answer “Buy as is?”</span></li>
-              <li><b>Your wallet, your assets</b><span>Connect your own Solana wallet, or log in with Google and get one. You sign every order, and what you buy stays in your wallet.</span></li>
+              <li><b>Your wallet, your assets</b><span>Log in with Google or email, then connect your own Solana wallet, or use the one made for you. You sign every order, and what you buy stays in your wallet.</span></li>
             </ul>
           </div>
           <div className="frame receipt" aria-label="Example call receipt">

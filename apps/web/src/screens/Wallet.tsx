@@ -1,9 +1,10 @@
+import { useLinkAccount } from "@privy-io/react-auth";
 import { useSignMessage, useSignTransaction, useWallets } from "@privy-io/react-auth/solana";
 import { getBase58Decoder } from "@solana/kit";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CopyButton, ErrorNote, Modal } from "../components/ui";
 import { ApiError, backend, explain } from "../lib/api";
-import { useAuth } from "../lib/auth";
+import { SOLANA_WALLETS, useAuth } from "../lib/auth";
 import { signedUsd } from "../lib/format";
 import { Link, query, useTitle } from "../lib/router";
 import { type Started, useWalletSigning } from "../lib/signing";
@@ -27,8 +28,8 @@ export function Wallet() {
     return (
       <div className="empty">
         <h1>Your wallet</h1>
-        <p className="muted">Connect your Solana wallet (Phantom, Solflare, Backpack) or log in with Google or email to trade with real money. Practice money works without any of this.</p>
-        <button className="btn btn-ink" onClick={auth.login}>Connect wallet or log in</button>
+        <p className="muted">Log in with Google or email so your takes stay with you, then connect your own Solana wallet (Phantom, Solflare, Backpack, MetaMask) to trade with real money. Practice money works without a wallet.</p>
+        <button className="btn btn-ink" onClick={auth.login}>Log in</button>
       </div>
     );
   }
@@ -65,7 +66,8 @@ function WalletSetup() {
   useEffect(() => {
     // Privy creates a new user's Solana wallet after login; fetching before that showed "no wallets" for a moment.
     if (auth.walletsReady) void refresh();
-  }, [refresh, auth.walletsReady]);
+    // The wallet changes when the user connects their own: read its balance and stage again.
+  }, [refresh, auth.walletsReady, auth.solAddress]);
 
   const idx = ob ? STEPS.findIndex((s) => s.stage === ob.stage) : -1;
 
@@ -76,6 +78,8 @@ function WalletSetup() {
         <p className="lede">Set this up once to trade with real money. Practice money works without it.</p>
         {back && <Link to={back} className="link-btn">← Back to your take</Link>}
       </header>
+
+      <TradingWallet />
 
       {loadErr && <p className="note note-bad">{loadErr} <button className="link-btn" onClick={refresh}>Try again</button></p>}
       {!ob && !loadErr && <p className="muted">Checking your wallet…</p>}
@@ -119,6 +123,57 @@ function WalletSetup() {
         return null;
     }
   }
+}
+
+const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
+const WALLET_NAME: Record<string, string> = { phantom: "Phantom", solflare: "Solflare", backpack: "Backpack", metamask: "MetaMask" };
+
+/**
+ * Which wallet real money trades from, and connecting the user's own wallet to this account (Privy linkWallet). The
+ * account stays the same, so takes and practice money stay with it. A wallet the user connected wins over the Privy
+ * wallet made on login (backend: pickSolanaWallet; web: solanaWalletOf).
+ */
+function TradingWallet() {
+  const auth = useAuth();
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const { linkWallet } = useLinkAccount({
+    onSuccess: () => setNote({ ok: true, text: "Connected. Real money now trades from this wallet, and you sign every order in it." }),
+    onError: (code) => {
+      if (code === "exited_link_flow") return;
+      setNote({
+        ok: false,
+        text: code === "linked_to_another_user"
+          ? "That wallet already belongs to another Monktrader account (you logged in with it before). Log out and log in with that wallet, or pick another one."
+          : `The wallet wasn't connected (${code}). Try again.`,
+      });
+    },
+  });
+  const connect = () => {
+    setNote(null);
+    linkWallet({ walletChainType: "solana-only", walletList: SOLANA_WALLETS, description: "Connect the Solana wallet you want to trade from. You'll sign every order in it." });
+  };
+  const own = !!auth.solClient;
+  return (
+    <section className="card stack-sm">
+      <div className="row-between">
+        <h2>Trading wallet</h2>
+        <button className={`btn btn-sm ${own ? "btn-line" : "btn-ink"}`} onClick={connect}>{own ? "Connect another wallet" : "Connect your own wallet"}</button>
+      </div>
+      {auth.solAddress ? (
+        <p>
+          <b>{own ? (WALLET_NAME[auth.solClient!] ?? auth.solClient) : "Monktrader wallet"}</b>{" "}
+          <code className="mono small">{short(auth.solAddress)}</code> <CopyButton text={auth.solAddress} />
+          <span className="muted small block">{own ? "Your own wallet. You sign every order in it." : "Made for you when you logged in. Connect your own wallet to trade from it instead."}</span>
+        </p>
+      ) : (
+        <p className="muted small">No Solana wallet yet. Connect your own wallet.</p>
+      )}
+      {own && auth.privyWallet && auth.privyWallet !== auth.solAddress && (
+        <p className="fine">Money in your Monktrader wallet ({short(auth.privyWallet)}) is still yours, but orders now come from your own wallet.</p>
+      )}
+      {note && <p className={`note ${note.ok ? "note-ok" : "note-bad"}`}>{note.text}</p>}
+    </section>
+  );
 }
 
 /** The terms in a scroll box; the box must be scrolled to the end before the checkbox unlocks. */

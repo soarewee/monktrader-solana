@@ -1,5 +1,6 @@
 import { usePrivy } from "@privy-io/react-auth";
 import { useWallets } from "@privy-io/react-auth/solana";
+import type { WalletListEntry } from "@privy-io/react-auth";
 import { createContext, useCallback, useContext, useMemo, useRef } from "react";
 
 /**
@@ -13,6 +14,10 @@ export interface Auth {
   label: string;
   /** The Solana wallet the user trades from: one they connected, or the Privy wallet made for them (solanaWalletOf). */
   solAddress?: string;
+  /** Set when solAddress is a wallet the user connected (e.g. "phantom"); unset for the Privy wallet. */
+  solClient?: string;
+  /** The Privy wallet made on login, when the user also has one (money left there isn't traded once a wallet is connected). */
+  privyWallet?: string;
   /** Privy has finished loading the user's wallets. Wallet-dependent screens wait for it before their first fetch. */
   walletsReady: boolean;
   login(): void;
@@ -51,6 +56,9 @@ export function DevAuthProvider({ user, children }: { user: string; children: Re
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
+/** Solana wallets offered at login and when connecting a wallet to an account. MetaMask connects its Solana account. */
+export const SOLANA_WALLETS: WalletListEntry[] = ["phantom", "solflare", "backpack", "metamask", "detected_solana_wallets"];
+
 type LinkedWallet = { type: string; address?: string; chainType?: string; walletClientType?: string; connectorType?: string; latestVerifiedAt?: Date | null };
 const isEmbedded = (a: LinkedWallet) => a.walletClientType === "privy";
 
@@ -58,11 +66,11 @@ const isEmbedded = (a: LinkedWallet) => a.walletClientType === "privy";
  * Same rule as the backend (apps/backend/src/signers/privy.ts, pickSolanaWallet): a Solana wallet the user connected
  * wins, the latest one they signed in with; otherwise the Privy wallet made on login.
  */
-export function solanaWalletOf(accounts: readonly { type: string }[]): { address: string; external: boolean } | undefined {
+export function solanaWalletOf(accounts: readonly { type: string }[]): { address: string; external: boolean; client?: string } | undefined {
   const sol = (accounts as LinkedWallet[]).filter((a) => a.type === "wallet" && a.chainType === "solana" && a.address);
   const time = (a: LinkedWallet) => (a.latestVerifiedAt ? new Date(a.latestVerifiedAt).getTime() : 0);
   const external = sol.filter((a) => !isEmbedded(a)).sort((a, b) => time(b) - time(a))[0];
-  if (external) return { address: external.address!, external: true };
+  if (external) return { address: external.address!, external: true, client: external.walletClientType };
   const embedded = sol.find(isEmbedded);
   return embedded ? { address: embedded.address!, external: false } : undefined;
 }
@@ -78,8 +86,9 @@ export function PrivyAuthProvider({ children }: { children: React.ReactNode }) {
   const getToken = useCallback(() => tokenRef.current(), []);
   const value = useMemo<Auth>(() => {
     const sol = user ? solanaWalletOf(user.linkedAccounts) : undefined;
+    const privyWallet = (user?.linkedAccounts as LinkedWallet[] | undefined)?.find((a) => a.type === "wallet" && a.chainType === "solana" && isEmbedded(a))?.address;
     const label = user?.email?.address ?? user?.google?.email ?? (sol ? `${sol.address.slice(0, 6)}…${sol.address.slice(-4)}` : "Account");
-    return { configured: true, ready, authenticated, label, solAddress: sol?.address, walletsReady, login: () => login(), logout, getToken };
+    return { configured: true, ready, authenticated, label, solAddress: sol?.address, solClient: sol?.external ? sol.client : undefined, privyWallet, walletsReady, login: () => login(), logout, getToken };
   }, [ready, authenticated, user, walletsReady, login, logout, getToken]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

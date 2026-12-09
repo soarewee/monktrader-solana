@@ -6,6 +6,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { API_URL, PRIVY_APP_ID } from "./lib/api";
+import { SOLANA_WALLETS } from "./lib/auth";
 import { DevAuthProvider, NoAuthProvider, PrivyAuthProvider } from "./lib/auth";
 import { applySkin } from "./lib/skin";
 import "./style.css";
@@ -34,21 +35,27 @@ const root = createRoot(document.getElementById("root")!);
 /** Local development only: log in as this user against a backend with AUTH_MODE=dev (see DevAuthProvider). */
 const DEV_USER = ((import.meta.env.VITE_DEV_USER as string | undefined) ?? "").trim();
 
-// Users connect their own Solana wallet (Phantom, Solflare, Backpack, …) or log in with Google or email. Only a user
-// without a wallet gets a Privy wallet made for them. Either way they sign every order themselves.
+// A user without their own wallet gets a Privy wallet made for them; a user who connects one (Phantom, Solflare,
+// Backpack, MetaMask's Solana account) trades from it. Either way they sign every order themselves.
 root.render(
   <StrictMode>
     {PRIVY_APP_ID ? (
       <PrivyProvider
         appId={PRIVY_APP_ID}
         config={{
-          loginMethods: ["wallet", "google", "email"],
+          // The account comes first: log in with Google or email, and takes and practice money stay with that account.
+          // A wallet is connected to the account later, on the Wallet screen (linkWallet), so one person keeps one
+          // account. Logging in with a wallet still works for people who prefer it.
+          loginMethodsAndOrder: {
+            primary: ["google", "email"],
+            overflow: ["phantom", "solflare", "backpack", "metamask", "detected_solana_wallets"],
+          },
           appearance: {
             ...(skin === "solana"
               ? { theme: prefersDark ? "dark" : "light", accentColor: "#9945FF", logo: prefersDark ? "/brand/logo-dark.png" : "/logo.png" }
               : { theme: "light", accentColor: "#874A26", logo: "/logo.png" }),
             walletChainType: "solana-only",
-            walletList: ["phantom", "solflare", "backpack", "detected_solana_wallets"],
+            walletList: SOLANA_WALLETS,
           },
           externalWallets: { solana: { connectors: toSolanaWalletConnectors() } },
           embeddedWallets: { solana: { createOnLogin: "users-without-wallets" } },

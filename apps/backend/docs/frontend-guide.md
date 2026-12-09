@@ -27,7 +27,7 @@ screen is gone.
   them and posts the signatures back. There is nothing to delegate.
 - Every amount is USD, every response is JSON.
 
-## 2. Privy setup (connect a wallet, or log in with Google/email)
+## 2. Privy setup (account first, then connect a wallet)
 
 ```tsx
 import { PrivyProvider } from "@privy-io/react-auth";
@@ -36,16 +36,19 @@ import { toSolanaWalletConnectors } from "@privy-io/react-auth/solana";
 <PrivyProvider
   appId={import.meta.env.VITE_PRIVY_APP_ID}
   config={{
-    loginMethods: ["wallet", "google", "email"],
-    appearance: { walletChainType: "solana-only", walletList: ["phantom", "solflare", "backpack", "detected_solana_wallets"] },
+    loginMethodsAndOrder: { primary: ["google", "email"], overflow: ["phantom", "solflare", "backpack", "metamask", "detected_solana_wallets"] },
+    appearance: { walletChainType: "solana-only", walletList: ["phantom", "solflare", "backpack", "metamask", "detected_solana_wallets"] },
     externalWallets: { solana: { connectors: toSolanaWalletConnectors() } },
     embeddedWallets: { solana: { createOnLogin: "users-without-wallets" } },
   }}
 >
 ```
 
-- **The user trades from their own Solana wallet.** A wallet they connected (Phantom, Solflare, Backpack, …) wins; a
-  user who logged in with Google or email gets a Privy wallet made for them. The backend (`pickSolanaWallet`) and the
+- **One person, one account.** The user logs in with Google or email; takes and practice money stay with that account.
+  To trade from their own wallet they connect it to the same account on the Wallet screen (`useLinkAccount().linkWallet`,
+  Solana only). Logging in with a wallet also works, but that is a separate Privy user unless they link it.
+- **The user trades from their own Solana wallet when they connected one** (Phantom, Solflare, Backpack, MetaMask's
+  Solana account); otherwise from the Privy wallet made on login. The backend (`pickSolanaWallet`) and the
   web (`solanaWalletOf`) apply the same rule: the connected wallet they signed in with last, otherwise the Privy one.
   Without any Solana wallet: `404 no_wallets`.
 - Sign only with that wallet: the server builds every order with it as the fee payer. If it isn't connected in the
