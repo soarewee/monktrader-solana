@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useMemo, useRef } from "react";
  * (home, chat with the demo agent, explore), and anything that needs a token says login is off.
  */
 export interface Auth {
+  accountId?: string;
   configured: boolean;
   ready: boolean;
   authenticated: boolean;
@@ -44,7 +45,7 @@ export function NoAuthProvider({ children }: { children: React.ReactNode }) {
  */
 export function DevAuthProvider({ user, children }: { user: string; children: React.ReactNode }) {
   const value = useMemo<Auth>(
-    () => ({ ...NoAuth, configured: true, authenticated: true, label: `${user} (local)`, getToken: async () => `dev:${user}` }),
+    () => ({ ...NoAuth, configured: true, authenticated: true, accountId: user, label: `${user} (local)`, getToken: async () => `dev:${user}` }),
     [user],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
@@ -65,7 +66,7 @@ export function PrivyAuthProvider({ children }: { children: React.ReactNode }) {
       (a) => a.type === "wallet" && (a as { chainType?: string }).chainType === "solana" && (a as { walletClientType?: string }).walletClientType === "privy",
     ) as { address?: string } | undefined;
     const label = user?.email?.address ?? user?.google?.email ?? (embedded ? `${embedded.address.slice(0, 6)}…${embedded.address.slice(-4)}` : "Account");
-    return { configured: true, ready, authenticated, label, solAddress: sol?.address, walletsReady, login: () => login(), logout, getToken };
+    return { configured: true, ready, authenticated, accountId: user?.id, label, solAddress: sol?.address, walletsReady, login: () => login(), logout, getToken };
   }, [ready, authenticated, user, wallets, walletsReady, login, logout, getToken]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
