@@ -187,7 +187,6 @@
     --on-ink: #16100B;
     --long: #6CC28F; --short: #EE8A72; --predict: #8DADF0; --deposit: #D9B56E;
     --b1: #F6E8D4; --b2: #D08A5A; --b3: #E2AE5C; --b4: #A8AE7A; --b5: #8FA6C6; --cash: #5A4A3A;
-    --logo-filter: invert(1) sepia(.15);
     color-scheme: dark;
   }
 }
@@ -200,3 +199,10 @@ html:has(> body.landing) { scroll-behavior: smooth; -webkit-tap-highlight-color:
 body.landing { margin: 0; }
 body.landing::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--paper); }
 @media (min-width: 1024px) { body.landing { padding-left: 272px; } }
+
+/* Keep the brand artwork in color on both themes. Only the lettering changes on dark surfaces. */
+@media (prefers-color-scheme: dark) {
+  :is(.brand, .drawer-brand, .demo-bar, .foot-top, .nav-logo, .site-drawer-brand) > img {
+    content: url("/brand/logo-dark.png");
+  }
+}

@@ -60,7 +60,6 @@ html[data-skin="solana"] .landing {
     --t4: radial-gradient(90% 120% at 100% 100%, #14F195 0%, transparent 60%), radial-gradient(80% 110% at 0% 0%, #19A7E0 0%, transparent 62%), #1B1630;
     --t5: radial-gradient(100% 120% at 50% 0%, #9945FF 0%, transparent 62%), radial-gradient(80% 100% at 50% 100%, #14F195 0%, transparent 58%), #1B1630;
     --t6: radial-gradient(90% 120% at 0% 0%, #14F195 0%, transparent 58%), radial-gradient(80% 110% at 100% 100%, #DC1FFF 0%, transparent 62%), #1B1630;
-    --logo-filter: invert(1);
     color-scheme: dark;
   }
 }

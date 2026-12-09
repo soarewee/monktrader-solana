@@ -45,7 +45,7 @@ root.render(
           loginMethods: ["wallet", "google", "email"],
           appearance: {
             ...(skin === "solana"
-              ? { theme: prefersDark ? "dark" : "light", accentColor: "#9945FF", logo: "/logo.png" }
+              ? { theme: prefersDark ? "dark" : "light", accentColor: "#9945FF", logo: prefersDark ? "/brand/logo-dark.png" : "/logo.png" }
               : { theme: "light", accentColor: "#874A26", logo: "/logo.png" }),
             walletChainType: "solana-only",
             walletList: ["phantom", "solflare", "backpack", "detected_solana_wallets"],

@@ -34,7 +34,6 @@
     --long: #6CC28F; --short: #EE8A72; --predict: #8DADF0; --warn: #D9B56E;
     --b1: #F6E8D4; --b2: #D08A5A; --b3: #E2AE5C; --b4: #A8AE7A; --b5: #8FA6C6; --b6: #C98A9E;
     --gain: #57AC82; --loss: #EC6D3D; --series: #D08A5A;
-    --logo-filter: invert(1) sepia(.15);
     color-scheme: dark;
   }
 }
