@@ -1,6 +1,7 @@
 import "../../landing.css";
 import "./home.css";
 import { useEffect, useState } from "react";
+import PaperDefiDemo from "../components/PaperDefiDemo";
 import { startTake } from "../lib/conversation";
 import { IDEAS } from "../lib/ideas";
 import { Link, navigate, useTitle } from "../lib/router";
@@ -9,7 +10,7 @@ import { useTakes } from "../lib/store";
 /**
  * Home, the first screen: what Monktrader is, with the take box on top. Typing a take starts it for real (→ /c/:id).
  * The "Try" chips only play a sample conversation on the right; the "Try this take" cards start a real take.
- * Returning visitors also see their recent takes under the box. Styles: /landing.css (shared) and ./home.css.
+ * Returning visitors also see their recent takes under the box. Styles: /landing.css and ./home.css.
  */
 export function Home() {
   useTitle("");
@@ -25,10 +26,11 @@ export function Home() {
     navigate(`/c/${take.id}`, replace);
   };
 
-  // A link elsewhere (the partner page, a shared link) can hand over a take as ?take=… ; start it straight away.
+  // A shared link can open a take directly or jump to a Home section.
   useEffect(() => {
     const handed = new URLSearchParams(location.search).get("take");
     if (handed) go(handed.slice(0, 500), true);
+    else if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -37,12 +39,13 @@ export function Home() {
       <section className="hero">
         <div className="wrap">
           <div className="hero-copy">
-            <p className="eyebrow hero-eyebrow">Vibe investing <a className="built-on" href="/why-solana"><img src="/logos/solana-mark.svg" alt="" width={14} height={14} />Built on Solana</a></p>
+            <p className="eyebrow hero-eyebrow">Vibe investing <a className="built-on" href="#why-solana"><img src="/logos/solana-mark.svg" alt="" width={14} height={14} />Built on Solana</a></p>
             <h1>Your idea. <span className="robe">Your next move.</span></h1>
             <p className="lede">Say what you believe. Monktrader turns it into positions across stocks, crypto and prediction markets.</p>
             <TakeBox id="take" onSubmit={go} rotate />
             <SampleChips />
             <p className="fine">Nothing is bought until you answer “Buy as is?”</p>
+            <a className="demo-jump" href="#paper-defi">Try Kamino &amp; Meteora with paper money →</a>
             {recent.length > 0 && (
               <div className="recent">
                 <p className="eyebrow">Pick up where you left off</p>
@@ -61,6 +64,40 @@ export function Home() {
             )}
           </div>
           <SampleChat onBuild={go} />
+        </div>
+      </section>
+
+      <section className="block" id="why-solana" data-group="why-solana" aria-labelledby="solana-heading">
+        <div className="wrap">
+          <div className="sec-head">
+            <p className="eyebrow">Why Solana</p>
+            <h2 id="solana-heading">Keep the stock. Put it to work.</h2>
+            <p>On Solana, a tokenized stock can be collateral for a USDC loan or one side of a liquidity pool. Try both with practice money.</p>
+          </div>
+          <PaperDefiDemo />
+          <div className="stock-practice-links">
+            <h3>Start with shares you already hold</h3>
+            <p>These practice baskets start with their own simulated shares. Review the loan, change market prices, then repay it.</p>
+            <div>
+              <Link to="/stock/earn">Borrow against MU and lend USDC →</Link>
+              <Link to="/stock/short">Hold NVIDIA, short Netflix →</Link>
+            </div>
+          </div>
+          <div className="faq solana-notes">
+            <details>
+              <summary>How does one basket reach several markets?</summary>
+              <p>One Solana wallet can hold stock tokens, swap through Jupiter, trade perps on Phoenix and deposit USDC on Kamino. Those assets share a ledger, so moving from a stock position to a loan or a pool takes no bridge.</p>
+            </details>
+            <details>
+              <summary>Why build for retail traders on Solana?</summary>
+              <p>Small trades and after-hours activity fit an idea split across several positions. Allium reported a $29 median onchain real-world asset trade on Solana and found that 63% of stock-token volume traded outside US market hours in the year to August 18, 2026. <a href="https://www.allium.so/reports/solana-rwa-ecosystem">Read the Allium report</a>.</p>
+              <p>The Solana Foundation’s <a href="https://www.frontiertraders.com/">Frontier Traders</a> program brings traders to venues across the chain. Its <a href="https://solana.com/request-for-startups">Request for Startups</a> also calls for wallet-based financial assistants and onchain trading apps.</p>
+            </details>
+            <details>
+              <summary>How do venues pay for an order?</summary>
+              <p>Monktrader compares quotes first. A sponsor can receive a leg only if its route matches the best available cost. The basket names the sponsor and shows what the user gets back. Venues pay on filled volume attributed to their referral or builder code.</p>
+            </details>
+          </div>
         </div>
       </section>
 
@@ -208,62 +245,6 @@ export function Home() {
         </div>
       </section>
 
-      <section className="block" id="solana" data-group="how">
-        <div className="wrap">
-          <div className="sec-head">
-            <p className="eyebrow">Built on Solana · Example</p>
-            <h2>Keep the stock. Put it to work.</h2>
-            <p>Perps, predictions, stocks, swaps and deposits sit on the same chain, so one wallet and one USDC balance reach all of them. One take, one basket, and you sign it once.</p>
-          </div>
-          <div className="one-chain" aria-label="What one chain means for you">
-            <span><b>1</b> wallet</span><span><b>1</b> USDC balance</span><span><b>1</b> approval</span><span><b>0</b> bridges</span>
-          </div>
-          <div className="frame loopcard" aria-label="Example: a loop backed by tokenized Micron stock">
-            <span className="loop-ask">“Keep my Micron, but make it earn.”</span>
-            <ol className="loop">
-              <li>
-                <span className="top"><img src="/logos/assets/mu.svg" alt="" width={36} height={36} /><span className="pill pill-soft">Collateral</span></span>
-                <b><span className="n">1</span>Deposit MU</b>
-                <small>Tokenized Micron from Backpack goes into Kamino’s Backpack Market.</small>
-              </li>
-              <li>
-                <span className="top"><img src="/logos/usdc.png" alt="" width={36} height={36} /><span className="pill pill-short">Borrow</span></span>
-                <b><span className="n">2</span>Borrow USDC</b>
-                <small>Against the MU, kept well under the limit.</small>
-              </li>
-              <li>
-                <span className="top"><img src="/logos/kamino.png" alt="" width={36} height={36} /><span className="pill pill-deposit">Deposit</span></span>
-                <b><span className="n">3</span>Earn on the USDC</b>
-                <small>Into Kamino’s USDC lending. The MU stays yours.</small>
-              </li>
-            </ol>
-            <div className="loop-back"><span className="lb"><span>↺ Or loop: buy more MU, deposit again</span></span></div>
-            <div className="loop-foot">
-              <div className="box">
-                <p className="eyebrow">With $1,000 of MU</p>
-                <div className="row"><span>Collateral, still yours</span><span className="mono">$1,000 MU</span></div>
-                <div className="row"><span>Borrowed at 35%</span><span className="mono">$350 USDC</span></div>
-                <div className="row"><span>Deposited on Kamino</span><span className="mono">$350 USDC</span></div>
-                <div className="row total"><span>You keep</span><span className="mono">MU + rate spread</span></div>
-              </div>
-              <div className="box">
-                <p className="eyebrow">Your idea, on Solana</p>
-                <b>“Long NVIDIA, short Netflix, without selling.”</b>
-                <div className="chain">
-                  <span><img src="/logos/assets/nvda.svg" alt="" width={28} height={28} />NVDAx as collateral on Kamino xStocks<span className="pill pill-soft">Collateral</span></span>
-                  <span className="down" aria-hidden="true">↓</span>
-                  <span><img src="/logos/usdc.png" alt="" width={28} height={28} />Borrow USDC<span className="pill pill-short">Borrow</span></span>
-                  <span className="down" aria-hidden="true">↓</span>
-                  <span><img src="/logos/assets/nflx.svg" alt="" width={28} height={28} />Short NFLX perp on Phoenix<span className="pill pill-short">Short</span></span>
-                </div>
-                <p className="one-tap"><span className="fine">One chain, one approval</span><span className="approve"><span aria-hidden="true">✓</span> Approve</span></p>
-              </div>
-            </div>
-          </div>
-          <p className="why-sol-link"><a href="/why-solana">Why we build on Solana, and how venues pay for orders →</a></p>
-        </div>
-      </section>
-
       <section className="block" id="compare" data-group="how">
         <div className="wrap">
           <div className="sec-head">
@@ -365,7 +346,7 @@ export function Home() {
               <a href="#how" onClick={jump("how")}>How it works</a>
               <a href="#features" onClick={jump("features")}>Features</a>
               <a href="#faq" onClick={jump("faq")}>FAQ</a>
-              <a href="/why-solana">Why Solana</a>
+              <a href="#why-solana">Why Solana</a>
               <a href="#terms">Terms</a>
               <a href="#privacy">Privacy</a>
             </nav>
@@ -562,16 +543,22 @@ function SampleChips() {
 
 type Line = { kind: "user" | "ai" | "think" | "basket"; text?: string };
 
+function sampleLines(s: Sample): Line[] {
+  const lines: Line[] = [{ kind: "user", text: s.say }, { kind: "ai", text: s.reply }];
+  if (s.answer) lines.push({ kind: "user", text: s.answer });
+  return [...lines, { kind: "basket" }];
+}
+
 function SampleChat({ onBuild }: { onBuild: (text: string) => void }) {
   const { key, run } = usePlaying();
   const s = SAMPLES[key];
-  const [lines, setLines] = useState<Line[]>([]);
+  // Render the initial basket on the first paint so fragment links below the hero stay in place.
+  const [lines, setLines] = useState<Line[]>(() => sampleLines(s));
 
   useEffect(() => {
-    const user: Line = { kind: "user", text: s.say };
-    const ai: Line = { kind: "ai", text: s.reply };
-    const answer: Line[] = s.answer ? [{ kind: "user", text: s.answer }] : [];
-    const full: Line[] = [user, ai, ...answer, { kind: "basket" }];
+    const full = sampleLines(s);
+    const [user, ai] = full;
+    const answer = full.slice(2, -1);
     // The first sample is shown whole; one picked from the chips plays out like a conversation.
     if (run === 0 || reduceMotion()) { setLines(full); return; }
     const think: Line = { kind: "think" };

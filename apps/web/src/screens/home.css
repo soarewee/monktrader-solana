@@ -303,49 +303,15 @@
 html[data-skin="solana"] .landing .fx-chip.on,
 html[data-skin="solana"] .landing .fx-seg .on { background: #7C35F0; border-color: #7C35F0; color: #FFFFFF; }
 
-/* "Keep the stock. Put it to work." (#solana), moved from why-solana.html where the same card first appeared. */
-.landing {
-  .built-on { text-decoration: none; }
-  .one-chain { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 1.5rem; }
-  .one-chain span { font: 600 .78rem/1 var(--mono); letter-spacing: .03em; padding: .55rem .8rem; border-radius: 999px; background: var(--skin); color: var(--ink); }
-  .one-chain span b { color: var(--robe); }
-  .loopcard { padding: clamp(1.2rem, 3vw, 1.8rem); display: grid; gap: 1.3rem; container-type: inline-size; }
-  .loop-ask { justify-self: end; background: var(--ink); color: var(--on-ink); font-size: .95rem; font-weight: 600; line-height: 1.3; padding: .65rem 1rem; border-radius: 14px 14px 4px 14px; }
-  .loop { list-style: none; margin: 0; padding: 0; display: grid; gap: .9rem; }
-  .loop li { position: relative; display: grid; gap: .45rem; align-content: start; padding: 1rem 1.05rem; background: var(--paper); border: 1px solid var(--line-strong); border-radius: 12px; min-width: 0; }
-  .loop .top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
-  .loop .top img { width: 36px; height: 36px; border-radius: 50%; object-fit: contain; background: #fff; box-shadow: 0 0 0 2px var(--card), 0 0 0 3px var(--line-strong); }
-  .loop li b { font-size: 1.02rem; line-height: 1.25; }
-  .loop li small { font-size: .82rem; line-height: 1.4; color: var(--muted); }
-  .loop .n { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; margin-right: .4rem; background: var(--ink); color: var(--on-ink); font: 600 .72rem/1 var(--mono); vertical-align: 1px; }
-  .loop-back { display: block; }
-  .loop-back .lb { display: block; border: 1.5px dashed var(--robe); border-radius: 10px; padding: .55rem .8rem; color: var(--robe); font-weight: 600; font-size: .84rem; text-align: center; }
-  @container (min-width: 600px) {
-    .loop { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem; }
-    .loop li:not(:last-child)::after { content: "→"; position: absolute; top: 50%; right: -1.45rem; transform: translateY(-50%); color: var(--robe); font-weight: 700; }
-    .loop-back { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 2rem; margin-top: -1.3rem; padding-bottom: .9rem; }
-    .loop-back .lb { grid-column: 1 / 3; margin-inline: calc((100% - 2rem) / 4); position: relative; height: 36px; padding: 0; border: 2px dashed var(--robe); border-top: 0; border-radius: 0 0 16px 16px; }
-    .loop-back .lb::before { content: ""; position: absolute; left: -7px; top: -8px; border: 6px solid transparent; border-top: 0; border-bottom: 9px solid var(--robe); }
-    .loop-back .lb span { position: absolute; left: 50%; bottom: 0; transform: translate(-50%, 50%); padding: 0 .6rem; background: var(--card); white-space: nowrap; }
-  }
-  .loop-foot { display: grid; gap: 1rem; }
-  @container (min-width: 600px) { .loop-foot { grid-template-columns: 1fr 1fr; } }
-  .loop-foot .box { border: 1px solid var(--line-strong); border-radius: 12px; padding: 1rem 1.1rem; display: grid; gap: .2rem; align-content: start; }
-  .loop-foot .eyebrow { margin-bottom: .4rem; }
-  .loop-foot .row { font-size: .88rem; }
-  .loop-foot .total { border-top: 1.5px solid var(--ink); font-weight: 700; }
-  .chain { display: grid; gap: .45rem; margin-top: .3rem; }
-  .chain > span { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: .6rem; padding: .5rem .7rem; border-radius: 10px; background: var(--paper); border: 1px solid var(--line); font-size: .85rem; line-height: 1.3; }
-  .chain img { width: 28px; height: 28px; border-radius: 50%; object-fit: contain; background: #fff; }
-  .chain .down { text-align: center; color: var(--robe); font-weight: 700; line-height: 1; padding: 0; border: 0; background: none; display: block; font-size: .9rem; }
-  .one-tap { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; }
-  .approve { background: var(--ink); color: var(--on-ink); border-radius: 999px; padding: .6rem 1.15rem; font-weight: 600; font-size: .92rem; box-shadow: 3px 3px 0 var(--robe); white-space: nowrap; }
-  .why-sol-link { margin-top: 1.4rem; font-weight: 600; }
+.landing .built-on { text-decoration: none; }
+.landing .demo-jump, .landing .stock-practice-links a {
+  color: var(--robe); font-weight: 650; text-underline-offset: .2em;
 }
-html[data-skin="solana"] .landing .loop-ask,
-html[data-skin="solana"] .landing .loop .n { background: #7C35F0; color: #FFFFFF; }
-html[data-skin="solana"] .landing .loop-foot .total { border-top-color: var(--frame-line); }
-html[data-skin="solana"] .landing .approve { box-shadow: 3px 3px 0 var(--shadow); }
+.landing .demo-jump { justify-self: start; }
+.landing .stock-practice-links { display: grid; gap: .6rem; margin: 2rem 0; }
+.landing .stock-practice-links p { color: var(--muted); max-width: 65ch; }
+.landing .stock-practice-links div { display: flex; gap: .6rem 1.5rem; flex-wrap: wrap; }
+.landing .solana-notes { max-width: none; }
 
 @keyframes take-flash {
   0%, 100% { box-shadow: 4px 4px 0 var(--robe); }

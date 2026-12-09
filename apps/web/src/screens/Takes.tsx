@@ -7,6 +7,7 @@ import { VENUE_NAMES, count, pct, railKind, shortDate, sideTag, signedPct, signe
 import { type BasketResult, type PositionResult, ago, basketTitle, isStale, liveResult, paperResults, recordLive, stoppedResults, useLivePositions, usePaperClosed, usePaperRows } from "../lib/performance";
 import { Link, useTitle } from "../lib/router";
 import { useTakes } from "../lib/store";
+import { StockTakeList } from "./StockPractice";
 import type { Take } from "../lib/types";
 
 export function Takes() {
@@ -56,10 +57,12 @@ export function Takes() {
         <h1>Your takes</h1>
         {auth.authenticated && <button className="link-btn" onClick={reload} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button>}
       </header>
+      <StockTakeList />
 
       {!auth.authenticated && (
         <div className="card stack-sm">
-          <p>{auth.configured ? "Log in to see how your takes are doing." : "Login is off on this build, so there are no positions to show."}</p>
+          <p>{auth.configured ? "Log in to see your account positions." : "Try a stock strategy with practice shares."}</p>
+          {!auth.configured && <Link to="/stock/choose" className="link-btn">Choose a stock strategy</Link>}
           {auth.configured && <button className="btn btn-ink" onClick={auth.login}>Log in</button>}
         </div>
       )}

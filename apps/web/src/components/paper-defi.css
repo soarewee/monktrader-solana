@@ -1,0 +1,39 @@
+.paper-defi {
+  display: grid;
+  gap: 1.25rem;
+  container: paper-defi / inline-size;
+  padding: clamp(1rem, 3vw, 2rem);
+  scroll-margin-top: 6rem;
+}
+.pd-header, .pd-choices, .pd-body, .pd-controls form, .pd-actions { display: grid; gap: 1rem; }
+.pd-header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; }
+.pd-header h3 { margin: .35rem 0 0; font-size: clamp(1.4rem, 3vw, 2rem); }
+.pd-cash { display: grid; font-variant-numeric: tabular-nums; }
+.pd-cash span, .pd-preview small, .pd-choices small { font-size: .8rem; color: var(--muted); }
+.pd-cash strong { font: 650 1.2rem/1.5 var(--mono); }
+.pd-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.pd-choices button {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; padding: .75rem; text-align: left;
+  background: var(--card); border: 1px solid var(--line-strong); border-radius: 12px; cursor: pointer;
+}
+.pd-choices button[aria-pressed="true"] { background: var(--skin); border-color: var(--robe); box-shadow: inset 0 0 0 1px var(--robe); }
+.pd-choices img { flex: none; border-radius: 50%; background: white; object-fit: contain; }
+.pd-choices button span, .pd-controls, .pd-field { display: grid; }
+.pd-controls { align-content: start; gap: .75rem; min-width: 0; }
+.pd-controls h4 { font: 750 1.25rem/1.25 var(--display); margin: 0; }
+.pd-controls > p, .pd-actions p { font-size: .9rem; line-height: 1.5; color: var(--muted); }
+.pd-field { gap: .3rem; font-size: .84rem; font-weight: 600; color: var(--ink); }
+.pd-field input, .pd-field select {
+  width: 100%; min-height: 44px; padding: .55rem .7rem; background: var(--card);
+  border: 1px solid var(--line-strong); border-radius: 8px; font: 500 1rem/1.25 var(--mono); color: var(--ink);
+}
+.pd-preview { min-width: 0; align-self: stretch; display: grid; align-content: start; padding: 1.1rem; border-radius: 12px; background: var(--paper); border: 1px solid var(--line); }
+.pd-value { margin: .5rem 0 .1rem; font: 800 clamp(1.7rem, 4vw, 2.5rem)/1.15 var(--display); }
+.pd-preview dl { display: grid; gap: .5rem; margin: 1rem 0; }
+.pd-preview dl div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .25rem .5rem; border-bottom: 1px solid var(--line); padding-bottom: .35rem; font-size: .87rem; }
+.pd-preview dd { margin: 0; font-family: var(--mono); }
+.pd-status { font-size: .88rem; font-weight: 600; color: var(--long); }
+.pd-status:empty { margin-top: -1.25rem; }
+@container paper-defi (min-width: 580px) {
+  .pd-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; }
+}

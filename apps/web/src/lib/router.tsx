@@ -1,9 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 
-/**
- * A tiny history router for the app's screens: /, /c/:id, /take/:id, /basket/:id, /takes, /wallet, /explore. /why-solana is a
- * separate HTML page (why-solana.html), so links to it are plain <a> tags, not <Link>.
- */
+/** History router for app screens. Home sections use ordinary fragment links. */
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
 window.addEventListener("popstate", notify);
@@ -11,7 +8,7 @@ window.addEventListener("popstate", notify);
 const current = () => location.pathname + location.search;
 
 export function navigate(to: string, replace = false) {
-  if (to === current()) return;
+  if (to === current() + location.hash) return;
   history[replace ? "replaceState" : "pushState"](null, "", to);
   window.scrollTo(0, 0);
   notify();

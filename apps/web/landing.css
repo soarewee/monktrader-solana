@@ -1,6 +1,4 @@
-/* Monktrader site styles, shared by Home (src/screens/Home.tsx, inside the app) and the Why Solana page (why-solana.html,
-   <body class="landing">). Everything sits under .landing so it never touches the app's own styles (src/style.css).
-   Layout: brand-cream ground from the logo, ink outlines with offset shadows, one live demo per page. */
+/* Landing styles are scoped to Home inside the app shell. */
 .landing {
   --paper: #FBF0DF;
   --card: #FFF8EE;
@@ -136,49 +134,7 @@
   .fade-in { animation: landing-up 300ms var(--ease-out) both; }
   @media (prefers-reduced-motion: reduce) { .fade-in { animation-name: landing-fade; } }
 
-  /* Top bar and side menu: only the partner page has these; inside the app, the app's own (Shell.tsx) take over. */
-  .nav { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: color-mix(in srgb, var(--paper) 90%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
-  .nav .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 64px; }
-  .nav-logo img { height: 26px; width: auto; display: block; filter: var(--logo-filter); }
-  .nav-links { display: none; gap: 1.6rem; font-size: .92rem; color: var(--muted); }
-  .nav-links a { text-decoration: none; }
-  .nav-links a[aria-current="page"] { color: var(--ink); }
-  @media (hover: hover) and (pointer: fine) { .nav-links a:hover { color: var(--ink); } }
-  .nav-cta { display: flex; gap: .5rem; }
-  .nav-cta .btn { min-height: 40px; padding: .55rem 1rem; font-size: .88rem; }
-  .nav-cta .btn-line { display: none; }
-  @media (min-width: 900px) { .nav-links { display: flex; } .nav-cta .btn-line { display: inline-flex; } }
-  .nav-start { display: flex; align-items: center; gap: .35rem; }
-  .nav-toggle { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin-left: -8px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ink); cursor: pointer; }
-  .nav-toggle { transition: transform 160ms var(--ease-out); }
-  .nav-toggle:active { transform: scale(.92); }
-  @media (hover: hover) and (pointer: fine) { .nav-toggle:hover { background: var(--skin); } }
 
-  /* A copy of the app's menu (src/style.css .drawer): slides out under 1024px, a fixed sidebar from 1024px. */
-  .site-scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, .35); opacity: 0; pointer-events: none; transition: opacity 200ms ease; z-index: 30; }
-  .site-drawer { position: fixed; inset: 0 auto 0 0; width: min(86vw, 320px); background: var(--card); border-right: 1.5px solid var(--ink); z-index: 31; transform: translateX(-102%); visibility: hidden; transition: transform 220ms var(--ease-drawer), visibility 220ms; display: flex; flex-direction: column; gap: 1.2rem; padding: calc(env(safe-area-inset-top, 0px) + 1rem) 1rem calc(env(safe-area-inset-bottom, 0px) + 1rem); overflow-y: auto; overscroll-behavior: contain; font-size: 1rem; line-height: 1.55; }
-  &.menu-open .site-scrim { opacity: 1; pointer-events: auto; }
-  /* Visible at once when opening, so focus can move into it; on closing it hides after the slide. Opening takes a
-     little longer than closing. */
-  &.menu-open .site-drawer { transform: none; visibility: visible; transition: transform 320ms var(--ease-drawer); }
-  @media (prefers-reduced-motion: reduce) { .site-drawer, &.menu-open .site-drawer { transition: none; } }
-  .site-drawer-brand { display: none; }
-  .site-drawer-brand img { height: 22px; width: auto; display: block; filter: var(--logo-filter); }
-  .site-new { background: var(--paper); border: 1px solid var(--line-strong); border-radius: 10px; padding: .7rem .9rem; font-weight: 600; text-decoration: none; color: var(--ink); transition: transform 160ms var(--ease-out), border-color 150ms ease; }
-  .site-new:active { transform: scale(.97); }
-  .site-group { display: grid; gap: .1rem; }
-  .site-group a { text-decoration: none; color: var(--ink); padding: .55rem .6rem; border-radius: 8px; }
-  .site-group a:active, .site-group a[aria-current="page"] { background: var(--skin); }
-  @media (hover: hover) and (pointer: fine) { .site-new:hover { border-color: var(--ink); } .site-group a:hover { background: var(--skin); } }
-  .site-group a[aria-current="page"] { font-weight: 600; }
-  .site-spacer { flex: 1; }
-  .site-account { display: flex; border-top: 1px solid var(--line); padding-top: 1rem; }
-  @media (min-width: 1024px) {
-    .nav-toggle, .site-scrim { display: none; }
-    .nav-logo { display: none; }
-    .site-drawer { transform: none; visibility: visible; width: 272px; border-right: 1px solid var(--line-strong); z-index: 10; }
-    .site-drawer-brand { display: block; padding: .25rem .4rem .5rem; }
-  }
 }
 @media (prefers-color-scheme: dark) {
   .landing {
@@ -193,16 +149,9 @@
 @keyframes landing-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes landing-fade { from { opacity: 0; } }
 
-/* When .landing is the whole page (why-solana.html). */
-html:has(> body.landing) { scroll-behavior: smooth; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
-@media (prefers-reduced-motion: reduce) { html:has(> body.landing) { scroll-behavior: auto; } }
-body.landing { margin: 0; }
-body.landing::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--paper); }
-@media (min-width: 1024px) { body.landing { padding-left: 272px; } }
-
 /* Keep the brand artwork in color on both themes. Only the lettering changes on dark surfaces. */
 @media (prefers-color-scheme: dark) {
-  :is(.brand, .drawer-brand, .demo-bar, .foot-top, .nav-logo, .site-drawer-brand) > img {
+  :is(.brand, .drawer-brand, .demo-bar, .foot-top) > img {
     content: url("/brand/logo-dark.png");
   }
 }

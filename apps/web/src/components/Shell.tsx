@@ -22,7 +22,7 @@ export function useIsDesktop() {
 
 /** Home's table of contents. Each id is the first section of a group; every section carries its group in
  *  `data-group` (screens/Home.tsx). Shown in the top bar on computers and at the top of the menu on phones. */
-const HOME_SECTIONS = [["why", "Why Monktrader"], ["how", "How it works"], ["features", "Features"], ["faq", "FAQ"]];
+const HOME_SECTIONS = [["why-solana", "Why Solana"], ["why", "Why Monktrader"], ["how", "How it works"], ["features", "Features"], ["faq", "FAQ"]];
 
 const scrollToSection = (id: string) =>
   document.getElementById(id)?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
@@ -140,8 +140,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           {[["/", "Home"], ["/takes", "Your takes"], ["/explore", "Explore markets"], ["/wallet", "Wallet"]].map(([to, label]) => (
             <Link key={to} to={to} className={`drawer-item ${here === to ? "on" : ""}`}>{label}</Link>
           ))}
-          {/* A separate HTML page (why-solana.html) with a copy of this menu. Change it there too when this changes. */}
-          <a href="/why-solana" className="drawer-item">Why Solana</a>
+          {here !== "/" && <a href="/#why-solana" className="drawer-item">Why Solana</a>}
         </div>
         <div className="drawer-account">
           {auth.authenticated ? (

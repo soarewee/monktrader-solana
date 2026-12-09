@@ -4,8 +4,12 @@
     { "source": "/app", "destination": "/", "permanent": true },
     { "source": "/app/:path*", "destination": "/:path*", "permanent": true },
     { "source": "/about", "destination": "/", "permanent": true },
-    { "source": "/partners", "destination": "/why-solana", "permanent": true },
-    { "source": "/partners.html", "destination": "/why-solana", "permanent": true }
+    { "source": "/whysolana", "destination": "/#why-solana", "permanent": true },
+    { "source": "/whysolana.html", "destination": "/#why-solana", "permanent": true },
+    { "source": "/why-solana", "destination": "/#why-solana", "permanent": true },
+    { "source": "/why-solana.html", "destination": "/#why-solana", "permanent": true },
+    { "source": "/partners", "destination": "/#why-solana", "permanent": true },
+    { "source": "/partners.html", "destination": "/#why-solana", "permanent": true }
   ],
   "rewrites": [
     { "source": "/api/:path*", "destination": "https://monktrader-solana-api.fly.dev/:path*" },
