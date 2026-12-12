@@ -5,7 +5,7 @@ later the orders go out across venues. The venues that receive the orders pay to
 
 ## Long Tail entry: Stock Risk Desk
 
-**Track:** Trading & Financial Markets · **Live:** https://monktrader-solana.vercel.app/desk · **Code:** [`apps/web/src/screens/Desk.tsx`](apps/web/src/screens/Desk.tsx), [`apps/web/api/desk/`](apps/web/api/desk/)
+**Track:** Trading & Financial Markets · **Live:** https://monktrader-solana-web.fly.dev/desk · **Code:** [`apps/web/src/screens/Desk.tsx`](apps/web/src/screens/Desk.tsx), [`apps/web/api/desk/`](apps/web/api/desk/)
 
 One tokenized stock is issued on several chains. TSLAx has contracts on Solana, Ethereum, BNB Chain, Arbitrum, Mantle
 and TON, and trades on centralized exchanges too. The Stock Risk Desk puts every copy side by side with CoinGecko data
@@ -75,8 +75,9 @@ The desk needs no wallet, login or other backend. [`.env.example`](apps/web/.env
 optional `SOLANA_RPC_URL` (defaults to the public mainnet RPC). Without a key the desk still runs on CoinGecko's keyless
 API, but onchain prices, pool candles and wallet balances are missing, and the page says which.
 
-On Vercel, the files in `apps/web/api/desk/` deploy as functions. Set `COINGECKO_API_KEY` and `COINGECKO_API_PLAN` in
-the project's environment variables.
+The live desk runs on Fly: the web image bundles the functions in `apps/web/api/desk/` into one Node process
+([`server/desk.ts`](apps/web/server/desk.ts)) beside nginx, which passes `/api/desk/*` to it. `COINGECKO_API_KEY` and
+`COINGECKO_API_PLAN` are Fly secrets. On Vercel the same files deploy as functions as they are.
 
 ### How CoinGecko API is used
 
