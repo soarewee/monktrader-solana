@@ -11,19 +11,20 @@ One tokenized stock is issued on several chains. TSLAx has contracts on Solana, 
 and TON, and trades on centralized exchanges too. The Stock Risk Desk puts every copy side by side with CoinGecko data
 and answers two questions with live mainnet data: **are the numbers right, and can you see the risk?**
 
-What it found on 12 Dec 2026, for TSLAx against CoinGecko's market price of $351.26: the Solana copy traded at $351.39
-(+0.04%) with $2.0M in pools. The Ethereum copy traded at $361.30 (+2.86%) with $2,018 in pools, and the BNB Chain copy
-at $367.48 (+4.62%) with $556. NVDAx, SPCXx and COINx looked the same: only Solana tracks the market within 0.2% with
-real depth behind it, and elsewhere the same stock is about 3 to 14% off in pools under $15,000. Solana isn't the
-cheapest place for every order, though. Later that day, a $1,000 TSLAx order came out about 0.02% cheaper on Bybit or
-Kraken (estimated, before their trading fees) than Jupiter's quote on Solana. From $10,000 up Jupiter on Solana filled
-best, and at $50,000 it paid $352.40 a share against Bybit's $352.85.
+What it found on 12 Dec 2026 at about 13:50 UTC (the screenshots below), for TSLAx against CoinGecko's market price of
+$352.21: the Solana copy traded at $353.01 (+0.23%) with $2.0M in pools. The Ethereum copy traded at $361.30 (+2.58%)
+with $2,018 in pools, and the BNB Chain copy at $367.48 (+4.34%) with $556. NVDAx, SPCXx and COINx looked the same
+that day: only Solana tracks the market within a fraction of a percent with real depth behind it, and elsewhere the
+same stock is about 3 to 14% off in pools under $15,000. Solana isn't the cheapest place for every order, though.
+Earlier that day, a $1,000 TSLAx order came out about 0.02% cheaper on Bybit or Kraken (estimated, before their
+trading fees) than Jupiter's quote on Solana. At 13:50 UTC Jupiter on Solana filled best at every size, and at $50,000
+it paid $352.71 a share against Bybit's $353.36.
 
 1. **Price check.** For every xStock Kamino lends against: CoinGecko's market price, CoinGecko's Solana DEX price and
    Kamino's oracle price side by side, with the gap between them. Kamino liquidates at its oracle price, so the gap is
    risk you won't see on a price chart. On weekends the oracle holds Friday's close while the tokens keep trading on
-   Solana. On Saturday 12 Dec 2026, Kamino's MSTRx oracle held $60.19 while CoinGecko's market price was about $62,
-   close to 3% higher.
+   Solana. On Saturday 12 Dec 2026, Kamino's MSTRx oracle held $60.19 while CoinGecko's market price was $62.64, so
+   the oracle sat 3.9% under the market.
 2. **Where to buy.** Every chain CoinGecko lists the stock's contract on, and its largest exchange markets, ranked by
    what an order of $1,000, $5,000, $10,000 or $50,000 would actually pay. Solana fills are live Jupiter quotes for the
    exact size; other chains are estimated from CoinGecko's pool liquidity and exchanges from CoinGecko's 2% order book
@@ -105,7 +106,7 @@ and pool results are Monktrader calculations from that data and are labelled as 
 - **Tokenized stocks are SPL tokens on Solana.** The desk keys everything by xStock mint (TSLAx is
   `XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB`): CoinGecko coins, DEX prices, Kamino reserves and Meteora pools.
 - **Solana is where the copies track the market.** The where-to-buy table shows it live: the Solana copy sits within
-  0.2% of CoinGecko's market price with about $2M in pools, while the Ethereum and BNB Chain copies sit several
+  a fraction of a percent of CoinGecko's market price with about $2M in pools, while the Ethereum and BNB Chain copies sit several
   percent off in pools of a few thousand dollars.
 - **Jupiter quotes for the real fill.** For the Solana row the server asks Jupiter's keyless quote API
   ([`api/_lib/jupiter.ts`](apps/web/api/_lib/jupiter.ts)) what buying the exact order size with USDC would get,
