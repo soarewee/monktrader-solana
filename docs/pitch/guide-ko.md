@@ -200,7 +200,7 @@ HTML을 고칠 때 쓰는 부품입니다. 모든 장이 같은 스타일을 쓰
 
 - 노션 v3 대본, 영어 덱 그림: https://app.notion.com/p/Monktrader-v3-AI-430d98b0292b81baad31f9eddc3b81ef
 - 노션 v3 대본, 한국어 덱 그림: https://app.notion.com/p/Monktrader-v3-AI-430d98b0292b819e95decf73bc18daa5
-- 라이브 앱: https://monktrader-solana.vercel.app
+- 라이브 앱: https://monktrader-solana-web.fly.dev
 
 두 노션 페이지는 비공개입니다. 열리지 않으면 덱을 만든 사람에게 접근 권한을 요청합니다. 노션과 이 폴더의 대본은 같은 내용이고, 앞으로는 이 폴더의 `script-ko.md`를 기준으로 고칩니다.
 
