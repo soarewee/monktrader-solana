@@ -1,19 +1,51 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Delta } from "../components/charts";
 import { ErrorNote } from "../components/ui";
 import { useAuth } from "../lib/auth";
-import { deskGet, markLoop, readBook, saveBook, STARTING_CASH, useDesk, usMarketOpen, type PracticeBook } from "../lib/desk";
-import type { DeskHistoryResponse, DeskLoopMarket, DeskPool, DeskPoolsResponse, DeskStock, DeskStocksResponse, DeskWalletResponse } from "../lib/deskTypes";
-import { apy, pct, shortDate, signedPct, signedUsd, times, usd } from "../lib/format";
+import {
+  buyShares,
+  deskGet,
+  fireRules,
+  freshBook,
+  markHolding,
+  markLoop,
+  readBook,
+  saveBook,
+  STARTING_CASH,
+  useDesk,
+  usMarketOpen,
+  venueRows,
+  type PracticeBook,
+  type VenueRow,
+} from "../lib/desk";
+import type { DeskHistoryResponse, DeskLoopMarket, DeskPool, DeskPoolsResponse, DeskStock, DeskStocksResponse, DeskVenuesResponse, DeskWalletResponse } from "../lib/deskTypes";
+import { apy, count, pct, shortDate, signedPct, signedUsd, times, usd } from "../lib/format";
 import { query, useTitle } from "../lib/router";
-import { backtestLoop, backtestPool, cushion, entryLtv, liquidationRatio, maxLeverage, netCarry, premium, worstFall, type LoopTerms, type PoolDay } from "../lib/risk";
+import {
+  backtestLoop,
+  backtestPool,
+  cushion,
+  entryLtv,
+  fillPrice,
+  liquidationRatio,
+  maxLeverage,
+  netCarry,
+  premium,
+  THIN,
+  worstFall,
+  type LoopTerms,
+  type PoolDay,
+} from "../lib/risk";
 import "./desk.css";
 
 /**
- * Stock Risk Desk (/desk): for tokenized stocks that can back a loan on Kamino, three questions in order.
+ * Stock Risk Desk (/desk): one tokenized stock is issued on several chains. For the ones that can back a loan on
+ * Kamino, four questions in order.
  *   1. Is the price right?    CoinGecko's market price, CoinGecko's Solana DEX price and Kamino's oracle side by side.
- *   2. Where is the risk?     A loop's liquidation price and cushion, and a year of CoinGecko closes replayed through it.
- *   3. Does a pool pay?       Meteora pools: 30 days of fees against the price-move loss, from CoinGecko pool candles.
+ *   2. Where should you buy?  The same token on every chain CoinGecko lists and on the larger exchanges, ranked by what
+ *                             an order of your size would pay. Practice-buy on Solana by hand or with a one-shot rule.
+ *   3. Where is the risk?     A loop's liquidation price and cushion, and a year of CoinGecko closes replayed through it.
+ *   4. Does a pool pay?       Meteora pools: 30 days of fees against the price-move loss, from CoinGecko pool candles.
  * Practice money only. Every derived number carries a "Monktrader calc" tag so nobody reads it as a CoinGecko field.
  */
 
@@ -22,6 +54,10 @@ const GT_LINK = "https://www.geckoterminal.com/solana/pools?utm_source=monktrade
 const HOLD_DAYS = 30;
 const LP_DEPOSIT = 1_000;
 const PRACTICE_AMOUNTS = [1_000, 5_000, 10_000];
+/** Order sizes for "where to buy". The server quotes the same ones on Jupiter (api/desk/venues.ts). */
+const ORDER_SIZES = [1_000, 5_000, 10_000, 50_000];
+/** How far under the CoinGecko market price the Solana fill must be for an auto-buy rule to fire. */
+const RULE_BELOW = [0.002, 0.005, 0.01];
 const STABLE = /^(USDC|USDT|PYUSD|USDG|USD1|USDS)$/i;
 
 const CoinGecko = ({ label = "CoinGecko" }: { label?: string }) => <a href={CG_LINK} target="_blank" rel="noreferrer">{label}</a>;
@@ -54,10 +90,31 @@ export function Desk() {
   const [pick, setPick] = useState(() => query("stock") ?? "TSLAx");
   const stock = stocks.find((s) => s.symbol.toLowerCase() === pick.toLowerCase()) ?? stocks[0];
   const [book, setBook] = useState<PracticeBook>(readBook);
-  const updateBook = (next: PracticeBook) => {
-    setBook(next);
-    saveBook(next);
-  };
+  /** Takes the next book, or a change to apply to the latest one (the auto-buy check finishes after a fetch). */
+  const updateBook = (next: PracticeBook | ((b: PracticeBook) => PracticeBook)) =>
+    setBook((prev) => {
+      const b = typeof next === "function" ? next(prev) : next;
+      if (b !== prev) saveBook(b);
+      return b;
+    });
+
+  // Auto-buy rules are checked against fresh venue data each time prices refresh, and when a rule is added.
+  const checking = useRef(false);
+  useEffect(() => {
+    if (!data || !book.rules.length || checking.current) return;
+    checking.current = true;
+    const coins = new Map<string, string>();
+    for (const rule of book.rules) {
+      const coinId = data.stocks.find((s) => s.mint === rule.mint)?.coinId;
+      if (coinId) coins.set(rule.mint, coinId);
+    }
+    void Promise.all(
+      [...coins].map(async ([mint, coinId]) => [mint, await deskGet<DeskVenuesResponse>(`/api/desk/venues?coin=${encodeURIComponent(coinId)}`).catch(() => null)] as const),
+    )
+      .then((results) => updateBook((b) => fireRules(b, new Map(results))))
+      .finally(() => void (checking.current = false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data?.updatedAt, book.rules.length]);
   const choose = (symbol: string) => {
     setPick(symbol);
     history.replaceState(null, "", `/desk?stock=${encodeURIComponent(symbol)}`);
@@ -67,10 +124,10 @@ export function Desk() {
     <div className="page stack-lg desk">
       <header className="stack-sm">
         <p className="eyebrow">Stock Risk Desk · Practice money</p>
-        <h1>Is the price right? Can you see the risk?</h1>
+        <h1>One stock, many chains. Where does it really trade?</h1>
         <p className="lede">
-          Tokenized stocks on Solana can back a loan on Kamino or sit in a Meteora pool. Check the three prices, the liquidation line and the
-          pool math before you put a share to work.
+          The same tokenized stock is issued on Solana, Ethereum, BNB Chain and more. CoinGecko data shows which copy tracks the market and what
+          an order of your size would pay for it. Then see what a Kamino loop or a Meteora pool risks on Solana before you put a share to work.
         </p>
         <p className="note note-warn">Practice money only. Prices and terms are live from Solana mainnet. Nothing on this page signs or sends a transaction.</p>
       </header>
@@ -86,7 +143,8 @@ export function Desk() {
       {stocks.length > 0 && stock && (
         <>
           <PriceCheck stocks={stocks} pick={stock.symbol} onPick={choose} updatedAt={data?.updatedAt ?? Date.now()} />
-          <LoopRisk key={stock.mint} stock={stock} cash={book.cash} onOpen={(loop) => updateBook({ cash: book.cash - loop.principal, loops: [loop, ...book.loops] })} />
+          <WhereToBuy key={`buy-${stock.mint}`} stock={stock} book={book} onChange={updateBook} />
+          <LoopRisk key={stock.mint} stock={stock} cash={book.cash} onOpen={(loop) => updateBook((b) => ({ ...b, cash: b.cash - loop.principal, loops: [loop, ...b.loops] }))} />
           <LpCheck key={`lp-${stock.mint}`} stock={stock} />
           <Book book={book} stocks={stocks} onChange={updateBook} />
           <WalletCheck stocks={stocks} />
@@ -110,7 +168,7 @@ function PriceCheck({ stocks, pick, onPick, updatedAt }: { stocks: DeskStock[]; 
       </div>
       <p className="small muted">
         Three prices for the same stock. Kamino liquidates a loop at its oracle price, so a gap between the oracle and the market is risk you
-        won't see on a price chart. Pick a stock to check its loop and pools.
+        won't see on a price chart. Pick a stock to see where it trades, its loop and its pools.
       </p>
       {closed && (
         <p className="note note-warn">
@@ -159,7 +217,186 @@ function PriceCheck({ stocks, pick, onPick, updatedAt }: { stocks: DeskStock[]; 
   );
 }
 
-/* ---- 2. Loop risk ---- */
+/* ---- 2. Where to buy ---- */
+
+const coinGeckoLabel = (r: VenueRow) => (r.kind === "chain" ? "CoinGecko onchain" : "CoinGecko ticker");
+/** A gap against the market; under half a basis point reads as 0.00% rather than −0.00%. */
+const gapPct = (g: number) => (Math.abs(g) < 0.00005 ? "0.00%" : signedPct(g));
+
+function WhereToBuy({ stock, book, onChange }: { stock: DeskStock; book: PracticeBook; onChange: (update: (b: PracticeBook) => PracticeBook) => void }) {
+  const { data, error, loading } = useDesk<DeskVenuesResponse>(stock.coinId ? `/api/desk/venues?coin=${encodeURIComponent(stock.coinId)}` : null, 60_000);
+  const [size, setSize] = useState(ORDER_SIZES[0]);
+  const [below, setBelow] = useState(RULE_BELOW[0]);
+  if (!stock.coinId) return null;
+  const market = data?.marketPrice ?? stock.price;
+  const view = data ? venueRows(data, size) : null;
+  const sol = view?.ranked.find((r) => r.solana) ?? null;
+  const solFill = sol ? fillPrice(sol) : null;
+  const cents = size * 100;
+  const short = book.cash < cents;
+  const waiting = book.rules.filter((r) => r.mint === stock.mint);
+
+  return (
+    <section className="card stack-sm" aria-labelledby="desk-buy">
+      <h2 id="desk-buy">2. Where to buy · {stock.symbol}</h2>
+      <p className="small muted">
+        {stock.symbol} is the same token on every chain below, and it trades on exchanges too. The price each one shows isn't what you pay: a
+        thin pool moves against a bigger order. Pick an order size to see what it would really cost at each venue.
+      </p>
+      <div className="row-gap wrap" role="radiogroup" aria-label="Order size">
+        {ORDER_SIZES.map((a) => (
+          <button key={a} type="button" role="radio" aria-checked={a === size} className={`chip chip-pick ${a === size ? "on" : ""}`} onClick={() => setSize(a)}>
+            {usd(a, 0)}
+          </button>
+        ))}
+      </div>
+      {loading && <p className="fine">Loading {stock.symbol} on every chain, exchange tickers and Jupiter quotes…</p>}
+      {error && !data && <p className="note note-warn">The venues didn't load: {error}</p>}
+      {data && data.missing.length > 0 && (
+        <p className="fine" title={data.missing.join("\n")}>Not loaded this time: {data.missing.map((m) => m.split(" (")[0]).join(", ")}.</p>
+      )}
+      {view && (
+        <>
+          <p className="small desk-summary">
+            <VenueSummary view={view} market={market} size={size} symbol={stock.symbol} /> <Calc />
+          </p>
+          <div className="desk-scroll">
+            <table className="desk-table desk-table-wide">
+              <thead>
+                <tr>
+                  <th>Venue</th>
+                  <th>Price<small>CoinGecko</small></th>
+                  <th>vs market<small>Monktrader calc</small></th>
+                  <th>Depth<small>CoinGecko</small></th>
+                  <th>You'd pay for {usd(size, 0)}<small>Monktrader calc</small></th>
+                  <th>Paid vs market<small>Monktrader calc</small></th>
+                  <th aria-label="Status" />
+                </tr>
+              </thead>
+              <tbody>
+                {view.ranked.map((r) => {
+                  const gap = premium(r.price, market);
+                  // Past THIN the order would eat most of the pool, so a fill price would mislead; the premium stays shown.
+                  const thin = r.cost !== null && r.cost > THIN;
+                  const fill = thin ? null : fillPrice(r);
+                  const paid = premium(fill, market);
+                  return (
+                    <tr key={r.key} className={r.solana ? "on" : ""}>
+                      <td>
+                        {r.href ? <a href={r.href} target="_blank" rel="noreferrer"><b>{r.name}</b></a> : <b>{r.name}</b>}
+                        <small>{r.detail}</small>
+                      </td>
+                      <td className="mono">{price(r.price)}<small>{coinGeckoLabel(r)}</small></td>
+                      <td className={`mono ${gap !== null && Math.abs(gap) >= 0.01 ? "bad" : ""}`}>{gap === null ? NA : gapPct(gap)}</td>
+                      <td className="mono">
+                        {r.depthUsd === null ? NA : usd(r.depthUsd, 0)}
+                        <small>{r.kind === "chain" ? "pool liquidity" : "to move +2%"}</small>
+                      </td>
+                      <td className="mono">
+                        {thin ? "–" : price(fill)}
+                        <small className={thin ? "bad" : undefined}>{r.source === "jupiter" ? "Jupiter quote" : r.cost === null ? "depth n/a" : r.cost > 1 ? "over +100% for size" : `${signedPct(r.cost)} for size`}</small>
+                      </td>
+                      <td className={`mono ${paid !== null && Math.abs(paid) >= 0.01 ? "bad" : ""}`}>{thin ? "–" : paid === null ? NA : gapPct(paid)}</td>
+                      <td>
+                        {r.key === view.best ? (
+                          <span className="pill pill-long">Best fill</span>
+                        ) : r.cost === null ? (
+                          <span className="pill pill-soft">Depth n/a</span>
+                        ) : r.cost > THIN ? (
+                          <span className="pill pill-short">Too thin</span>
+                        ) : null}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {view.unpriced.length > 0 && <p className="fine">Also issued on {view.unpriced.join(", ")}, with no CoinGecko onchain price there right now.</p>}
+
+          <div className="field">
+            <span className="field-label">Buy on Solana with practice money</span>
+            <button
+              type="button"
+              className="btn btn-ink"
+              disabled={solFill === null || short}
+              onClick={() => solFill !== null && onChange((b) => buyShares(b, stock, cents, solFill, false) ?? b)}
+            >
+              Buy {usd(size, 0)} of {stock.symbol} at {price(solFill)}
+            </button>
+            <p className="fine">
+              {short
+                ? `Not enough practice cash for ${usd(size, 0)}. The size is here to show what it would cost.`
+                : `Fills at ${sol?.source === "jupiter" ? "Jupiter's live quote for this size" : "the estimated fill price"} and is marked to CoinGecko's Solana DEX price from then on.`}
+            </p>
+          </div>
+          <div className="field">
+            <span className="field-label">Or buy once, automatically, when Solana dips under the market</span>
+            <div className="row-gap wrap" role="radiogroup" aria-label="How far under the market">
+              {RULE_BELOW.map((b) => (
+                <button key={b} type="button" role="radio" aria-checked={b === below} className={`chip chip-pick ${b === below ? "on" : ""}`} onClick={() => setBelow(b)}>
+                  {pct(b)} under
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="btn btn-line"
+              disabled={short}
+              onClick={() =>
+                onChange((b) => ({ ...b, rules: [{ id: crypto.randomUUID(), symbol: stock.symbol, mint: stock.mint, amount: cents, below, createdAt: Date.now() }, ...b.rules] }))
+              }
+            >
+              Buy {usd(size, 0)} when the Solana fill is {pct(below)} under the market
+            </button>
+            <p className="fine">
+              Checked with fresh prices every minute while this page is open, and once right away. It buys once, then the rule is gone.
+              {waiting.length > 0 && ` ${count(waiting.length, "rule")} waiting for ${stock.symbol}; see the practice book.`}
+            </p>
+          </div>
+        </>
+      )}
+      <p className="fine">
+        Chain prices and pool liquidity from <CoinGecko label="CoinGecko's onchain token prices" /> for the contract CoinGecko lists on each chain.
+        Exchange prices, spreads and 2% order book depth from <CoinGecko label="CoinGecko's tickers" />. Solana fills are Jupiter quotes for the
+        exact size, after swap fees. Elsewhere the desk estimates the fill from depth (pools as one full-range pool, books as even depth to +2%),
+        without trading fees; past a {pct(THIN)} premium a venue is too thin for the order.
+      </p>
+    </section>
+  );
+}
+
+function VenueSummary({ view, market, size, symbol }: { view: ReturnType<typeof venueRows>; market: number | null; size: number; symbol: string }) {
+  const best = view.ranked.find((r) => r.key === view.best) ?? null;
+  const sol = view.ranked.find((r) => r.solana) ?? null;
+  const others = view.ranked.filter((r) => r.kind === "chain" && !r.solana);
+  const gaps = others.map((r) => premium(r.price, market)).filter((g): g is number => g !== null).map(Math.abs);
+  const deepest = Math.max(0, ...others.map((r) => r.depthUsd ?? 0));
+  const vs = (r: VenueRow) => {
+    const p = premium(fillPrice(r), market);
+    return p === null ? "" : ` (${gapPct(p)} vs market)`;
+  };
+  return (
+    <>
+      {best ? (
+        <>For {usd(size, 0)} of {symbol}, <b>{best.name}</b> fills best at <b className="mono">{price(fillPrice(best))}</b>{vs(best)}.</>
+      ) : (
+        <>No venue has the depth to fill {usd(size, 0)} of {symbol} within {pct(THIN)}.</>
+      )}
+      {sol && sol.key !== view.best && fillPrice(sol) !== null && <> On Solana it fills at <b className="mono">{price(fillPrice(sol))}</b>{vs(sol)}.</>}
+      {sol?.depthUsd ? <> Solana pools hold {usd(sol.depthUsd, 0)}.</> : null}
+      {gaps.length > 0 && (
+        <>
+          {" "}On {count(others.length, "other chain")} the same token is{" "}
+          <b className="bad">{gaps.length > 1 ? `${pct(Math.min(...gaps))} to ${pct(Math.max(...gaps))}` : pct(gaps[0])}</b> off the market, in pools of{" "}
+          {usd(deepest, 0)} at most.
+        </>
+      )}
+    </>
+  );
+}
+
+/* ---- 3. Loop risk ---- */
 
 type NewLoop = Parameters<typeof markLoop>[0];
 
@@ -181,7 +418,7 @@ function LoopRisk({ stock, cash, onOpen }: { stock: DeskStock; cash: number; onO
   return (
     <section className="card stack-sm" aria-labelledby="desk-loop">
       <div className="row-between">
-        <h2 id="desk-loop">2. Loop risk · {stock.symbol}</h2>
+        <h2 id="desk-loop">3. Loop risk · {stock.symbol}</h2>
         <span className="pill pill-loop">{times(lev)}</span>
       </div>
       <p className="small muted">
@@ -308,7 +545,7 @@ function PriceChart({ prices, hits, label }: { prices: [number, number][]; hits:
   );
 }
 
-/* ---- 3. LP check ---- */
+/* ---- 4. LP check ---- */
 
 function poolDays(pool: DeskPool): PoolDay[] | null {
   if (!pool.days) return null;
@@ -323,7 +560,7 @@ function LpCheck({ stock }: { stock: DeskStock }) {
   const { data, error, loading } = useDesk<DeskPoolsResponse>(`/api/desk/pools?mint=${stock.mint}`);
   return (
     <section className="card stack-sm" aria-labelledby="desk-lp">
-      <h2 id="desk-lp">3. LP check · {stock.symbol}</h2>
+      <h2 id="desk-lp">4. LP check · {stock.symbol}</h2>
       <p className="small muted">
         A pool pays fees on every swap, and loses against just holding when the price moves. Here is {usd(LP_DEPOSIT, 0)} in each of the
         largest Meteora pools over the last 30 days.
@@ -364,18 +601,28 @@ function LpCheck({ stock }: { stock: DeskStock }) {
 
 /* ---- Practice book ---- */
 
-function Book({ book, stocks, onChange }: { book: PracticeBook; stocks: DeskStock[]; onChange: (b: PracticeBook) => void }) {
-  const rows = book.loops.map((loop) => {
+function Book({ book, stocks, onChange }: { book: PracticeBook; stocks: DeskStock[]; onChange: (b: PracticeBook | ((b: PracticeBook) => PracticeBook)) => void }) {
+  const loops = book.loops.map((loop) => {
     const now = stocks.find((s) => s.mint === loop.mint)?.oraclePrice ?? null;
     return { loop, now, mark: now === null ? null : markLoop(loop, now) };
   });
-  const equity = rows.reduce((sum, r) => sum + (r.mark ? r.mark.equity : r.loop.principal), 0);
+  const holdings = book.holdings.map((h) => {
+    const s = stocks.find((x) => x.mint === h.mint);
+    const now = s?.dexPrice ?? null;
+    return { h, now, mark: now === null ? null : markHolding(h, now, s?.dexLiquidityUsd ?? null) };
+  });
+  const equity =
+    loops.reduce((sum, r) => sum + (r.mark ? r.mark.equity : r.loop.principal), 0) + holdings.reduce((sum, r) => sum + (r.mark ? r.mark.value : r.h.cost), 0);
   const total = book.cash + equity;
-  const close = (id: string) => {
-    const row = rows.find((r) => r.loop.id === id);
-    if (!row) return;
-    onChange({ cash: book.cash + (row.mark ? row.mark.equity : row.loop.principal), loops: book.loops.filter((l) => l.id !== id) });
+  const closeLoop = (id: string) => {
+    const row = loops.find((r) => r.loop.id === id);
+    if (row) onChange((b) => ({ ...b, cash: b.cash + (row.mark ? row.mark.equity : row.loop.principal), loops: b.loops.filter((l) => l.id !== id) }));
   };
+  const sell = (id: string) => {
+    const row = holdings.find((r) => r.h.id === id);
+    if (row) onChange((b) => ({ ...b, cash: b.cash + (row.mark ? row.mark.proceeds : row.h.cost), holdings: b.holdings.filter((x) => x.id !== id) }));
+  };
+  const empty = !book.loops.length && !book.holdings.length && !book.rules.length;
 
   return (
     <section className="card stack-sm" aria-labelledby="desk-book">
@@ -388,12 +635,31 @@ function Book({ book, stocks, onChange }: { book: PracticeBook; stocks: DeskStoc
         <Stat label="Since start" value={signedUsd((total - STARTING_CASH) / 100)} tone={total >= STARTING_CASH ? "ok" : "bad"} />
         <Stat label="Cash" value={usd(book.cash / 100)} />
       </div>
-      {rows.length === 0 && <p className="fine">No practice loops yet. Open one in the loop section above.</p>}
-      {rows.map(({ loop, now, mark }) => (
+      {empty && <p className="fine">Nothing yet. Buy on Solana or open a loop above.</p>}
+      {holdings.map(({ h, now, mark }) => (
+        <article key={h.id} className="desk-pool stack-xs">
+          <div className="row-between">
+            <b>
+              {h.symbol} on Solana {h.auto && <span className="pill pill-soft">Auto-bought</span>}
+            </b>
+            <button type="button" className="btn btn-line btn-sm" onClick={() => sell(h.id)}>Sell</button>
+          </div>
+          <p className="fine mono">
+            {usd(h.cost / 100, 0)} on {shortDate(h.openedAt, true)} · {Number(h.shares.toFixed(4))} shares at {price(h.entryPrice)} · now {price(now)}
+          </p>
+          {mark && (
+            <p className="small">
+              Worth <b className="mono">{usd(mark.value / 100)}</b> ({signedUsd((mark.value - h.cost) / 100)}). Selling now would bring about{" "}
+              <b className="mono">{usd(mark.proceeds / 100)}</b> <Calc />
+            </p>
+          )}
+        </article>
+      ))}
+      {loops.map(({ loop, now, mark }) => (
         <article key={loop.id} className="desk-pool stack-xs">
           <div className="row-between">
             <b>{loop.symbol} {times(loop.leverage)} loop</b>
-            <button type="button" className="btn btn-line btn-sm" onClick={() => close(loop.id)}>Close</button>
+            <button type="button" className="btn btn-line btn-sm" onClick={() => closeLoop(loop.id)}>Close</button>
           </div>
           <p className="fine mono">
             {usd(loop.principal / 100, 0)} on {shortDate(loop.openedAt)} · {loop.marketName} · in at {price(loop.entryPrice)} · now {price(now)}
@@ -407,10 +673,21 @@ function Book({ book, stocks, onChange }: { book: PracticeBook; stocks: DeskStoc
           {mark?.liquidated && <p className="note note-bad">The oracle price is at or below this loop's liquidation price. A real loop would have been partly liquidated, with a penalty.</p>}
         </article>
       ))}
-      {book.loops.length > 0 || book.cash !== STARTING_CASH ? (
-        <button type="button" className="link-btn" onClick={() => onChange({ cash: STARTING_CASH, loops: [] })}>Start over with {usd(STARTING_CASH / 100, 0)}</button>
+      {book.rules.map((r) => (
+        <article key={r.id} className="desk-pool row-between">
+          <span className="small">
+            Waiting: buy <b className="mono">{usd(r.amount / 100, 0)}</b> of {r.symbol} when the Solana fill is {pct(r.below)} under the market
+          </span>
+          <button type="button" className="link-btn" onClick={() => onChange((b) => ({ ...b, rules: b.rules.filter((x) => x.id !== r.id) }))}>Remove</button>
+        </article>
+      ))}
+      {!empty || book.cash !== STARTING_CASH ? (
+        <button type="button" className="link-btn" onClick={() => onChange(freshBook())}>Start over with {usd(STARTING_CASH / 100, 0)}</button>
       ) : null}
-      <p className="fine">Kept in this browser only. Loops are marked to Kamino's oracle price, with interest added by the day.</p>
+      <p className="fine">
+        Kept in this browser only. Shares are marked to CoinGecko's Solana DEX price and sold at it less an estimate for the size. Loops are
+        marked to Kamino's oracle price, with interest added by the day.
+      </p>
     </section>
   );
 }
@@ -486,13 +763,17 @@ function Attribution() {
   return (
     <footer className="desk-attrib fine stack-xs">
       <p>
-        <a href={CG_LINK} target="_blank" rel="noreferrer" className="desk-cg">Data provided by CoinGecko</a>: market prices, price history,
-        Solana DEX prices, pool candles and wallet balances, with onchain data via <GeckoTerminal />.
+        <a href={CG_LINK} target="_blank" rel="noreferrer" className="desk-cg">Data provided by CoinGecko</a>: market prices, each stock's
+        contracts across chains, onchain prices and liquidity on every chain, exchange tickers with order book depth, price history, pool
+        candles and wallet balances, with onchain data via <GeckoTerminal />.
       </p>
-      <p>Loop terms and oracle prices from Kamino; liquidation thresholds read from Kamino reserve accounts on Solana mainnet. Pools from Meteora.</p>
       <p>
-        Liquidation prices, cushions, carry, backtests and pool results are Monktrader calculations, not CoinGecko data. Monktrader is not
-        affiliated with CoinGecko. Practice money only; nothing here is investment advice.
+        Solana fill quotes from Jupiter. Loop terms and oracle prices from Kamino; liquidation thresholds read from Kamino reserve accounts on
+        Solana mainnet. Pools from Meteora.
+      </p>
+      <p>
+        Fill estimates, venue rankings, liquidation prices, cushions, carry, backtests and pool results are Monktrader calculations, not
+        CoinGecko data. Monktrader is not affiliated with CoinGecko. Practice money only; nothing here is investment advice.
       </p>
     </footer>
   );

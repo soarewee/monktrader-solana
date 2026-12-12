@@ -89,6 +89,55 @@ export interface DeskPoolsResponse {
   missing: string[];
 }
 
+/** The same stock token on one chain: CoinGecko's onchain price there and how much liquidity its pools hold. */
+export interface DeskChainVenue {
+  /** CoinGecko asset platform id ("solana", "ethereum", …). */
+  platform: string;
+  /** CoinGecko onchain network id ("solana", "eth", …). */
+  network: string;
+  chain: string;
+  address: string;
+  price: number | null;
+  liquidityUsd: number | null;
+  volume24hUsd: number | null;
+  /** False when CoinGecko's onchain price for this chain didn't load this time (the price is then unknown, not absent). */
+  loaded: boolean;
+}
+
+/** One centralized exchange's market for the stock, from CoinGecko's tickers. */
+export interface DeskExchangeVenue {
+  exchange: string;
+  pair: string;
+  price: number | null;
+  volume24hUsd: number | null;
+  /** Bid-ask spread as a fraction. */
+  spread: number | null;
+  /** USD it takes to move the price up 2% (CoinGecko order book depth). */
+  depthUpUsd: number | null;
+  url: string | null;
+}
+
+/** Jupiter's quote for buying the stock on Solana with USDC: the price an order of this size fills at. */
+export interface DeskFillQuote {
+  amountUsd: number;
+  /** USDC per token, after DEX swap fees. */
+  fillPrice: number;
+  priceImpact: number | null;
+  /** DEXs the order is routed through. */
+  route: string[];
+}
+
+export interface DeskVenuesResponse {
+  coinId: string;
+  /** CoinGecko market price, the reference every venue is compared with. */
+  marketPrice: number | null;
+  chains: DeskChainVenue[];
+  exchanges: DeskExchangeVenue[];
+  /** Jupiter quotes on Solana for a few order sizes; empty when Jupiter didn't answer. */
+  solanaQuotes: DeskFillQuote[];
+  missing: string[];
+}
+
 export interface DeskWalletHolding {
   mint: string;
   symbol: string;

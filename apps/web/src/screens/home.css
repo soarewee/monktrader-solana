@@ -329,3 +329,17 @@ html[data-skin="solana"] .landing .fx-seg .on { background: #7C35F0; border-colo
   40% { transform: rotate(3deg) translate(-6px, -4px); }
   70% { transform: rotate(-1deg) translate(-3px, -2px); }
 }
+
+/* With CoinGecko (Dec 12): what the desk shows, and a dated snapshot of one stock across venues. */
+.landing .cg-split { align-items: start; }
+.landing .cg-lists { display: grid; gap: 1.25rem; margin-bottom: 1.5rem; }
+.landing .cg-lists ul { margin: .5rem 0 0; padding-left: 1.1rem; display: grid; gap: .4rem; color: var(--muted); max-width: 60ch; }
+.landing .cg-snap { margin: 0; padding: 1.1rem 1.2rem; display: grid; gap: .8rem; }
+.landing .cg-snap figcaption { display: flex; align-items: baseline; gap: .6rem; }
+.landing .cg-snap table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.landing .cg-snap th { text-align: right; font: 600 .72rem/1.2 var(--mono); color: var(--muted); padding: .35rem .4rem; border-bottom: 1px solid var(--line-strong); }
+.landing .cg-snap td { text-align: right; padding: .45rem .4rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.landing .cg-snap th:first-child, .landing .cg-snap td:first-child { text-align: left; padding-left: 0; }
+.landing .cg-snap tr.on td { background: color-mix(in srgb, var(--robe) 9%, transparent); }
+.landing .cg-snap td.bad { color: var(--loss); }
+.landing .cg-snap a { color: var(--robe); }

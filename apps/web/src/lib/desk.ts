@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { loopEquity, liquidationRatio, type LoopTerms } from "./risk";
+import type { DeskVenuesResponse } from "./deskTypes";
+import { bookBuyCost, fillPrice, loopEquity, liquidationRatio, poolBuyCost, rankVenues, type LoopTerms, type VenueFill } from "./risk";
 
 /** Reads the desk's server functions. They run next to the page (Vercel functions, or the Vite dev server). */
 export async function deskGet<T>(path: string): Promise<T> {
@@ -53,22 +54,61 @@ export interface PracticeLoop extends LoopTerms {
   openedAt: number;
 }
 
+/** Shares bought on Solana with practice money, at the price the order would have paid there. */
+export interface PracticeHolding {
+  id: string;
+  symbol: string;
+  mint: string;
+  /** Practice money spent, in cents. */
+  cost: number;
+  shares: number;
+  /** Fill price: the Solana DEX price plus the order's size premium. */
+  entryPrice: number;
+  openedAt: number;
+  /** Bought by an auto-buy rule rather than by hand. */
+  auto: boolean;
+}
+
+/** Buy `amount` cents of a stock on Solana once its fill price is `below` (a fraction) under the CoinGecko market
+ *  price. Checked each time the desk refreshes prices, only while the page is open. */
+export interface BuyRule {
+  id: string;
+  symbol: string;
+  mint: string;
+  amount: number;
+  below: number;
+  createdAt: number;
+}
+
 export interface PracticeBook {
   cash: number;
   loops: PracticeLoop[];
+  holdings: PracticeHolding[];
+  rules: BuyRule[];
 }
 
 const BOOK_KEY = "monktrader.desk.v1";
 export const STARTING_CASH = 1_000_000;
+export const freshBook = (): PracticeBook => ({ cash: STARTING_CASH, loops: [], holdings: [], rules: [] });
 
 export function readBook(): PracticeBook {
   try {
-    const saved = JSON.parse(localStorage.getItem(BOOK_KEY) ?? "null") as PracticeBook | null;
-    if (saved && Number.isSafeInteger(saved.cash) && Array.isArray(saved.loops)) return saved;
+    const saved = JSON.parse(localStorage.getItem(BOOK_KEY) ?? "null") as Partial<PracticeBook> | null;
+    // Books saved before holdings and rules existed have only cash and loops.
+    if (saved && Number.isSafeInteger(saved.cash) && Array.isArray(saved.loops)) {
+      return { cash: saved.cash as number, loops: saved.loops, holdings: Array.isArray(saved.holdings) ? saved.holdings : [], rules: Array.isArray(saved.rules) ? saved.rules : [] };
+    }
   } catch {
     /* Blocked or broken storage starts a fresh practice book. */
   }
-  return { cash: STARTING_CASH, loops: [] };
+  return freshBook();
+}
+
+/** Buy `cents` of a stock at `fillPrice` with practice cash. Null when there isn't enough cash or no price. */
+export function buyShares(book: PracticeBook, stock: { symbol: string; mint: string }, cents: number, fillPrice: number, auto: boolean, now = Date.now()): PracticeBook | null {
+  if (!(fillPrice > 0) || cents <= 0 || book.cash < cents) return null;
+  const holding: PracticeHolding = { id: crypto.randomUUID(), symbol: stock.symbol, mint: stock.mint, cost: cents, shares: cents / 100 / fillPrice, entryPrice: fillPrice, openedAt: now, auto };
+  return { ...book, cash: book.cash - cents, holdings: [holding, ...book.holdings] };
 }
 
 export function saveBook(book: PracticeBook) {
@@ -85,4 +125,105 @@ export function markLoop(loop: PracticeLoop, price: number, now = Date.now()) {
   const liquidationPrice = loop.entryPrice * liquidationRatio(loop, days);
   const equity = Math.max(0, Math.round(loop.principal * loopEquity(loop, price / loop.entryPrice, days)));
   return { days, liquidationPrice, equity, liquidated: price <= liquidationPrice };
+}
+
+/* ---- Where to buy: every venue for one stock, with what an order of a given size would pay there. ---- */
+
+export interface VenueRow extends VenueFill {
+  name: string;
+  /** "DEX pools" for a chain, the pair for an exchange. */
+  detail: string;
+  kind: "chain" | "exchange";
+  solana: boolean;
+  /** Pool liquidity for a chain; USD it takes to move the price up 2% for an exchange. */
+  depthUsd: number | null;
+  /** Where the fill price comes from: Jupiter's live quote, or the desk's estimate from depth. */
+  source: "jupiter" | "estimate";
+  /** DEXs Jupiter routes the order through. */
+  route: string[];
+  href: string | null;
+}
+
+const UTM = "utm_source=monktrader&utm_medium=referral";
+
+/**
+ * Venues for an order of `sizeUsd`, best first (see rankVenues). Solana uses Jupiter's quote for that size when there
+ * is one; other chains and exchanges use the depth estimates in risk.ts. Chains CoinGecko has no price for come back
+ * by name in `unpriced`.
+ */
+export function venueRows(v: DeskVenuesResponse, sizeUsd: number): { ranked: VenueRow[]; best: string | null; unpriced: string[] } {
+  const rows: VenueRow[] = [];
+  const unpriced: string[] = [];
+  for (const c of v.chains) {
+    if (c.price === null || !(c.price > 0)) {
+      // A chain whose price didn't load is named in `missing` instead.
+      if (c.loaded !== false) unpriced.push(c.chain);
+      continue;
+    }
+    const solana = c.platform === "solana";
+    const quote = solana ? v.solanaQuotes.find((q) => q.amountUsd === sizeUsd) : undefined;
+    rows.push({
+      key: `chain:${c.platform}`,
+      name: c.chain,
+      detail: "DEX pools",
+      kind: "chain",
+      solana,
+      price: c.price,
+      cost: quote ? quote.fillPrice / c.price - 1 : poolBuyCost(sizeUsd, c.liquidityUsd),
+      depthUsd: c.liquidityUsd,
+      source: quote ? "jupiter" : "estimate",
+      route: quote?.route ?? [],
+      href: `https://www.geckoterminal.com/${c.network}/tokens/${c.address}?${UTM}`,
+    });
+  }
+  for (const e of v.exchanges) {
+    if (e.price === null || !(e.price > 0)) continue;
+    rows.push({
+      key: `cex:${e.exchange}`,
+      name: e.exchange,
+      detail: e.pair,
+      kind: "exchange",
+      solana: false,
+      price: e.price,
+      cost: bookBuyCost(sizeUsd, e.spread, e.depthUpUsd),
+      depthUsd: e.depthUpUsd,
+      source: "estimate",
+      route: [],
+      href: e.url,
+    });
+  }
+  return { ...rankVenues(rows), unpriced };
+}
+
+/** What `sizeUsd` of the stock fills at on Solana: Jupiter's quote, or the pool estimate when there's no quote. */
+export function solanaFill(v: DeskVenuesResponse, sizeUsd: number): number | null {
+  const row = venueRows(v, sizeUsd).ranked.find((r) => r.solana);
+  return row ? fillPrice(row) : null;
+}
+
+/** A rule fires when the Solana fill is at least `below` under the CoinGecko market price. */
+export const ruleFires = (rule: BuyRule, fill: number | null, market: number | null): boolean =>
+  fill !== null && market !== null && market > 0 && fill <= market * (1 - rule.below);
+
+/** Runs every rule against fresh venue data (by mint): a rule that fires buys once and is removed. A rule without
+ *  enough practice cash stays and waits. */
+export function fireRules(book: PracticeBook, venues: Map<string, DeskVenuesResponse | null>, now = Date.now()): PracticeBook {
+  let next = book;
+  for (const rule of book.rules) {
+    const v = venues.get(rule.mint);
+    if (!v) continue;
+    const fill = solanaFill(v, rule.amount / 100);
+    if (fill === null || !ruleFires(rule, fill, v.marketPrice)) continue;
+    const bought = buyShares(next, rule, rule.amount, fill, true, now);
+    if (bought) next = { ...bought, rules: bought.rules.filter((r) => r.id !== rule.id) };
+  }
+  return next;
+}
+
+/** A holding's value in cents at `price`, and what closing it would bring after an estimate for selling that size into
+ *  pools holding `liquidityUsd`. */
+export function markHolding(h: PracticeHolding, price: number, liquidityUsd: number | null): { value: number; proceeds: number } {
+  const value = Math.round(h.shares * price * 100);
+  const cost = Math.min(1, poolBuyCost(value / 100, liquidityUsd) ?? 0);
+  return { value, proceeds: Math.round(value * (1 - cost)) };
 }

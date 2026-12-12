@@ -22,7 +22,7 @@ export function useIsDesktop() {
 
 /** Home's table of contents. Each id is the first section of a group; every section carries its group in
  *  `data-group` (screens/Home.tsx). Shown in the top bar on computers and at the top of the menu on phones. */
-const HOME_SECTIONS = [["why-solana", "Why Solana"], ["why", "Why Monktrader"], ["how", "How it works"], ["features", "Features"], ["faq", "FAQ"]];
+const HOME_SECTIONS = [["why-solana", "Why Solana"], ["with-coingecko", "With CoinGecko"], ["why", "Why Monktrader"], ["how", "How it works"], ["features", "Features"], ["faq", "FAQ"]];
 
 const scrollToSection = (id: string) =>
   document.getElementById(id)?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });

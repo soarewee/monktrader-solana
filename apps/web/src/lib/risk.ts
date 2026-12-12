@@ -141,3 +141,50 @@ export function backtestPool(days: PoolDay[], feeRate: number, tvlUsd: number, d
 /** Price over a reference, minus one: +0.006 means 0.6% above the reference. */
 export const premium = (price: number | null, reference: number | null): number | null =>
   price && reference ? price / reference - 1 : null;
+
+/* ---- Where to buy: what an order of a given size would pay at each venue ---- */
+
+/**
+ * Average premium over the quoted price for buying `tradeUsd` from DEX pools holding `liquidityUsd` in total, taken
+ * as one full-range 50/50 constant-product pool: the dollar side is half the liquidity, and a buy of Δ against it
+ * pays Δ / (liquidity / 2) over the price on average. Concentrated pools usually cost less near the price and the
+ * liquidity is split across pools, so this is a rough size check, not a quote. Swap fees aren't counted.
+ */
+export const poolBuyCost = (tradeUsd: number, liquidityUsd: number | null): number | null =>
+  liquidityUsd && liquidityUsd > 0 && tradeUsd >= 0 ? tradeUsd / (liquidityUsd / 2) : null;
+
+/**
+ * Average premium for buying `tradeUsd` on an exchange order book: half the bid-ask spread, plus walking the book
+ * with its depth taken as even up to the +2% that CoinGecko's `cost_to_move_up_usd` reports, which averages
+ * 1% × trade / that depth. Trading fees aren't counted.
+ */
+export const bookBuyCost = (tradeUsd: number, spread: number | null, depthUpUsd: number | null): number | null =>
+  depthUpUsd && depthUpUsd > 0 && tradeUsd >= 0 ? (spread ?? 0) / 2 + (0.01 * tradeUsd) / depthUpUsd : null;
+
+/** Past this average premium a venue is too thin for the order, whatever price it shows. */
+export const THIN = 0.02;
+
+export interface VenueFill {
+  key: string;
+  /** The venue's quoted price. */
+  price: number;
+  /** Average premium the order would pay over that price, null when the venue's depth isn't known. */
+  cost: number | null;
+}
+
+/** What the order pays per share: the quoted price plus its average premium. */
+export const fillPrice = (v: VenueFill): number | null => (v.cost === null ? null : v.price * (1 + v.cost));
+
+/**
+ * Venues in the order to buy from: those the order fits (premium up to THIN) by fill price, cheapest first; then the
+ * thin ones and those with unknown depth, by quoted price. Returns the sorted list and the best venue's key.
+ */
+export function rankVenues<T extends VenueFill>(venues: T[]): { ranked: T[]; best: string | null } {
+  const fits = (v: T) => v.cost !== null && v.cost <= THIN;
+  const ranked = [...venues].sort((a, b) => {
+    if (fits(a) !== fits(b)) return fits(a) ? -1 : 1;
+    if (fits(a)) return (fillPrice(a) as number) - (fillPrice(b) as number);
+    return a.price - b.price;
+  });
+  return { ranked, best: ranked.length && fits(ranked[0]) ? ranked[0].key : null };
+}

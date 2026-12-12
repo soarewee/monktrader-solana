@@ -46,7 +46,7 @@ export function Home() {
             <SampleChips />
             <p className="fine">Nothing is bought until you answer “Buy as is?”</p>
             <a className="demo-jump" href="#paper-defi">Try Kamino &amp; Meteora with paper money →</a>
-            <Link className="demo-jump" to="/desk">Check a stock loop's risk on the Stock Risk Desk →</Link>
+            <Link className="demo-jump" to="/desk">Compare one stock across chains on the Stock Risk Desk →</Link>
             {recent.length > 0 && (
               <div className="recent">
                 <p className="eyebrow">Pick up where you left off</p>
@@ -99,6 +99,68 @@ export function Home() {
               <p>Monktrader compares quotes first. A sponsor can receive a leg only if its route matches the best available cost. The basket names the sponsor and shows what the user gets back. Venues pay on filled volume attributed to their referral or builder code.</p>
             </details>
           </div>
+        </div>
+      </section>
+
+      <section className="block" id="with-coingecko" data-group="with-coingecko" aria-labelledby="cg-heading">
+        <div className="wrap split cg-split">
+          <div>
+            <div className="sec-head">
+              <p className="eyebrow">With CoinGecko</p>
+              <h2 id="cg-heading">The same stock on every chain. Solana is where it tracks the market.</h2>
+              <p>
+                Tokenized stocks like TSLAx are issued on Solana, Ethereum, BNB Chain and more. CoinGecko data puts every copy's price and pool
+                depth side by side, so you can see where an order really fills before you put a share to work.
+              </p>
+            </div>
+            <div className="cg-lists">
+              <div>
+                <p className="eyebrow">Live now</p>
+                <ul>
+                  <li>Where to buy: every chain and the larger exchanges, ranked by what your order size would pay. Solana fills are live Jupiter quotes.</li>
+                  <li>Practice-buy on Solana by hand, or set a one-shot rule that buys when Solana dips under the market.</li>
+                  <li>Price check: CoinGecko's market price, the Solana DEX price and Kamino's liquidation oracle side by side.</li>
+                  <li>Loop and pool risk: a year of CoinGecko closes replayed through Kamino loops, and Meteora fees against price-move loss.</li>
+                </ul>
+              </div>
+              <div>
+                <p className="eyebrow">Next</p>
+                <ul>
+                  <li>An alert when a chain's copy drifts from the market.</li>
+                  <li>A weekend watch for when Kamino's oracle holds Friday's close while Solana keeps trading.</li>
+                  <li>Each stock leg of a Monktrader basket sent to the venue with the best fill.</li>
+                </ul>
+              </div>
+            </div>
+            <Link className="demo-jump" to="/desk?stock=TSLAx">Open the Stock Risk Desk →</Link>
+          </div>
+          <figure className="frame cg-snap">
+            <figcaption>
+              <b>TSLAx</b> <span className="eyebrow">Dec 12, 2026 snapshot</span>
+            </figcaption>
+            <table>
+              <thead>
+                <tr>
+                  <th>Where</th>
+                  <th>Price</th>
+                  <th>vs market</th>
+                  <th>Pool liquidity</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>CoinGecko market</td><td className="mono">$351.26</td><td className="mono">–</td><td className="mono">–</td></tr>
+                <tr className="on"><td>Solana DEX</td><td className="mono">$351.39</td><td className="mono">+0.04%</td><td className="mono">$2.0M</td></tr>
+                <tr><td>Kraken</td><td className="mono">$351.60</td><td className="mono">+0.10%</td><td className="mono">order book</td></tr>
+                <tr><td>Ethereum DEX</td><td className="mono">$361.30</td><td className="mono bad">+2.86%</td><td className="mono">$2,018</td></tr>
+                <tr><td>BNB Chain DEX</td><td className="mono">$367.48</td><td className="mono bad">+4.62%</td><td className="mono">$556</td></tr>
+              </tbody>
+            </table>
+            <p className="fine">
+              From CoinGecko's market, onchain token price and tickers data on Dec 12, 2026. The gaps are Monktrader calculations; the desk shows
+              them live. <a href="https://www.coingecko.com/en/api/?utm_source=monktrader&utm_medium=referral" target="_blank" rel="noreferrer">Data provided by CoinGecko</a>.
+              Monktrader is not affiliated with CoinGecko.
+            </p>
+          </figure>
         </div>
       </section>
 

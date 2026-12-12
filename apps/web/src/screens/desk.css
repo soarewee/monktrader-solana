@@ -42,3 +42,9 @@
 
 .desk-attrib { border-top: 1px solid var(--line); padding-top: 1rem; }
 .desk-cg { font-weight: 600; color: var(--ink); }
+
+/* Where to buy: seven columns, so it scrolls sooner on a phone; the summary line reads as the section's answer. */
+.desk-table-wide { min-width: 680px; }
+.desk-table td b.bad, .desk-summary b.bad { color: var(--loss); }
+.desk-table td a { color: inherit; }
+.desk-summary { line-height: 1.55; }

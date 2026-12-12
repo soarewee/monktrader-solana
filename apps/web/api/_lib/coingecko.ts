@@ -85,24 +85,123 @@ export interface DexPrice {
   volume24hUsd: number | null;
 }
 
-/** Solana DEX price, liquidity and volume per mint, from CoinGecko's onchain token price endpoint. */
-export async function solanaDexPrices(mints: string[]): Promise<Map<string, DexPrice>> {
+/** DEX price, liquidity and volume per token address on one onchain network (CoinGecko's network id, e.g. "solana",
+ *  "eth", "bsc"), from CoinGecko's onchain token price endpoint. */
+export async function dexPrices(network: string, addresses: string[]): Promise<Map<string, DexPrice>> {
   const out = new Map<string, DexPrice>();
-  for (let i = 0; i < mints.length; i += 30) {
-    const batch = mints.slice(i, i + 30);
+  for (let i = 0; i < addresses.length; i += 30) {
+    const batch = addresses.slice(i, i + 30);
     const body = await cg<{ data?: { attributes?: Record<string, Record<string, string | null> | undefined> } }>(
-      `/onchain/simple/networks/solana/token_price/${batch.join(",")}?include_24hr_vol=true&include_total_reserve_in_usd=true`,
+      `/onchain/simple/networks/${encodeURIComponent(network)}/token_price/${batch.map(encodeURIComponent).join(",")}?include_24hr_vol=true&include_total_reserve_in_usd=true`,
       60_000,
     );
     const a = body.data?.attributes ?? {};
-    // Keys come back as sent; read them case-insensitively in case a proxy lowercases them.
-    const pick = (field: string, mint: string) => {
+    // EVM addresses come back lowercased, so read the keys case-insensitively.
+    const pick = (field: string, address: string) => {
       const map = a[field] ?? {};
-      return num(map[mint] ?? Object.entries(map).find(([k]) => k.toLowerCase() === mint.toLowerCase())?.[1]);
+      return num(map[address] ?? Object.entries(map).find(([k]) => k.toLowerCase() === address.toLowerCase())?.[1]);
     };
-    for (const mint of batch) {
-      out.set(mint, { price: pick("token_prices", mint), liquidityUsd: pick("total_reserve_in_usd", mint), volume24hUsd: pick("h24_volume_usd", mint) });
+    for (const address of batch) {
+      out.set(address, { price: pick("token_prices", address), liquidityUsd: pick("total_reserve_in_usd", address), volume24hUsd: pick("h24_volume_usd", address) });
     }
+  }
+  return out;
+}
+
+/** Solana DEX price, liquidity and volume per mint. */
+export const solanaDexPrices = (mints: string[]) => dexPrices("solana", mints);
+
+/** CoinGecko asset platform → its onchain network id and a readable name. Covers the chains tokenized stocks are
+ *  issued on and the larger ones around them; a platform not listed here is skipped. Ids from CoinGecko's
+ *  onchain networks list (`coingecko_asset_platform_id`). */
+export const CHAINS: Record<string, [network: string, label: string]> = {
+  solana: ["solana", "Solana"],
+  ethereum: ["eth", "Ethereum"],
+  "binance-smart-chain": ["bsc", "BNB Chain"],
+  "arbitrum-one": ["arbitrum", "Arbitrum"],
+  mantle: ["mantle", "Mantle"],
+  "the-open-network": ["ton", "TON"],
+  base: ["base", "Base"],
+  "polygon-pos": ["polygon_pos", "Polygon"],
+  avalanche: ["avax", "Avalanche"],
+  "optimistic-ethereum": ["optimism", "Optimism"],
+  tron: ["tron", "Tron"],
+  ink: ["ink", "Ink"],
+  linea: ["linea", "Linea"],
+  sonic: ["sonic", "Sonic"],
+  unichain: ["unichain", "Unichain"],
+  hyperevm: ["hyperevm", "HyperEVM"],
+  plasma: ["plasma", "Plasma"],
+  sui: ["sui-network", "Sui"],
+  aptos: ["aptos", "Aptos"],
+  berachain: ["berachain", "Berachain"],
+};
+
+export interface CoinDetail {
+  /** Contract address per CoinGecko asset platform. */
+  platforms: Record<string, string>;
+  /** Token decimals per asset platform, where CoinGecko lists them. */
+  decimals: Record<string, number>;
+  price: number | null;
+}
+
+/** A coin's contract and decimals on every chain and its market price, from /coins/{id}. */
+export async function coinDetail(coinId: string): Promise<CoinDetail> {
+  const body = await cg<{
+    platforms?: Record<string, string | null>;
+    detail_platforms?: Record<string, { decimal_place?: number | null } | null>;
+    market_data?: { current_price?: { usd?: number } };
+  }>(`/coins/${encodeURIComponent(coinId)}?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false&sparkline=false`, 5 * 60_000);
+  const platforms: Record<string, string> = {};
+  for (const [k, v] of Object.entries(body.platforms ?? {})) if (k && v) platforms[k] = v;
+  const decimals: Record<string, number> = {};
+  for (const [k, v] of Object.entries(body.detail_platforms ?? {})) {
+    const d = v?.decimal_place;
+    if (k && typeof d === "number" && Number.isInteger(d) && d >= 0 && d <= 18) decimals[k] = d;
+  }
+  return { platforms, decimals, price: num(body.market_data?.current_price?.usd) };
+}
+
+export interface ExchangeTicker {
+  exchange: string;
+  exchangeId: string;
+  pair: string;
+  price: number | null;
+  volume24hUsd: number | null;
+  /** Bid-ask spread as a fraction (0.001 is 0.1%). */
+  spread: number | null;
+  /** USD it takes to move the price up 2%, CoinGecko's order book depth. */
+  depthUpUsd: number | null;
+  url: string | null;
+}
+
+const USD_QUOTES = /^(USD|USDT|USDC|USD1|USDG|FDUSD|PYUSD)$/;
+
+/** The coin's largest centralized-exchange markets against dollars, from /coins/{id}/tickers with depth. DEX tickers
+ *  (their base or target is a contract address), stale and anomalous ones are left out; one market per exchange. */
+export async function exchangeTickers(coinId: string, limit = 6): Promise<ExchangeTicker[]> {
+  const body = await cg<{ tickers?: Record<string, unknown>[] }>(`/coins/${encodeURIComponent(coinId)}/tickers?depth=true&order=volume_desc`, 2 * 60_000);
+  const seen = new Set<string>();
+  const out: ExchangeTicker[] = [];
+  for (const t of body.tickers ?? []) {
+    const base = String(t.base ?? "");
+    const target = String(t.target ?? "");
+    const market = (t.market ?? {}) as { name?: string; identifier?: string };
+    const id = String(market.identifier ?? market.name ?? "");
+    if (base.length > 15 || !USD_QUOTES.test(target) || t.is_stale || t.is_anomaly || !id || seen.has(id)) continue;
+    seen.add(id);
+    const spreadPct = num(t.bid_ask_spread_percentage);
+    out.push({
+      exchange: String(market.name ?? id),
+      exchangeId: id,
+      pair: `${base}/${target}`,
+      price: num((t.converted_last as { usd?: unknown } | undefined)?.usd),
+      volume24hUsd: num((t.converted_volume as { usd?: unknown } | undefined)?.usd),
+      spread: spreadPct === null ? null : spreadPct / 100,
+      depthUpUsd: num(t.cost_to_move_up_usd),
+      url: typeof t.trade_url === "string" ? t.trade_url : null,
+    });
+    if (out.length >= limit) break;
   }
   return out;
 }
