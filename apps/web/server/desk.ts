@@ -7,9 +7,10 @@ import { createServer } from "node:http";
 import { GET as history } from "../api/desk/history.js";
 import { GET as pools } from "../api/desk/pools.js";
 import { GET as stocks } from "../api/desk/stocks.js";
+import { GET as venues } from "../api/desk/venues.js";
 import { GET as wallet } from "../api/desk/wallet.js";
 
-const functions: Record<string, (request: Request) => Promise<Response>> = { history, pools, stocks, wallet };
+const functions: Record<string, (request: Request) => Promise<Response>> = { history, pools, stocks, venues, wallet };
 const port = Number(process.env.DESK_PORT ?? 8081);
 
 createServer(async (req, res) => {
