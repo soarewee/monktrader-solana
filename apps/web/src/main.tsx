@@ -49,7 +49,7 @@ root.render(
           loginMethodsAndOrder: { primary: ["google", "email"] },
           appearance: {
             ...(skin === "solana"
-              ? { theme: prefersDark ? "dark" : "light", accentColor: "#9945FF", logo: prefersDark ? "/brand/logo-dark.png" : "/logo.png" }
+              ? { theme: prefersDark ? "dark" : "light", accentColor: "#9945FF", logo: prefersDark ? "/brand/logo-dark-solana.png" : "/brand/logo-solana.png" }
               : { theme: "light", accentColor: "#874A26", logo: "/logo.png" }),
             walletChainType: "solana-only",
             walletList: SOLANA_WALLETS,

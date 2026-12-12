@@ -92,6 +92,13 @@ html[data-skin="solana"] .landing .closing .btn-ink { background: #FFFFFF; color
 /* ---- The monk: the brown hood jumps out of a purple page, so this skin shows it in a muted violet hood ---- */
 html[data-skin="solana"] img[src$="/monk.png"] { content: url("/brand/monk-solana.svg"); }
 html[data-skin="solana"] img[src$="/ideas/monk-search-sm.png"] { content: url("/ideas/monk-search-sm-solana.png"); }
+/* The logo and the small mark carry the same monk, so they wear the same hood (public/brand/*-solana.png are the
+   brand files with only the hood and face recoloured). On dark surfaces the lettering is light, as in landing.css. */
+html[data-skin="solana"] img[src$="/logo.png"] { content: url("/brand/logo-solana.png"); }
+html[data-skin="solana"] img[src$="/mark.png"] { content: url("/brand/mark-solana.png"); }
+@media (prefers-color-scheme: dark) {
+  html[data-skin="solana"] :is(.brand, .drawer-brand, .demo-bar, .foot-top) > img[src$="/logo.png"] { content: url("/brand/logo-dark-solana.png"); }
+}
 
 /* ---- Chat bubbles: what you say is in Solana purple ---- */
 html[data-skin="solana"] .bubble-user,
