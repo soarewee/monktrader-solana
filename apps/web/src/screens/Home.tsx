@@ -46,6 +46,7 @@ export function Home() {
             <SampleChips />
             <p className="fine">Nothing is bought until you answer “Buy as is?”</p>
             <a className="demo-jump" href="#paper-defi">Try Kamino &amp; Meteora with paper money →</a>
+            <Link className="demo-jump" to="/desk">Check a stock loop's risk on the Stock Risk Desk →</Link>
             {recent.length > 0 && (
               <div className="recent">
                 <p className="eyebrow">Pick up where you left off</p>

@@ -137,7 +137,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         )}
         <div className="drawer-spacer" />
         <div className="drawer-group">
-          {[["/", "Home"], ["/takes", "Your takes"], ["/explore", "Explore markets"], ["/wallet", "Wallet"]].map(([to, label]) => (
+          {[["/", "Home"], ["/takes", "Your takes"], ["/explore", "Explore markets"], ["/desk", "Stock Risk Desk"], ["/wallet", "Wallet"]].map(([to, label]) => (
             <Link key={to} to={to} className={`drawer-item ${here === to ? "on" : ""}`}>{label}</Link>
           ))}
           {here !== "/" && <a href="/#why-solana" className="drawer-item">Why Solana</a>}
