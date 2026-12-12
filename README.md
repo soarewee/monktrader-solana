@@ -7,32 +7,48 @@ later the orders go out across venues. The venues that receive the orders pay to
 
 **Track:** Trading & Financial Markets · **Live:** https://monktrader-solana.vercel.app/desk · **Code:** [`apps/web/src/screens/Desk.tsx`](apps/web/src/screens/Desk.tsx), [`apps/web/api/desk/`](apps/web/api/desk/)
 
-Tokenized stocks (xStocks) on Solana can back a loan on Kamino or sit in a Meteora pool. Before you put a share to
-work, the Stock Risk Desk answers two questions with live Solana mainnet data: **are the numbers right, and can you
-see the risk?**
+One tokenized stock is issued on several chains. TSLAx has contracts on Solana, Ethereum, BNB Chain, Arbitrum, Mantle
+and TON, and trades on centralized exchanges too. The Stock Risk Desk puts every copy side by side with CoinGecko data
+and answers two questions with live mainnet data: **are the numbers right, and can you see the risk?**
+
+What it found on 12 Dec 2026, for TSLAx against CoinGecko's market price of $351.26: the Solana copy traded at $351.39
+(+0.04%) with $2.0M in pools. The Ethereum copy traded at $361.30 (+2.86%) with $2,018 in pools, and the BNB Chain copy
+at $367.48 (+4.62%) with $556. NVDAx, SPCXx and COINx looked the same: only Solana tracks the market within 0.2% with
+real depth behind it, and elsewhere the same stock is about 3 to 14% off in pools under $15,000. Solana isn't the
+cheapest place for every order, though. Later that day, a $1,000 TSLAx order came out about 0.02% cheaper on Bybit or
+Kraken (estimated, before their trading fees) than Jupiter's quote on Solana. From $10,000 up Jupiter on Solana filled
+best, and at $50,000 it paid $352.40 a share against Bybit's $352.85.
 
 1. **Price check.** For every xStock Kamino lends against: CoinGecko's market price, CoinGecko's Solana DEX price and
    Kamino's oracle price side by side, with the gap between them. Kamino liquidates at its oracle price, so the gap is
    risk you won't see on a price chart. On weekends the oracle holds Friday's close while the tokens keep trading on
    Solana. On Saturday 12 Dec 2026, Kamino's MSTRx oracle held $60.19 while CoinGecko's market price was about $62,
    close to 3% higher.
-2. **Loop risk.** Pick a leverage and the desk shows the liquidation price, the fall that liquidates and the net
+2. **Where to buy.** Every chain CoinGecko lists the stock's contract on, and its largest exchange markets, ranked by
+   what an order of $1,000, $5,000, $10,000 or $50,000 would actually pay. Solana fills are live Jupiter quotes for the
+   exact size; other chains are estimated from CoinGecko's pool liquidity and exchanges from CoinGecko's 2% order book
+   depth. Buy on Solana with practice money by hand, or set a one-shot rule that buys once the Solana fill is 0.2, 0.5
+   or 1% under the market.
+3. **Loop risk.** Pick a leverage and the desk shows the liquidation price, the fall that liquidates and the net
    carry. Then it replays a year of CoinGecko daily closes through that loop: open it on each day, hold 30 days, and
    count how many ended in liquidation (red dots on the chart). TSLAx at 2× in the xStocks market: liquidated in 18 of
    336 windows.
-3. **LP check.** $1,000 in each of the stock's largest Meteora DLMM pools over the last 30 days: fees earned against
+4. **LP check.** $1,000 in each of the stock's largest Meteora DLMM pools over the last 30 days: fees earned against
    the price-move loss, from CoinGecko pool candles.
-4. **Practice book and wallet check.** Open a loop with $10,000 of practice money; it is marked to Kamino's oracle from
-   then on. Paste any Solana address to see which of its tokenized stocks could back a loan and how far each could fall.
+5. **Practice book and wallet check.** Buy shares or open a loop with $10,000 of practice money. Shares are marked to
+   CoinGecko's Solana DEX price, loops to Kamino's oracle. Paste any Solana address to see which of its tokenized
+   stocks could back a loan and how far each could fall.
 
 Practice money only. Nothing on the page signs or sends a transaction. Every number the desk works out itself carries
 a "Monktrader calc" tag so nobody reads it as a CoinGecko field. Monktrader is not affiliated with CoinGecko.
 
-| Price check | Loop risk and the year replayed |
+| Price check | Where to buy |
 | --- | --- |
-| ![Price check: CoinGecko market, CoinGecko Solana DEX and Kamino oracle prices](docs/long-tail/price-check.png) | ![Loop risk: liquidation price, cushion and a one-year backtest](docs/long-tail/loop-risk.png) |
-| **LP check** | **Loop risk on a phone** |
-| ![LP check: Meteora pool fees against price-move loss](docs/long-tail/lp-check.png) | ![The desk on a phone](docs/long-tail/phone.png) |
+| ![Price check: CoinGecko market, CoinGecko Solana DEX and Kamino oracle prices](docs/long-tail/price-check.png) | ![Where to buy: the same stock on every chain and exchange, ranked by fill for the order size](docs/long-tail/where-to-buy.png) |
+| **Loop risk and the year replayed** | **LP check** |
+| ![Loop risk: liquidation price, cushion and a one-year backtest](docs/long-tail/loop-risk.png) | ![LP check: Meteora pool fees against price-move loss](docs/long-tail/lp-check.png) |
+| **Loop risk on a phone** | |
+| ![The desk on a phone](docs/long-tail/phone.png) | |
 
 ### What was built from 1 Dec
 
@@ -40,8 +56,9 @@ The rest of Monktrader (the one-line-to-basket agent, quotes, wallet setup) is t
 entry. The Stock Risk Desk is a separate feature built for Long Tail in December 2026:
 
 - the `/desk` page: [`Desk.tsx`](apps/web/src/screens/Desk.tsx), [`desk.css`](apps/web/src/screens/desk.css), a link from Home and the menu
-- four server functions in [`apps/web/api/desk/`](apps/web/api/desk/) (`stocks`, `history`, `pools`, `wallet`) and their clients for CoinGecko, Kamino, Meteora and Solana RPC in [`apps/web/api/_lib/`](apps/web/api/_lib/)
-- the risk math in [`apps/web/src/lib/risk.ts`](apps/web/src/lib/risk.ts) (liquidation price, cushion, carry, loop and pool backtests) and the practice book in [`apps/web/src/lib/desk.ts`](apps/web/src/lib/desk.ts)
+- the "With CoinGecko" section on Home ([`Home.tsx`](apps/web/src/screens/Home.tsx)): a dated TSLAx snapshot across chains and what the desk does
+- five server functions in [`apps/web/api/desk/`](apps/web/api/desk/) (`stocks`, `venues`, `history`, `pools`, `wallet`) and their clients for CoinGecko, Jupiter, Kamino, Meteora and Solana RPC in [`apps/web/api/_lib/`](apps/web/api/_lib/)
+- the risk math in [`apps/web/src/lib/risk.ts`](apps/web/src/lib/risk.ts) (fill estimates and venue ranking, liquidation price, cushion, carry, loop and pool backtests) and the practice book with auto-buy rules in [`apps/web/src/lib/desk.ts`](apps/web/src/lib/desk.ts)
 - a Vite dev plugin so `npm run dev` serves the same functions locally
 
 ### Setup
@@ -56,7 +73,7 @@ npm run dev                   # then open http://localhost:5173/desk
 The desk needs no wallet, login or other backend. [`.env.example`](apps/web/.env.example) lists its three settings:
 `COINGECKO_API_KEY`, `COINGECKO_API_PLAN` (`pro` for the hackathon's Analyst key, `demo` for a free Demo key) and an
 optional `SOLANA_RPC_URL` (defaults to the public mainnet RPC). Without a key the desk still runs on CoinGecko's keyless
-API, but Solana DEX prices, pool candles and wallet balances are missing, and the page says which.
+API, but onchain prices, pool candles and wallet balances are missing, and the page says which.
 
 On Vercel, the files in `apps/web/api/desk/` deploy as functions. Set `COINGECKO_API_KEY` and `COINGECKO_API_PLAN` in
 the project's environment variables.
@@ -71,18 +88,28 @@ CoinGecko is where every market number on the desk starts. The key is read on th
 | `/coins/list?include_platform=true` | Each xStock's Solana mint matched to its CoinGecko coin | Every section |
 | `/coins/markets` | Market price, 24 h change, volume, market cap and logo | Price check: Market |
 | `/onchain/simple/networks/solana/token_price/{mints}` | Price on Solana DEXs, with 24 h volume and liquidity | Price check: Solana DEX |
+| `/coins/{id}` | The stock's contract and decimals on every chain, and its market price | Where to buy |
+| `/onchain/simple/networks/{network}/token_price/{address}` | The same stock's price and pool liquidity on each other chain (Ethereum, BNB Chain, Arbitrum, Mantle, TON and more) | Where to buy: chain rows |
+| `/coins/{id}/tickers?depth=true` | Exchange prices, bid-ask spread and the order book depth to +2% | Where to buy: exchange rows |
 | `/coins/{id}/market_chart?days=365&interval=daily` | A year of daily closes | Loop risk: the year replayed and its chart |
 | `/onchain/networks/solana/pools/{pool}/ohlcv/day` | 30 daily candles per Meteora pool, in USD and in the pool's other token | LP check: fees and price-move loss |
 | `/onchain/wallets/{address}/balances?networks=solana` | A wallet's holdings and their values | Wallet check |
 
 Each section names CoinGecko next to its data, links to CoinGecko (and GeckoTerminal for onchain data), and the page
-ends with "Data provided by CoinGecko". Liquidation prices, cushions, carry, backtests and pool results are Monktrader
-calculations from that data and are labelled as such.
+ends with "Data provided by CoinGecko". Fill estimates, venue rankings, liquidation prices, cushions, carry, backtests
+and pool results are Monktrader calculations from that data and are labelled as such.
 
 ### How Solana is used
 
 - **Tokenized stocks are SPL tokens on Solana.** The desk keys everything by xStock mint (TSLAx is
   `XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB`): CoinGecko coins, DEX prices, Kamino reserves and Meteora pools.
+- **Solana is where the copies track the market.** The where-to-buy table shows it live: the Solana copy sits within
+  0.2% of CoinGecko's market price with about $2M in pools, while the Ethereum and BNB Chain copies sit several
+  percent off in pools of a few thousand dollars.
+- **Jupiter quotes for the real fill.** For the Solana row the server asks Jupiter's keyless quote API
+  ([`api/_lib/jupiter.ts`](apps/web/api/_lib/jupiter.ts)) what buying the exact order size with USDC would get,
+  routed across Solana DEXs (GoonFi, Raydium CLMM, Orca Whirlpool, Meteora DLMM), after swap fees. Quotes only;
+  nothing is swapped.
 - **Kamino lending.** Loop terms (max LTV, borrow and supply rates, what is left to borrow) come from Kamino's API for
   its two stock markets (xStocks Market and Sentora), and oracle prices from Kamino's Scope feed.
 - **Reading Kamino reserve accounts on mainnet.** Kamino's API doesn't give the liquidation threshold, and the
@@ -99,6 +126,13 @@ calculations from that data and are labelled as such.
 - The year replayed uses daily closes, so it misses moves inside a day. The real liquidation count can only be higher.
 - The LP price-move loss uses the full-range formula. A tight DLMM range loses more once the price leaves it, so treat
   it as the least you'd lose. Dynamic fees aren't counted.
+- Exchange fills are estimated from the spread and 2% depth CoinGecko reports, assuming even depth, and leave out
+  trading fees (often 0.1% or less), so small orders there look slightly cheaper than they are. Jupiter fills include
+  swap fees.
+- Other chains' fills treat all the pool liquidity as one full-range pool. Concentrated pools can fill a little better
+  near the price and much worse past their range.
+- Auto-buy rules are checked only while the desk is open, once a minute with fresh prices. They are a practice tool,
+  not a standing order.
 - The practice book is kept in the browser (`localStorage`).
 
 ## Team
