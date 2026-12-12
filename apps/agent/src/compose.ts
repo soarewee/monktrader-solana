@@ -106,20 +106,25 @@ Think one step past the take: a view on AI can be bet through "AI model", "OpenA
 Return JSON: { "queries": [ up to 4 keywords, 1 to 3 words each ] }. Keywords only: never a sentence, and never
 anything about the user.`;
 
+/** A search box keyword: one to three words, no sentence. Anything longer may be the user's own words. */
+const isKeyword = (q: string): boolean => q.length > 1 && q.length <= 40 && q.split(/\s+/).length <= 3 && !/[.?!,]/.test(q);
+
 /**
  * What to type into the prediction venue's search. The venue sees these, so they are held to bare keywords
- * (a few words, no sentence): the user's own words never go out. The names in the sourced links are the fallback.
+ * (a few words, no sentence): the user's own words never go out. The names of the assets in the basket are the
+ * fallback, held to the same rule. A link's chain is not: it starts at the take, which is the user's sentence.
  */
 export async function marketQueries(model: Model, intent: ReadyIntent, links: SourcedLink[]): Promise<string[]> {
-  const names = [...new Set(links.flatMap((link) => [link.path[0], link.entity]))];
+  const names = links.map((link) => link.entity.trim());
   const answer = await askJson(model, QueriesSchema, {
     system: QUERIES_SYSTEM,
     user: `Take: ${intent.theme}\nStance: ${intent.stance}\nAlready in the basket: ${links.map((l) => l.entity).join(", ") || "nothing"}`,
   }).catch(() => undefined);
-  const keywords = (answer?.queries ?? [])
-    .map((q) => q.trim())
-    .filter((q) => q.length > 1 && q.length <= 40 && q.split(/\s+/).length <= 3 && !/[.?!]/.test(q));
-  return [...new Set([...keywords, ...names])].slice(0, 4);
+  const keywords = (answer?.queries ?? []).map((q) => q.trim());
+  // A short take ("AI gets good") passes as a keyword, so it is held out by name. A one-word take is just a name.
+  const theme = intent.theme.trim().toLowerCase();
+  const said = (q: string) => /\s/.test(theme) && q.toLowerCase() === theme;
+  return [...new Set([...keywords, ...names])].filter((q) => isKeyword(q) && !said(q)).slice(0, 4);
 }
 
 /**
