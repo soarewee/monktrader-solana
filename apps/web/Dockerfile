@@ -15,8 +15,15 @@ ARG VITE_AGENT_URL
 ARG VITE_PRIVY_APP_ID
 ENV VITE_API_URL=$VITE_API_URL VITE_AGENT_URL=$VITE_AGENT_URL VITE_PRIVY_APP_ID=$VITE_PRIVY_APP_ID
 RUN pnpm --filter @monktrader/web build
+# The Stock Risk Desk's server functions (api/desk) as one Node file; see server/desk.ts.
+RUN cd apps/web && pnpm exec vite build --ssr server/desk.ts --outDir dist-server
 
+# nginx serves the pages; a Node process beside it answers /api/desk/* (it holds COINGECKO_API_KEY, a Fly secret).
 FROM nginx:alpine
+RUN apk add --no-cache nodejs
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html
+COPY --from=build /repo/apps/web/dist-server/desk.js /srv/desk.mjs
 EXPOSE 8080
+# The loop restarts the desk functions if they exit; nginx stays the main process.
+CMD ["sh", "-c", "(while true; do node /srv/desk.mjs; sleep 1; done) & exec nginx -g 'daemon off;'"]
