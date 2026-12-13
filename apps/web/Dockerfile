@@ -25,5 +25,7 @@ COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html
 COPY --from=build /repo/apps/web/dist-server/desk.js /srv/desk.mjs
 EXPOSE 8080
-# The loop restarts the desk functions if they exit; nginx stays the main process.
-CMD ["sh", "-c", "(while true; do node /srv/desk.mjs; sleep 1; done) & exec nginx -g 'daemon off;'"]
+# The loop restarts the desk functions if they exit; nginx stays the main process. nginx starts only once the desk
+# functions listen (10 s at most): a stopped machine wakes on a visit, and Fly holds that visit until nginx is up,
+# so the page's first /api/desk call no longer reaches nginx before Node and gets a 502.
+CMD ["sh", "-c", "(while true; do node /srv/desk.mjs; sleep 1; done) & i=0; until nc -z 127.0.0.1 8081 || [ $i -ge 50 ]; do sleep 0.2; i=$((i+1)); done; exec nginx -g 'daemon off;'"]
