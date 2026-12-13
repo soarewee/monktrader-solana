@@ -1,0 +1,59 @@
+# Deploys the agent to Fly (monktrader-solana-agent) when main changes under apps/agent or in the files its image is
+# built from, or from the "Run workflow" button. Type check and tests run first; a failure leaves the running
+# version alone.
+name: Deploy agent
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/agent/**"
+      - "!apps/agent/**/*.md"
+      - "fly.agent.toml"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "tsconfig.base.json"
+      - ".dockerignore"
+      - ".github/workflows/deploy-agent.yml"
+  workflow_dispatch:
+
+# One deploy of this app at a time; a newer push waits for the running one.
+concurrency:
+  group: deploy-agent
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      # pnpm at the version package.json names, as in the image. The backend's packages too: the agent's tests check
+      # its baskets against the backend's own validation code (apps/backend/src), which imports them.
+      - name: Install
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile --filter @monktrader/agent --filter @monktrader/backend --ignore-scripts
+      - name: Type check
+        run: pnpm --filter @monktrader/agent typecheck
+      - name: Test
+        run: pnpm --filter @monktrader/agent test
+      - name: Install flyctl
+        run: |
+          curl -fsSL https://fly.io/install.sh | sh
+          echo "$HOME/.fly/bin" >> "$GITHUB_PATH"
+      - name: Deploy
+        run: flyctl deploy -c fly.agent.toml --remote-only --ha=false
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_AGENT }}

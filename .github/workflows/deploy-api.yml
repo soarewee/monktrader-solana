@@ -1,0 +1,55 @@
+# Deploys the finance backend to Fly (monktrader-solana-api) when main changes under apps/backend, or from the
+# "Run workflow" button. Type check and tests run first; a failure leaves the running version alone.
+# The API runs on practice money here; a deploy restarts its one machine.
+name: Deploy API
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/backend/**"
+      - "!apps/backend/**/*.md"
+      - ".github/workflows/deploy-api.yml"
+  workflow_dispatch:
+
+# One deploy of this app at a time; a newer push waits for the running one.
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      # The image installs from this folder's package-lock.json, so the checks do too.
+      - name: Install
+        run: npm ci --include=dev --no-audit --no-fund
+      - name: Type check
+        run: npm run typecheck
+      - name: Test
+        run: npm test
+      - name: Install flyctl
+        run: |
+          curl -fsSL https://fly.io/install.sh | sh
+          echo "$HOME/.fly/bin" >> "$GITHUB_PATH"
+      - name: Deploy
+        run: flyctl deploy --remote-only --ha=false
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_API }}
+      # Fly may add a second machine; the API must run on exactly one.
+      - name: Keep one machine
+        run: flyctl scale count 1 --yes -a monktrader-solana-api
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_API }}

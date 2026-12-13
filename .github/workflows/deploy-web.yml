@@ -1,0 +1,58 @@
+# Deploys the web app to Fly (monktrader-solana-web) when main changes under apps/web or in the files its image is built
+# from, or from the "Run workflow" button. The type check runs first; a failure leaves the running version alone.
+# The image also runs the Stock Risk Desk's server functions (apps/web/api, apps/web/server); see apps/web/Dockerfile.
+name: Deploy web
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/web/**"
+      - "!apps/web/**/*.md"
+      - "fly.web.toml"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "tsconfig.base.json"
+      - ".dockerignore"
+      - ".github/workflows/deploy-web.yml"
+  workflow_dispatch:
+
+# One deploy of this app at a time; a newer push waits for the running one.
+concurrency:
+  group: deploy-web
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+  # The Privy app the backend uses. It ends up in the page, so it is not a secret.
+  VITE_PRIVY_APP_ID: cmxafgk2r00eg0hjki26xy5gm
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      # pnpm at the version package.json names, as in the image.
+      - name: Install
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile --filter @monktrader/web --ignore-scripts
+      - name: Type check
+        run: pnpm --filter @monktrader/web typecheck
+      - name: Install flyctl
+        run: |
+          curl -fsSL https://fly.io/install.sh | sh
+          echo "$HOME/.fly/bin" >> "$GITHUB_PATH"
+      - name: Deploy
+        run: flyctl deploy -c fly.web.toml --remote-only --ha=false --build-arg "VITE_PRIVY_APP_ID=$VITE_PRIVY_APP_ID"
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_WEB }}
