@@ -139,15 +139,10 @@ and pool results are Monktrader calculations from that data and are labelled as 
 
 ## Team
 
-Planning docs and meeting minutes live in the team's private [Agentic-AdFi repo](https://github.com/soarewee/Agentic-AdFi) (Korean).
+Planning docs and meeting minutes are kept in the team's private planning repository (Korean), so they are not linked
+here. What this repository holds:
 
-- [Monktrader planning doc](https://github.com/soarewee/Agentic-AdFi/blob/main/docs/product/candidates/monktrader.md): what is decided, what is open, and the execution pipeline diagram
-- [Product intro](https://github.com/soarewee/Agentic-AdFi/blob/main/docs/product/candidates/monktrader-intro.md)
-- [Ad pricing for venues](https://github.com/soarewee/Agentic-AdFi/blob/main/docs/product/candidates/monktrader-pricing.md): what a venue pays and gets, and whether each venue lets us mark an order as ours (proposal)
-- [Roadmap and who does what](https://github.com/soarewee/Agentic-AdFi/blob/main/docs/product/candidates/monktrader-roadmap.md) (proposal)
-- [Model research](https://github.com/soarewee/Agentic-AdFi/blob/main/docs/product/research/2026-11-monktrader-models/README.md): candidates on OpenRouter and the experiment plan
-- [`docs/adfi-order-domain.md`](docs/adfi-order-domain.md): how this app implements the [AdFi v2 draft](https://github.com/soarewee/Agentic-AdFi/blob/main/docs/product/spec/adfi-v2-draft.md): the cost model for orders and the Hyperliquid binding
-- [Weekly minutes](https://github.com/soarewee/Agentic-AdFi/blob/main/docs/team/meetings/)
+- [`docs/adfi-order-domain.md`](docs/adfi-order-domain.md): the cost model for orders and how this app implements it
 - [`docs/weekly/`](docs/weekly/): what each part shipped that week and what the other teams need to do about it (Korean)
 
 ## Layout
