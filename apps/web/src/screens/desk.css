@@ -48,3 +48,23 @@
 .desk-table td b.bad, .desk-summary b.bad { color: var(--loss); }
 .desk-table td a { color: inherit; }
 .desk-summary { line-height: 1.55; }
+
+/* The step-by-step run (DeskRun.tsx): one row per live read, with a mark that spins while it runs and ticks when done. */
+.modal:has(.desk-run) { width: min(100%, 580px); }
+.desk-run { list-style: none; margin: 0; padding: 0; display: grid; }
+.desk-run-step { display: grid; grid-template-columns: 26px 26px minmax(0, 1fr); gap: .65rem; align-items: start; padding: .7rem 0; border-top: 1px solid var(--line); transition: opacity 200ms ease; }
+.desk-run-step img { border-radius: 50%; object-fit: contain; background: var(--paper); }
+.desk-run-step.is-wait { opacity: .45; }
+.desk-run-mark { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--line-strong); display: grid; place-items: center; font: 600 .75rem/1 var(--mono); color: var(--muted); }
+.desk-run-step.is-run .desk-run-mark { border-color: var(--line); border-top-color: var(--robe); animation: desk-spin .8s linear infinite; }
+.desk-run-step.is-done .desk-run-mark { background: var(--gain); border-color: var(--gain); color: var(--card); }
+.desk-run-step.is-fail .desk-run-mark { background: var(--loss); border-color: var(--loss); color: var(--card); }
+.desk-run-body { display: grid; gap: .1rem; min-width: 0; overflow-wrap: anywhere; }
+.desk-run-body small { color: var(--muted); font-size: .74rem; }
+.desk-run-detail { color: var(--ink); }
+.desk-run-detail a { color: inherit; }
+.desk-run-summary { padding-top: .8rem; border-top: 1px solid var(--line-strong); }
+.desk-ticket summary { cursor: pointer; }
+.desk-ticket pre { margin: .4rem 0 0; padding: .7rem .8rem; background: var(--paper); border-radius: 10px; font: .72rem/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+@keyframes desk-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .desk-run-step.is-run .desk-run-mark { animation-duration: 2.4s; } }

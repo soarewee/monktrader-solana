@@ -154,3 +154,25 @@ export interface DeskWalletResponse {
   /** Every token CoinGecko valued in the wallet, for the total. */
   totalUsd: number | null;
 }
+
+/** GET /api/desk/swap: Jupiter's live quote for buying a Solana token with USDC. A quote only; nothing is swapped. */
+export interface DeskSwapQuote {
+  mint: string;
+  amountUsd: number;
+  /** Tokens the order would receive. */
+  tokens: number;
+  /** USDC paid per token, after DEX swap fees. */
+  fillPrice: number;
+  /** Jupiter's USD price for the token, to compare the fill with. Null when Jupiter has none. */
+  usdPrice: number | null;
+  priceImpact: number | null;
+  /** DEXs the order is routed through; empty for USDC itself, which needs no swap. */
+  route: string[];
+  quotedAt: number;
+}
+
+/** GET /api/desk/prices: Jupiter's USD price for a few Solana tokens. Tokens it doesn't price are left out. */
+export interface DeskPricesResponse {
+  prices: Record<string, number>;
+  at: number;
+}

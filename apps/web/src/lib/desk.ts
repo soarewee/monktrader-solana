@@ -43,6 +43,18 @@ export function usMarketOpen(now = new Date()): boolean {
 
 /* ---- Practice book: loops opened with practice money, marked to Kamino's oracle price. ---- */
 
+/** A practice position the user signed in their own wallet: a message, not a transaction, so no funds move. */
+export interface PracticeTicket {
+  /** The wallet address that signed. */
+  signer: string;
+  /** The wallet app, e.g. "Phantom". */
+  wallet: string;
+  /** Base58 ed25519 signature over `message`. */
+  signature: string;
+  message: string;
+  signedAt: number;
+}
+
 export interface PracticeLoop extends LoopTerms {
   id: string;
   symbol: string;
@@ -50,8 +62,36 @@ export interface PracticeLoop extends LoopTerms {
   marketName: string;
   /** Own money in cents. */
   principal: number;
+  /** Average fill on Jupiter for the whole loop (own money plus the loan). Older loops opened at the oracle price. */
   entryPrice: number;
   openedAt: number;
+  /** Tokens bought and the Jupiter route, for loops opened through the step-by-step run. */
+  fill?: { tokens: number; route: string[] };
+  ticket?: PracticeTicket;
+}
+
+/** Practice money put in a Meteora pool: half the stock, half the pool's other token, both bought on Jupiter. */
+export interface PracticePool {
+  id: string;
+  symbol: string;
+  mint: string;
+  /** Meteora DLMM pool address. */
+  pool: string;
+  name: string;
+  pairSymbol: string;
+  pairMint: string;
+  /** Practice money spent, in cents. */
+  cost: number;
+  stockTokens: number;
+  pairTokens: number;
+  /** Jupiter's USD prices when the position opened. */
+  entryStockUsd: number;
+  entryPairUsd: number;
+  /** Fees a day as a share of the position: the pool's base fee after the protocol cut, on its last 24 h volume over its TVL. */
+  feeDaily: number;
+  openedAt: number;
+  route: string[];
+  ticket?: PracticeTicket;
 }
 
 /** Shares bought on Solana with practice money, at the price the order would have paid there. */
@@ -85,18 +125,20 @@ export interface PracticeBook {
   loops: PracticeLoop[];
   holdings: PracticeHolding[];
   rules: BuyRule[];
+  pools: PracticePool[];
 }
 
 const BOOK_KEY = "monktrader.desk.v1";
 export const STARTING_CASH = 1_000_000;
-export const freshBook = (): PracticeBook => ({ cash: STARTING_CASH, loops: [], holdings: [], rules: [] });
+export const freshBook = (): PracticeBook => ({ cash: STARTING_CASH, loops: [], holdings: [], rules: [], pools: [] });
 
 export function readBook(): PracticeBook {
   try {
     const saved = JSON.parse(localStorage.getItem(BOOK_KEY) ?? "null") as Partial<PracticeBook> | null;
-    // Books saved before holdings and rules existed have only cash and loops.
+    // Books saved before holdings, rules and pools existed have only cash and loops.
     if (saved && Number.isSafeInteger(saved.cash) && Array.isArray(saved.loops)) {
-      return { cash: saved.cash as number, loops: saved.loops, holdings: Array.isArray(saved.holdings) ? saved.holdings : [], rules: Array.isArray(saved.rules) ? saved.rules : [] };
+      const list = <T,>(v: T[] | undefined): T[] => (Array.isArray(v) ? v : []);
+      return { cash: saved.cash as number, loops: saved.loops, holdings: list(saved.holdings), rules: list(saved.rules), pools: list(saved.pools) };
     }
   } catch {
     /* Blocked or broken storage starts a fresh practice book. */
@@ -125,6 +167,19 @@ export function markLoop(loop: PracticeLoop, price: number, now = Date.now()) {
   const liquidationPrice = loop.entryPrice * liquidationRatio(loop, days);
   const equity = Math.max(0, Math.round(loop.principal * loopEquity(loop, price / loop.entryPrice, days)));
   return { days, liquidationPrice, equity, liquidated: price <= liquidationPrice };
+}
+
+/**
+ * Where a practice pool stands at today's USD prices, in cents. A full-range pool share moves with the square root of
+ * both prices (a DLMM range loses more once the price leaves it), and earns the fee rate it opened with, by the day.
+ */
+export function markPool(p: PracticePool, stockUsd: number, pairUsd: number, now = Date.now()) {
+  const days = Math.max(0, (now - p.openedAt) / 86_400_000);
+  const start = p.stockTokens * p.entryStockUsd + p.pairTokens * p.entryPairUsd;
+  const share = start * Math.sqrt((stockUsd / p.entryStockUsd) * (pairUsd / p.entryPairUsd));
+  const fees = start * p.feeDaily * days;
+  const hold = p.stockTokens * stockUsd + p.pairTokens * pairUsd;
+  return { days, value: Math.round((share + fees) * 100), fees: Math.round(fees * 100), hold: Math.round(hold * 100) };
 }
 
 /* ---- Where to buy: every venue for one stock, with what an order of a given size would pay there. ---- */

@@ -8,6 +8,8 @@ const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 
 export interface BuyQuote {
   amountUsd: number;
+  /** Tokens the order would receive. */
+  tokens: number;
   /** USDC paid per token for this order, after DEX swap fees. */
   fillPrice: number;
   /** Jupiter's price impact for the order, as a fraction. */
@@ -30,5 +32,26 @@ export async function buyQuote(mint: string, decimals: number, amountUsd: number
   if (!(tokens > 0)) throw new Error("Jupiter found no route");
   const impact = Number(body.priceImpactPct);
   const route = [...new Set((body.routePlan ?? []).map((r) => r.swapInfo?.label).filter((l): l is string => !!l))];
-  return { amountUsd, fillPrice: amountUsd / tokens, priceImpact: Number.isFinite(impact) ? impact : null, route };
+  return { amountUsd, tokens, fillPrice: amountUsd / tokens, priceImpact: Number.isFinite(impact) ? impact : null, route };
 }
+
+export interface TokenPrice {
+  usdPrice: number;
+  decimals: number;
+}
+
+/** Jupiter's USD price and decimals for up to 20 Solana tokens, reused for 15 seconds. Tokens it doesn't price are left out. */
+export async function tokenPrices(mints: string[]): Promise<Map<string, TokenPrice>> {
+  const ids = [...new Set(mints)].sort().slice(0, 20);
+  const body = await cached(`jup:price:${ids.join(",")}`, 15_000, () =>
+    fetchJson<Record<string, { usdPrice?: number; decimals?: number } | null>>(`https://lite-api.jup.ag/price/v3?ids=${ids.join(",")}`, { source: "Jupiter", timeoutMs: 8_000 }),
+  );
+  const out = new Map<string, TokenPrice>();
+  for (const id of ids) {
+    const p = body[id];
+    if (p && Number(p.usdPrice) > 0 && Number.isInteger(p.decimals)) out.set(id, { usdPrice: Number(p.usdPrice), decimals: Number(p.decimals) });
+  }
+  return out;
+}
+
+export { USDC };

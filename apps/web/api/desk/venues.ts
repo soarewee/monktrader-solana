@@ -50,7 +50,7 @@ export async function GET(request: Request): Promise<Response> {
       ),
       mint && decimals !== undefined
         ? Promise.all(ORDER_SIZES.map((size) => buyQuote(mint, decimals, size).catch(() => null))).then((quotes) => {
-            const ok = quotes.filter((q): q is DeskFillQuote => q !== null);
+            const ok: DeskFillQuote[] = quotes.filter((q) => q !== null).map(({ amountUsd, fillPrice, priceImpact, route }) => ({ amountUsd, fillPrice, priceImpact, route }));
             if (ok.length < ORDER_SIZES.length) missing.push(`Jupiter quotes for ${ORDER_SIZES.length - ok.length} order size${ok.length === ORDER_SIZES.length - 1 ? "" : "s"}`);
             return ok;
           })

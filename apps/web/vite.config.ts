@@ -37,7 +37,7 @@ const siteRoutes = (): Plugin => ({
  * serves them from the same files, with COINGECKO_API_KEY and the other server-only values read from .env.local
  * into the dev server's process only. Nothing without the VITE_ prefix reaches the browser bundle.
  */
-const DESK_FUNCTIONS = new Set(["stocks", "history", "pools", "wallet", "venues"]);
+const DESK_FUNCTIONS = new Set(["stocks", "history", "pools", "wallet", "venues", "swap", "prices"]);
 const deskApi = (): Plugin => ({
   name: "monktrader-desk-api",
   configureServer(server) {
